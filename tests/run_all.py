@@ -12,7 +12,7 @@ from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
 ORDER = ["test_rules.py", "test_v2_full.py", "test_audits.py", "test_teamwork.py", "test_tw_owner.py", "test_lg.py",
-         "test_lg2.py", "test_lists_and_credit.py"]
+         "test_lg2.py", "test_lists_and_credit.py", "test_gbp.py"]
 
 
 def main():

@@ -3,6 +3,7 @@ import streamlit as st
 
 import core
 import renderers
+import gbp_report
 import lg_report
 import site_audit as sa
 import tech_report
@@ -10,11 +11,12 @@ import ui
 
 TYPE_FILTERS = {"All": None, "Keywords": "keywords", "SERP": "serp", "Competitors": "competitors",
                 "Keyword gap": "gap", "Site audits": ("site_audit", "overview", "ranked", "backlinks"),
-                "Technical audits": "technical", "Local grids": "localgrid"}
+                "Technical audits": "technical", "Local grids": "localgrid", "Profile audits": "gbp"}
 RENDERERS = dict(renderers.RENDERERS)
 RENDERERS["site_audit"] = ("Site audit", sa.render_site_audit)
 RENDERERS["technical"] = ("Technical audit", tech_report.render_report)
 RENDERERS["localgrid"] = ("Local rank grid", lg_report.render_scan)
+RENDERERS["gbp"] = ("Business Profile audit", gbp_report.render_report)
 
 ui.page_header("Saved reports", section="Library",
                subtitle="Every Live search is saved here, and reopening one is free.", show_market=False)
@@ -77,6 +79,9 @@ if rows:
     ui.status_line(chosen, "saved")
     if chosen.get("module") == "localgrid" and chosen.get("status") != "finished":
         st.info("This scan is still collecting results. Open it from the Local rank grid page.", icon=":material/info:")
+    elif chosen.get("module") == "gbp" and chosen.get("status") != "finished":
+        st.info("This audit is still collecting reviews and posts. Open it from the Business Profile audit page.",
+                icon=":material/info:")
     elif chosen.get("module") == "technical" and not chosen.get("report"):
         st.info("This crawl hasn't finished building its report. Open it from the Technical audit page.",
                 icon=":material/info:")

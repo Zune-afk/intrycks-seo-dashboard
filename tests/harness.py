@@ -4,6 +4,8 @@ import fixtures as F
 import fixtures2 as F2
 import fixtures_audit as FA
 import fixtures_lg as FL
+import fixtures_gbp as FG
+GBP = {'review_gets': 0}
 LG = {'posted': {}, 'ready_calls': 0, 'post_calls': 0}
 LG_FAIL = {'lookup_errors': 0, 'empty_points': False}
 LOOKUPS = []
@@ -47,6 +49,14 @@ def route(url, payload):
                 return Resp({"errors": [{"detail": "bad field"}]}, 400)
             TW_POSTS.append(task)
             return Resp({"task": {"id": 70000 + len(TW_POSTS)}}, 201)
+    if path.startswith("/v3/business_data/google/"):
+        if path.endswith("/my_business_info/live"): return Resp(FG.INFO)
+        if path.endswith("/reviews/task_post"): return Resp(FG.REVIEWS_POST)
+        if "/reviews/task_get/" in path:
+            GBP["review_gets"] += 1
+            return Resp(FG.REVIEWS_GET if GBP["review_gets"] > 1 else FG.REVIEWS_PENDING)  # first look: still queued
+        if path.endswith("/my_business_updates/task_post"): return Resp(FG.POSTS_POST)
+        if "/my_business_updates/task_get/" in path: return Resp(FG.POSTS_GET)
     if path.startswith("/v3/serp/google/maps/"):
         if path.endswith("/live/advanced"):
             t = payload[0]

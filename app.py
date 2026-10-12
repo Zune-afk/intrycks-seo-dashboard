@@ -52,6 +52,8 @@ pages = {
     ],
     "Local": [
         st.Page(str(views / "local_grid.py"), title="Local rank grid", icon=":material/grid_on:", url_path="local-grid"),
+        st.Page(str(views / "gbp_audit.py"), title="Business Profile audit", icon=":material/storefront:",
+                url_path="gbp-audit"),
     ],
     "Audits": [
         st.Page(str(views / "site_audit.py"), title="Site audit", icon=":material/health_and_safety:",

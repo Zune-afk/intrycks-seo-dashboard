@@ -33,6 +33,7 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 - `teamwork.py`: Teamwork V3 API, sends audit findings as tasks.
 - `keyword_lists.py`: named keyword lists in `keyword_lists.json` (not in Git). Keyword tables in `renderers.py` have tick boxes to add to a list or open one keyword in the SERP checker.
 - `localgrid.py` and `lg_report.py`: Local rank grid (Google Maps positions across a grid), Leaflet map.
+- `gbp_audit.py` and `gbp_report.py`: Business Profile audit (profile, reviews, posts, Maps competitors, findings). `business_picker.py`: the business card shared with the Local rank grid.
 - `views/`: one file per page. `static/`: logo, Inter font, Leaflet.
 - `tests/`: `harness.py` patches `requests` to return fixtures; `test_*.py` drive the app with Streamlit's AppTest.
 

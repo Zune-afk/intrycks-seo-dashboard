@@ -496,7 +496,97 @@ same("lists after rename and delete", kl.names(), ["Client Dental SEO"])
 print("Keyword lists: OK")
 
 # ---------------------------------------------------------------------------
-# 10. House rules in every project file: no em dashes, no double slashes
+# 10. Business Profile audit, on the sample profile in tests/fixtures_gbp.py
+# ---------------------------------------------------------------------------
+
+import copy
+import statistics
+import fixtures_gbp as FG
+import fixtures_lg as FL
+import gbp_audit as gbp
+
+near("audit cost, 50 reviews: profile 0.0054, Maps 0.002, reviews 5 x 0.0015, posts 0.003 + 0.0015", gbp.estimate(50), 0.0194, 1e-9)
+near("audit cost, 20 reviews", gbp.estimate(20), 0.0149, 1e-9)
+same("Maps link for a listing", gbp.maps_url("123"), HTTPS + "www.google.com/maps?cid=123")
+same("listing targeted by its Google id", gbp.target_of({"cid": "123", "name": "X"}), "cid:123")
+
+maps_items = items_of(FL.point_result(44.9483, -93.348, "Dentist"))
+base = {"extra": {"business": {"cid": FL.CLIENT["cid"], "name": "Client Dental"}, "keyword": "Dentist"},
+        "parts": {"profile": FG.PROFILE, "maps": maps_items, "reviews": {"items": FG.REVIEWS, "count": 512},
+                  "posts": {"items": FG.POSTS, "count": None}}, "notes": []}
+
+
+def audit_of(**changes):
+    rec = copy.deepcopy(base)
+    for key, value in changes.items():
+        part, field = key.split("__") if "__" in key else ("profile", key)
+        if part == "profile":
+            rec["parts"]["profile"][field] = value
+        else:
+            rec["parts"][part] = value
+    return rec
+
+
+def found(rec):
+    return sorted((f["id"], f["severity"]) for f in gbp.build_findings(rec)[0])
+
+
+rs = gbp.review_stats(base)
+same("reviews: 3 of 10 have a reply, replies after 1, 2 and 9 days", (rs["reply_rate"], rs["median_reply_days"]), (30.0, 2.0))
+same("reviews: newest 3 days ago, 6 in the last 90 days", (rs["newest_days"], rs["last_90"]), (3, 6))
+same("reviews: the 1 star and the 2 star have no reply", [gbp.stars(r) for r in rs["unanswered_negative"]], [1, 2])
+ps = gbp.post_stats(base)
+same("posts: 2, latest 45 days ago", (ps["count"], ps["latest_days"], ps["last_90"]), (2, 45, 2))
+position, rivals = gbp.comparison(base)
+same("the client's own map position", position, next(i["rank_group"] for i in maps_items if i["cid"] == FL.CLIENT["cid"]))
+same("the top 5 competitors, in map order, without the client", [r["Business"] for r in rivals],
+     [i["title"] for i in maps_items if i["cid"] != FL.CLIENT["cid"]][:5])
+
+findings, passed = gbp.build_findings(base)
+same("sample profile findings", sorted((f["id"], f["severity"]) for f in findings), sorted([
+    ("unanswered_negative", "High"), ("few_photos", "Medium"), ("single_category", "Medium"), ("low_reply_rate", "Medium"),
+    ("short_description", "Low"), ("no_logo", "Low"), ("stale_posts", "Low")]))
+same("profile score: 100 - 8 - 3 x 3 - 1 x 3", (ta.score(findings), ta.grade(ta.score(findings))), (80, "B"))
+same("checks that passed (22 ran)", len(passed), 15)
+same("category grades", [(c["Category"], c["Score"], c["Findings"]) for c in gbp.category_scores(findings, passed)],
+     [("Profile basics", 95, 3), ("Reviews", 89, 2), ("Photos and posts", 96, 2), ("Local competition", 100, 0)])
+by_id = {f["id"]: f for f in findings}
+same("unanswered low ratings point at the reviews themselves", [a["URL"] for a in by_id["unanswered_negative"]["affected"]],
+     [HTTPS + "www.google.com/maps/reviews/client-dental-review-3", HTTPS + "www.google.com/maps/reviews/client-dental-review-6"])
+has("with the stars, age and text", by_id["unanswered_negative"]["affected"][0]["Evidence"], '1 star, 20 days ago: "Review number 3."')
+same("profile findings point at the full Maps link", by_id["few_photos"]["affected"][0]["URL"],
+     HTTPS + "www.google.com/maps?cid=" + FL.CLIENT["cid"])
+has("photos compared with the competitors", by_id["few_photos"]["affected"][0]["Evidence"],
+    f"6 photos; the competitors' median is {core.fmt_int(statistics.median(r['Photos'] for r in rivals))}")
+has("reply rate evidence", by_id["low_reply_rate"]["affected"][0]["Evidence"], "3 of the newest 10 reviews have a reply (30%)")
+
+same("unclaimed", ("unclaimed", "Critical") in found(audit_of(is_claimed=False)), True)
+closed = {"work_hours": {"current_status": "closed_forever", "timetable": FG.PROFILE["work_time"]["work_hours"]["timetable"]}}
+same("permanently closed", ("closed", "Critical") in found(audit_of(work_time=closed)), True)
+closed["work_hours"]["current_status"] = "temporarily_closed"
+same("temporarily closed", ("closed", "High") in found(audit_of(work_time=closed)), True)
+same("no hours, website or phone", {("no_hours", "High"), ("no_website", "High"), ("no_phone", "High")} <=
+     set(found(audit_of(work_time=None, url=None, domain=None, phone=None))), True)
+rival_rating = statistics.median(r["Rating"] for r in rivals)
+behind = audit_of(rating={"value": round(rival_rating - 0.5, 1), "votes_count": 512})
+same("0.5 stars behind the competitors", ("rating_below_competitors", "Medium") in found(behind), True)
+close = audit_of(rating={"value": round(rival_rating - 0.2, 1), "votes_count": 512})
+same("0.2 stars behind isn't flagged", ("rating_below_competitors", "Medium") in found(close), False)
+outside = [{**i, "rank_group": 5} if i["cid"] == FL.CLIENT["cid"] else i for i in maps_items]
+same("position 5: outside the top 3", ("map_position", "Medium") in found(audit_of(maps__maps=outside)), True)
+missing = [i for i in maps_items if i["cid"] != FL.CLIENT["cid"]]
+same("not in the top 20", ("map_position", "High") in found(audit_of(maps__maps=missing)), True)
+other = [{**i, "category": "Cosmetic dentist"} if i["cid"] != FL.CLIENT["cid"] else i for i in maps_items]
+same("top results use another primary category", ("category_mismatch", "Low") in found(audit_of(maps__maps=other)), True)
+no_reviews = gbp.build_findings(audit_of(reviews__reviews=None))
+same("reviews that didn't load: their checks are left out, not passed",
+     {"unanswered_negative", "low_reply_rate", "no_recent_reviews"} & {f["id"] for f in sum(no_reviews, [])}, set())
+for f in sum(gbp.build_findings(audit_of(is_claimed=False, work_time=closed, url=None, phone=None, logo=None)), []) + findings:
+    identifies_only(f["id"], " ".join((f["title"], f["what"], f["impact"])))
+print("Business Profile audit: OK")
+
+# ---------------------------------------------------------------------------
+# 11. House rules in every project file: no em dashes, no double slashes
 # ---------------------------------------------------------------------------
 
 EM_DASH = chr(0x2014)

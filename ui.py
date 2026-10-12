@@ -206,6 +206,11 @@ button[data-testid="stBaseButton-tertiary"]:hover {color: #044792;}
 [class*="st-key-preset_"] button p {font-weight: 600; color: #006DCA; text-align: left;}
 [data-testid="stMarkdownContainer"] p.preset-help {font-size: 0.8rem; color: #6C6E79; margin: -0.85rem 0 0.35rem 0.2rem;}
 
+/* Business Profile audit */
+.gbp-name {font-size: 1.15rem; font-weight: 700; margin: 0 0 4px 0;}
+.gbp-name a {color: #006DCA; text-decoration: none;}
+.gbp-facts {color: #6C6E79; font-size: 0.86rem;}
+
 /* Local rank grid */
 [class*="st-key-hero"] [data-testid="stBaseButton-primary"] {background: #FF642D; border-color: #FF642D; color: #FFFFFF; font-weight: 600;}
 [class*="st-key-hero"] [data-testid="stBaseButton-primary"]:hover {background: #C33909; border-color: #C33909;}

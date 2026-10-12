@@ -12,13 +12,15 @@ NAMES = [("Lakeside Family Dentistry", 4.9, 540), ("Park Dental Excelsior", 4.6,
          ("Calhoun Dentistry", 4.7, 318), ("Metro Dental Center", 4.2, 64), ("Golden Valley Dental", 4.5, 172)]
 COMPETITORS = [{"title": n, "cid": str(9000000000000000 + i * 7919), "place_id": f"ChIJcomp{i}", "domain": n.lower().replace(" ", "") + ".com",
                 "latitude": 44.9483 + math.sin(i) * 0.04, "longitude": -93.3480 + math.cos(i) * 0.06,
-                "address": f"{100 + i * 37} Main St, Minneapolis, MN", "category": "Dentist", "rating": {"value": r, "votes_count": v}}
+                "address": f"{100 + i * 37} Main St, Minneapolis, MN", "category": "Dentist", "rating": {"value": r, "votes_count": v},
+                "total_photos": 40 + i * 7, "additional_categories": ["Cosmetic dentist"] if i % 2 else None}
                for i, (n, r, v) in enumerate(NAMES)]
 
 def item(b, rank):
     return {"type": "maps_search", "rank_group": rank, "rank_absolute": rank, "title": b["title"], "domain": b["domain"],
             "cid": b["cid"], "place_id": b["place_id"], "latitude": b["latitude"], "longitude": b["longitude"],
-            "address": b["address"], "category": b["category"], "rating": {"rating_type": "Max5", **b["rating"]}, "is_claimed": True}
+            "address": b["address"], "category": b["category"], "rating": {"rating_type": "Max5", **b["rating"]}, "is_claimed": True,
+            "total_photos": b.get("total_photos"), "additional_categories": b.get("additional_categories")}
 
 def point_result(lat, lng, keyword):
     d_km = math.hypot((lat - CLIENT["latitude"]) * 110.574, (lng - CLIENT["longitude"]) * 111.320 * math.cos(math.radians(lat)))

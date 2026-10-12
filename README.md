@@ -6,6 +6,7 @@ A private SEO workbench that runs on your computer and pulls data from your Data
 - **SERP checker**: Google's live results page for a keyword, down to a single city.
 - **Competitors and gap**: who competes with a client, and the keywords a competitor wins that the client doesn't.
 - **Local rank grid**: where a business ranks in Google Maps across a grid of points around it, like Local Falcon.
+- **Business Profile audit**: a client's Google Business Profile checked for gaps, with its newest reviews, latest posts and nearby competitors.
 - **Site audit**: an SEO health check of a whole domain, built from sections you choose.
 - **Technical audit**: a page-by-page crawl of a site, with a health score and a grade per category. Separate from the Site audit, so it only costs money when you start a crawl.
 - **Saved reports**: every Live search, ready to reopen for free.
@@ -103,6 +104,23 @@ key = "paste your CARTO key here"
 - **History**: re-run the same business, keyword and grid size to see SoLV and ATRP over time. The numbers at the top also show the change since the last scan.
 
 **Accuracy:** each point is a separate Google Maps search at that exact spot. The business is matched by its Google listing id, so similarly named businesses can't be confused. The grid is measured on the real shape of the Earth, so points are the set distance apart anywhere in the world.
+
+## Business Profile audit
+
+Checks a client's Google Business Profile, the listing that shows in Google Maps.
+
+1. **Business:** pick a saved business (the same ones as the Local rank grid), or add one from its Google Maps link (free) or by name.
+2. **Audit:** optionally type the main keyword, like dentist. Left empty, it uses the profile's main category. Pick how many of the newest reviews to read (20, 50 or 100). The cost shows before you run anything: about $0.02 with 50 reviews.
+3. Press **Run audit**. The profile and competitors load straight away; the reviews and posts arrive in about a minute, and collecting them is free.
+
+**The report**
+- **Profile score**: the Intrycks rule. It starts at 100 and each finding deducts 15 (Critical), 8 (High), 3 (Medium) or 1 (Low). Each category gets a grade the same way.
+- **Findings**: What, Impact, and Where with evidence. Profile findings link to the listing on Google Maps; unanswered 1 and 2 star reviews link to each review. **Download findings** exports them all.
+- **Checks**: claimed, open or closed, website, phone, hours, description, categories, logo, photos, posts, rating, review count, unanswered low ratings, reply rate and speed, how recent the newest review is, the map position for the main keyword, and whether the top results use a different main category.
+- **Competitors**: the businesses Google Maps shows for the main keyword at the client's own location, side by side with the client: position, rating, reviews, photos, categories, claimed, hours and website.
+- **Reviews**: reply rate, reply time, the newest review, and the newest reviews themselves with links. **Posts**, **Profile details** (hours, description, attributes, what reviewers mention most) and **Needs confirmation** complete it.
+
+Every Live audit is saved, listed under **Your Business Profile audits** and in Saved reports. Google's questions and answers aren't checked yet.
 
 ## Site audit
 
