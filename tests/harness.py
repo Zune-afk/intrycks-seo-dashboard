@@ -1,0 +1,123 @@
+import json, sys
+import requests
+import fixtures as F
+import fixtures2 as F2
+import fixtures_audit as FA
+import fixtures_lg as FL
+LG = {'posted': {}, 'ready_calls': 0, 'post_calls': 0}
+LG_FAIL = {'lookup_errors': 0, 'empty_points': False}
+LOOKUPS = []
+SUMMARY_CALLS = {'n': 0}
+TW_POSTS = []
+TW_REJECT_OPTIONAL = {'on': False}
+import os
+if os.environ.get('RICH'):
+    import fixtures_rich as FR
+    F2.SUGGEST = FR.SUGGEST
+
+CALLS = []
+FAIL = {}
+
+class Resp:
+    def __init__(self, body, status=200):
+        self._b = body; self.status_code = status
+    def json(self): return self._b
+
+def route(url, payload):
+    CALLS.append((url, payload))
+    path = url.split(".com", 1)[1]
+    if path in FAIL:
+        return FAIL[path]
+    if path.startswith("/projects/api/v3/"):
+        if path.startswith("/projects/api/v3/me.json"): return Resp({"person": {"id": 1, "firstName": "Zun", "lastName": "Nurain"}})
+        if path.startswith("/projects/api/v3/people.json"):
+            return Resp({"people": [{"id": 11, "firstName": "ZunNurain", "lastName": "Khalid"}, {"id": 12, "firstName": "Alaina", "lastName": "Smith"},
+                                    {"id": 13, "firstName": "TJ", "lastName": "Brown"}, {"id": 14, "firstName": "Bob", "lastName": "Jones"}]})
+        if path.startswith("/projects/api/v3/projects.json"): return Resp({"projects": [{"id": 501, "name": "Client Dental SEO"}, {"id": 502, "name": "Intrycks internal"}]})
+        if "/tasklists.json" in path: return Resp({"tasklists": [{"id": 9001, "name": "Technical fixes"}, {"id": 9002, "name": "Content"}]})
+        if path.endswith("/tasks.json"):
+            task = payload["task"]
+            if TW_REJECT_OPTIONAL["on"] and ("priority" in task or "dueAt" in task):
+                return Resp({"errors": [{"detail": "bad field"}]}, 400)
+            TW_POSTS.append(task)
+            return Resp({"task": {"id": 70000 + len(TW_POSTS)}}, 201)
+    if path.startswith("/v3/serp/google/maps/"):
+        if path.endswith("/live/advanced"):
+            t = payload[0]
+            if "location_coordinate" in t:
+                lat, lng, _ = t["location_coordinate"].split(",")
+                return Resp(FL.point_result(float(lat), float(lng), t["keyword"]))
+            LOOKUPS.append(t)
+            if LG_FAIL["lookup_errors"] > 0:
+                LG_FAIL["lookup_errors"] -= 1
+                return Resp({"status_code": 50000, "status_message": "Internal Error.", "cost": 0, "tasks": []})
+            return Resp(FL.lookup(t["keyword"]))
+        if path.endswith("/task_post"):
+            LG["post_calls"] += 1
+            tasks = []
+            for t in payload:
+                tid = f"lgtask-{len(LG['posted']) + 1}"
+                LG["posted"][tid] = t
+                tasks.append({"id": tid, "status_code": 20100, "status_message": "Task Created.", "cost": 0.0006 * t.get("priority", 1), "data": t, "result": None})
+            return Resp({"status_code": 20000, "cost": round(sum(x["cost"] for x in tasks), 6), "tasks": tasks})
+        if path.endswith("/tasks_ready"):
+            LG["ready_calls"] += 1
+            ids = list(LG["posted"])
+            ready = ids[: max(1, int(len(ids) * LG["ready_calls"] / 2))]
+            return Resp({"status_code": 20000, "cost": 0, "tasks": [{"status_code": 20000, "result": [{"id": i, "tag": LG["posted"][i]["tag"]} for i in ready]}]})
+        if "/task_get/advanced/" in path:
+            tid = path.rsplit("/", 1)[1]
+            t = LG["posted"][tid]
+            if LG_FAIL["empty_points"] and t["tag"].endswith("|0|0"):
+                return Resp({"status_code": 20000, "cost": 0, "tasks": [{"id": tid, "status_code": 40102, "status_message": "No Search Results.", "result": None}]})
+            lat, lng, _ = t["location_coordinate"].split(",")
+            return Resp(FL.point_result(float(lat), float(lng), t["keyword"]))
+    if path.endswith("user_data"): return Resp(F.USER)
+    if "/on_page/task_post" in path:
+        SUMMARY_CALLS["n"] = 0
+        return Resp(FA.TASK_POST)
+    if "/on_page/summary/" in path:
+        SUMMARY_CALLS["n"] += 1
+        n = SUMMARY_CALLS["n"]
+        return Resp(FA.summary("finished", 30) if n > 2 else FA.summary("in_progress", 12 * n))
+    if "/on_page/pages" in path: return Resp(FA.ON_PAGES)
+    if "/on_page/duplicate_tags" in path:
+        return Resp(FA.DUP_TITLES if payload[0]["type"] == "duplicate_title" else FA.DUP_DESC)
+    if "/on_page/redirect_chains" in path: return Resp(FA.REDIRECTS)
+    if "/on_page/non_indexable" in path: return Resp(FA.NON_INDEX)
+    if "/on_page/links" in path: return Resp(FA.BROKEN)
+    if "/on_page/lighthouse/live" in path: return Resp(FA.LIGHTHOUSE)
+    if "/on_page/force_stop" in path: return Resp(F.ok([], cost=0))
+    if "historical_rank_overview" in path: return Resp(FA.HISTORY)
+    if "relevant_pages" in path: return Resp(FA.PAGES)
+    if "backlinks/referring_domains" in path: return Resp(FA.REFDOMAINS)
+    if "backlinks/anchors" in path: return Resp(FA.ANCHORS)
+    if "backlinks/history" in path: return Resp(FA.LINK_HISTORY)
+    if "domain_technologies" in path: return Resp(FA.TECH)
+    if "whois/overview" in path: return Resp(FA.WHOIS)
+    if "/locations/" in path: return Resp(F.LOCS)
+    if "keyword_suggestions" in path: return Resp(F2.SUGGEST)
+    if "keyword_ideas" in path: return Resp(F2.IDEAS2)
+    if "related_keywords" in path: return Resp(F2.RELATED2)
+    if "organic/live/advanced" in path: return Resp(F.SERP)
+    if "competitors_domain" in path: return Resp(F.COMP)
+    if "domain_intersection" in path: return Resp(F.GAP)
+    if "domain_rank_overview" in path:
+        if payload and payload[0]["target"] == "nothing.com": return Resp(F.OVERVIEW_EMPTY)
+        return Resp(F.OVERVIEW)
+    if "ranked_keywords" in path: return Resp(FA.RANKED_RICH if os.environ.get("RICH") or payload[0].get("limit") == 100 else F.RANKED)
+    if "backlinks/summary" in path: return Resp(FA.BL_SUMMARY)
+    raise AssertionError("unexpected " + path)
+
+requests.post = lambda url, auth=None, json=None, timeout=None: route(url, json)
+requests.get = lambda url, auth=None, timeout=None: route(url, None)
+
+if os.environ.get("NO_BASEMAP"):
+    # Test-only: this sandbox has no internet, so draw the layers without downloading a street map.
+    import pydeck as _pdk
+    _orig_init = _pdk.Deck.__init__
+    def _init(self, *a, **k):
+        k["map_style"] = ""
+        k["map_provider"] = None
+        _orig_init(self, *a, **k)
+    _pdk.Deck.__init__ = _init

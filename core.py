@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -11,8 +12,10 @@ import requests
 import streamlit as st
 
 APP_DIR = Path(__file__).parent
-SAVE_DIR = APP_DIR / "saved_results"
-LOCATION_DIR = APP_DIR / "location_cache"
+# Tests point INTRYCKS_DATA_DIR at a temporary folder so they never touch real saved reports.
+DATA_DIR = Path(os.environ.get("INTRYCKS_DATA_DIR") or APP_DIR)
+SAVE_DIR = DATA_DIR / "saved_results"
+LOCATION_DIR = DATA_DIR / "location_cache"
 
 LIVE_HOST = "api.dataforseo.com"
 SANDBOX_HOST = "sandbox.dataforseo.com"

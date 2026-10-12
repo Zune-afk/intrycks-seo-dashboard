@@ -193,3 +193,7 @@ Inter is stored in `static/fonts` with its SIL Open Font License, so the dashboa
 ## Sharing with the team later
 
 The same app can be hosted online with a login so only your team can open it. Your API details then go into the host's private settings, never into the files. Until then, never share or upload **secrets.toml**, and copy the **saved_results** folder across if the team should keep your saved searches.
+
+## Working on the dashboard in Claude Code
+
+`CLAUDE.md` tells Claude Code how this project works and the rules to follow, and `docs/HANDOVER.md` has the history and open questions. `.claude/settings.json` stops Claude Code from reading secrets.toml. To check everything still works without spending credit, run `python tests/run_all.py`.
