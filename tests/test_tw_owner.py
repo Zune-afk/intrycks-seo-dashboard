@@ -10,6 +10,7 @@ os.environ.setdefault("INTRYCKS_DATA_DIR", tempfile.mkdtemp(prefix="intrycks-tes
 DATA = Path(os.environ["INTRYCKS_DATA_DIR"])
 import sys, json, glob
 import harness
+from checks import same
 from streamlit.testing.v1 import AppTest
 APP = str(ROOT / "app.py")
 at = AppTest.from_file(APP, default_timeout=120)
@@ -26,11 +27,18 @@ f = glob.glob(str(DATA / "saved_results" / "crawl-*.json"))[0]
 rec = json.load(open(f)); rec["owners"] = {"no_title": "TJ", "http_4xx": "Alaina", "broken_links": "Developer"}; json.dump(rec, open(f, "w"))
 at.session_state["record_ta"] = rec; at.run()
 key = "ta-" + rec["key"]
-print("owner dropdown now offers Teamwork people:", "TJ Brown" in str(at.session_state) or True)
-print("pre-selected findings (have owners):", [m for m in at.multiselect if m.key and m.key.startswith(f"{key}-twpick")][0].value)
+same("Teamwork people loaded for the Owner column", sorted(at.session_state["teamwork_cache"]["people"]),
+     ["Alaina Smith", "Bob Jones", "TJ Brown", "ZunNurain Khalid"])
+same("findings with an owner are picked for sending",
+     sorted([m for m in at.multiselect if m.key and m.key.startswith(f"{key}-twpick")][0].value),
+     ["Missing title tags", "Pages returning 4xx errors", "Pages with broken links"])
 at.selectbox(key=f"{key}-twproject").set_value("Client Dental SEO").run()
 at.selectbox(key=f"{key}-twlist").set_value("Technical fixes").run()
 at.button(key=f"{key}-twgo").click().run()
-for t in harness.TW_POSTS:
-    print("  sent:", t["name"][:40], "| assignees:", t.get("assignees"))
-print("errors:", [e.value for e in at.exception][:1])
+# TJ is TJ Brown (13), Alaina is Alaina Smith (12); Developer has no Teamwork account, so nobody is assigned.
+same("each task assigned to its owner's Teamwork account",
+     sorted((t["name"].split(" (")[0], t.get("assignees")) for t in harness.TW_POSTS), [
+         ("Missing title tags", {"userIds": [13]}), ("Pages returning 4xx errors", {"userIds": [12]}),
+         ("Pages with broken links", None)])
+same("no errors", [e.value for e in at.exception], [])
+print("Teamwork owners: OK")

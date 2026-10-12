@@ -1,11 +1,17 @@
 """Sample DataForSEO responses for the site audit and technical audit."""
 import random
+from datetime import date, timedelta
 from fixtures import ok, metrics
 from fixtures_rich import ITEMS as KW_ITEMS
 
 random.seed(11)
 HTTPS = "https:" + "/" * 2
 SITE = HTTPS + "client.com"
+
+
+def days_from_today(days):
+    # Expiry dates are relative to today, so the expiry checks give the same answer whenever the tests run.
+    return f"{date.today() + timedelta(days=days)} 00:00:00 +00:00"
 
 def org(etv, count):
     m = metrics(count)["organic"]
@@ -56,7 +62,7 @@ TECH = ok([{"type": "domain_technology_item", "domain": "client.com", "title": "
                              "web_development": {"javascript_libraries": ["jQuery"], "programming_languages": ["PHP"]},
                              "servers": {"web_servers": ["Nginx"]}, "marketing": {"seo": ["Yoast SEO"]}}}])
 WHOIS = ok([{"total_count": 1, "items": [{"domain": "client.com", "created_datetime": "2009-05-14 00:00:00 +00:00",
-                                          "expiration_datetime": "2026-11-20 00:00:00 +00:00", "registrar": "GoDaddy.com, LLC"}]}])
+                                          "expiration_datetime": days_from_today(39), "registrar": "GoDaddy.com, LLC"}]}])
 
 # Technical audit ---------------------------------------------------------------------
 TASK_POST = {"status_code": 20000, "status_message": "Ok.", "cost": 0.015,
@@ -67,7 +73,7 @@ def summary(progress, crawled):
     return ok([{"crawl_progress": progress, "crawl_status": {"max_crawl_pages": 100, "pages_in_queue": 0 if progress == "finished" else 40, "pages_crawled": crawled},
                 "crawl_stop_reason": "empty_queue" if progress == "finished" else None,
                 "domain_info": {"name": "client.com", "cms": "wordpress", "server": "nginx/1.18.0", "extended_crawl_status": "no_errors",
-                                "ssl_info": {"valid_certificate": True, "certificate_issuer": "R11, Let's Encrypt", "certificate_expiration_date": "2026-10-29 10:00:00 +00:00"},
+                                "ssl_info": {"valid_certificate": True, "certificate_issuer": "R11, Let's Encrypt", "certificate_expiration_date": days_from_today(17)},
                                 "checks": {"sitemap": True, "robots_txt": True, "start_page_deny_flag": False, "ssl": True, "http2": True,
                                            "test_canonicalization": False, "test_www_redirect": True, "test_hidden_server_signature": False,
                                            "test_page_not_found": False, "test_directory_browsing": True, "test_https_redirect": True},

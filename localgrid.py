@@ -129,22 +129,33 @@ def business_from_item(item):
     }
 
 
+# A Google error or a timeout gets one more try in the business lookup. DataForSEO's own faults (5xxxx) are
+# already retried inside core.call_api.
+LOOKUP_RETRY = (40101, 40103, "timeout")
+
+
+def with_link_hint(err):
+    return core.DataForSEOError(
+        f"{err} Pasting the business's Google Maps link instead is free and doesn't depend on DataForSEO.",
+        code=err.code)
+
+
 def lookup_business(name, area, m):
     """One live Google Maps search for the business by name. Returns candidate listings.
-    DataForSEO's temporary errors get one automatic retry; failed requests aren't charged."""
+    Temporary errors get one automatic retry; failed requests aren't charged."""
     task = {"keyword": f"{name} {area}".strip(), "location_code": m["loc_code"], "language_code": m["lang_code"],
             "depth": 10}
     try:
         out = core.call_api(PATH_LIVE, [task], host=host(), timeout=60)
     except core.DataForSEOError as err:
-        if err.code not in core.RETRYABLE:
+        if core.is_temporary(err.code):
+            raise with_link_hint(err)
+        if err.code not in LOOKUP_RETRY:
             raise
         try:
             out = core.call_api(PATH_LIVE, [{**task, "search_places": False}], host=host(), timeout=60)
         except core.DataForSEOError as err2:
-            raise core.DataForSEOError(
-                f"{err2} Pasting the business's Google Maps link instead is free and doesn't depend on DataForSEO.",
-                code=err2.code)
+            raise with_link_hint(err2)
     _charge(out["cost"])
     result = out["result"][0] if out["result"] else {}
     items = [i for i in (result.get("items") or []) if i and i.get("type") == "maps_search"]

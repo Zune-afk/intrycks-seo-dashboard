@@ -177,6 +177,7 @@ Every Live search lands here. Filter by type or search by keyword or domain, the
 
 - **"Python was not found"**: install Python with **Add python.exe to PATH** ticked. If you missed it, run the installer again, choose **Modify**, then **Next**, and tick **Add Python to environment variables**.
 - **Login not accepted**: check secrets.toml has the API login and API password from the API Access page, with quote marks around each.
+- **"DataForSEO had a temporary problem on their side"**: the dashboard already tried a second time by itself. Requests that fail this way aren't charged. Wait a minute and try again.
 - **The browser didn't open**: open a browser and type `localhost:8501` in the address bar.
 - **Anything else**: copy the message from the black window or the red box in the dashboard and send it to Claude.
 

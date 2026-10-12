@@ -10,6 +10,7 @@ os.environ.setdefault("INTRYCKS_DATA_DIR", tempfile.mkdtemp(prefix="intrycks-tes
 DATA = Path(os.environ["INTRYCKS_DATA_DIR"])
 import sys, json
 import harness
+from checks import same, near, has
 from streamlit.testing.v1 import AppTest
 APP = str(ROOT / "app.py")
 
@@ -27,69 +28,105 @@ def kw_table(at):
     for d in at.dataframe:
         if "Keyword" in d.value.columns and "Intent" in d.value.columns:
             return d.value
+def suggested():
+    # The keywords the simulated DataForSEO sends back, to work out the right answers from.
+    return harness.F2.SUGGEST["tasks"][0]["result"][0]["items"]
 
 at = mk(); at.run(); ok(at, "load")
-print("sidebar balance shown:", any("$0.95" in m.value for m in at.sidebar.markdown))
+same("sidebar balance ($0.9512 in the sample account)", any("$0.95" in m.value for m in at.sidebar.markdown), True)
 
 # keyword search via form
 at.text_input(key="kw_query").input("teeth whitening")
 at.button(key="FormSubmitter:kw_form-Search").click().run(); ok(at, "search")
-t = last_task("keyword_suggestions"); print("A task:", {k: t[k] for k in ("keyword", "exact_match", "limit")})
-print("A rows:", len(kw_table(at)), "| statline:", [m.value[:90] for m in at.markdown if "statline" in m.value][-1:])
+t = last_task("keyword_suggestions")
+same("A request sent", {k: t[k] for k in ("keyword", "exact_match", "limit")},
+     {"keyword": "teeth whitening", "exact_match": False, "limit": 50})
+same("A rows shown", len(kw_table(at)), len({i["keyword"] for i in suggested()}))
 
 # filters instant, labels update
 at.pills(key="kwf_intents").set_value(["Informational"]).run(); ok(at, "intent")
-print("B rows after Informational:", len(kw_table(at)), "| changed note:", any("Filters changed" in m.value for m in at.markdown))
+same("B rows after Informational", len(kw_table(at)),
+     len([i for i in suggested() if i["search_intent_info"]["main_intent"] == "informational"]))
+same("B filters-changed note", any("Filters changed" in m.value for m in at.markdown), True)
 
 # preset applies and replaces
 at.button(key="preset_Quick wins").click().run(); ok(at, "preset")
-print("C preset state:", at.slider(key="kwf_kd").value, at.number_input(key="kwf_vol_min").value, at.pills(key="kwf_intents").value,
-      "| popover open state:", at.session_state["pop_presets"] if "pop_presets" in at.session_state else "n/a")
+same("C Quick wins replaces the filters (KD, min volume, intent)",
+     (at.slider(key="kwf_kd").value, at.number_input(key="kwf_vol_min").value, at.pills(key="kwf_intents").value),
+     ((0, 29), 100, []))
+same("C presets menu closes", at.session_state["pop_presets"], False)
 
 # search again uses filters server side
 at.button(key="kw_again").click().run(); ok(at, "again")
-t = last_task("keyword_suggestions"); print("D filters sent:", json.dumps(t.get("filters")))
+same("D filters sent to DataForSEO", last_task("keyword_suggestions").get("filters"),
+     [["keyword_info.search_volume", ">=", 100], "and", ["keyword_properties.keyword_difficulty", "<=", 29]])
 
 # More popover filters (moved competition + trend)
 at.pills(key="kwf_comp").set_value(["Low"]); at.radio(key="kwf_trend").set_value("Growing"); at.run(); ok(at, "more")
-print("E rows after comp+trend:", len(kw_table(at)) if kw_table(at) is not None else 0)
+expected = [i for i in suggested() if i["keyword_properties"]["keyword_difficulty"] <= 29
+            and i["keyword_info"]["search_volume"] >= 100 and i["keyword_info"]["competition_level"] == "LOW"
+            and i["keyword_info"]["search_volume_trend"]["yearly"] > 0]
+same("E rows after Quick wins, Low competition and Growing", len(kw_table(at)) if kw_table(at) is not None else 0,
+     len(expected))
 at.button(key="kwf_clear").click().run(); ok(at, "clear")
-print("E cleared:", at.slider(key="kwf_kd").value, at.pills(key="kwf_comp").value, at.radio(key="kwf_trend").value)
+same("E every filter cleared", (at.slider(key="kwf_kd").value, at.pills(key="kwf_comp").value,
+                               at.radio(key="kwf_trend").value), ((0, 100), [], "Any"))
 
 # report types
 at.segmented_control(key="kw_report").set_value("Related searches").run()
 at.button(key="FormSubmitter:kw_form-Search").click().run(); ok(at, "related")
-print("F related endpoint used:", "related_keywords" in harness.CALLS[-1][0] or "related_keywords" in harness.CALLS[-2][0])
+same("F Related searches endpoint used", "related_keywords" in [c[0] for c in harness.CALLS if "dataforseo_labs" in c[0]][-1],
+     True)
 
 # pages keep state across page switches
 at.switch_page("views/serp.py"); at.run(); ok(at, "serp page")
 at.text_input(key="serp_kw").input("emergency dentist"); at.text_input(key="serp_hl").input("client.com")
 at.button(key="FormSubmitter:serp_form-Check").click().run(); ok(at, "serp")
-print("G serp metrics:", [(m.label, m.value) for m in at.metric])
+# Sample page: 3 organic results, 123,000,000 results, 4 features besides organic, www.client.com at #1
+same("G SERP numbers", [(m.label, m.value) for m in at.metric], [
+    ("Organic results checked", "3"), ("Google's result count", "123M"), ("Search features", "4"),
+    ("Best spot for client.com", "#1")])
+page = " ".join(m.value for m in at.markdown)
+same("G a javascript: address is never turned into a link", 'href="javascript' in page, False)
+has("G result titles are shown as text, not run as HTML", page, "Emergency Dentist &lt;24/7&gt;")
 at.switch_page("views/keywords.py"); at.run(); ok(at, "back")
-print("H kept seed after page switch:", at.text_input(key="kw_query").value, "| report:", at.segmented_control(key="kw_report").value)
+same("H seed and report kept after switching pages",
+     (at.text_input(key="kw_query").value, at.segmented_control(key="kw_report").value),
+     ("teeth whitening", "Related searches"))
 
 # competitors and gap
 at.switch_page("views/competitors.py"); at.run()
 at.text_input(key="comp_target").input("www.client.com")
 at.button(key="FormSubmitter:comp_form-Find").click().run(); ok(at, "comp")
-print("I comp task:", last_task("competitors_domain"))
+# One more than the 10 asked for, because the client's own domain comes back in the list and is hidden.
+same("I competitors request", last_task("competitors_domain"),
+     {"target": "client.com", "location_code": 2840, "language_code": "en", "limit": 11, "exclude_top_domains": True})
+comp = [d.value for d in at.dataframe if "Competitor" in d.value.columns][0]
+same("I competitors listed, without the client itself", list(comp["Competitor"]), ["rival.com", "rival2.com"])
 at.text_input(key="gap_typed").input("rival.com")
 at.button(key="FormSubmitter:gap_form-Compare").click().run(); ok(at, "gap")
-print("I gap task:", {k: v for k, v in last_task("domain_intersection").items() if k in ("target1", "target2", "intersections")})
+same("I gap request", {k: v for k, v in last_task("domain_intersection").items() if k in ("target1", "target2", "intersections")},
+     {"target1": "rival.com", "target2": "client.com", "intersections": False})
 
 # site audit replaces domain overview; live mode saves, then saved page lists it
 at.switch_page("views/site_audit.py"); at.run(); ok(at, "sa")
 at.segmented_control(key="mode").set_value("Live").run(); ok(at, "live")
 at.text_input(key="sa_domain").input("client.com")
 at.button(key="FormSubmitter:sa_form-Run audit").click().run(); ok(at, "live sa")
-print("J site audit KPIs:", [(m.label, m.value) for m in at.metric][:4])
+# Sample overview: 1,234.5 visits, 189 keywords, 5 + 12 + 40 in the top 10; backlinks: 210 referring domains
+same("J site audit numbers", [(m.label, m.value) for m in at.metric][:4], [
+    ("Est. monthly organic traffic", "1.2K"), ("Ranking keywords", "189"), ("Keywords in top 10", "57"),
+    ("Referring domains", "210")])
 at.switch_page("views/saved.py"); at.run(); ok(at, "saved")
 tbl = [d for d in at.dataframe if d.key == "saved-table"][0].value
-print("K saved rows:", len(tbl), "| types:", sorted(set(tbl["Type"])))
+same("K saved library", (len(tbl), sorted(set(tbl["Type"]))), (1, ["Site audit"]))
+# Standard audit: 5 sections at $0.0123 each in the samples, plus the backlink profile at $0.024
+near("K credit the saved audit cost", float(tbl["Cost"][0]), 5 * 0.0123 + 0.024, 1e-9)
+near("K spent this session", at.session_state["spent"], 5 * 0.0123 + 0.024, 1e-9)
 # error path
 harness.FAIL["/v3/dataforseo_labs/google/keyword_suggestions/live"] = harness.Resp({"status_code": 20000, "cost": 0, "tasks": [{"status_code": 40210, "status_message": "Not enough funds.", "result": None}]})
 at.switch_page("views/keywords.py"); at.run()
 at.segmented_control(key="kw_report").set_value("Matching terms"); at.toggle(key="fresh").set_value(True)
 at.button(key="FormSubmitter:kw_form-Search").click().run(); ok(at, "err")
-print("L error shown:", [e.value[:70] for e in at.error])
+has("L low balance explained", " ".join(e.value for e in at.error), "Your DataForSEO balance is too low")
+print("Keyword explorer, SERP, competitors, site audit and library: OK")

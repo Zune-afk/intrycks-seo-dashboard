@@ -44,3 +44,19 @@ def point_result(lat, lng, keyword):
 def lookup(keyword):
     cands = [item(CLIENT, 1), item(COMPETITORS[1], 2), item(COMPETITORS[6], 3)]
     return ok([{"keyword": keyword, "items": cands}], cost=0.002)
+
+def expected_kpis(rec, k=0, empty=()):
+    """The right SoLV, ATRP and ARP for a scan, worked out straight from the simulated results at each point.
+    empty: (row, column) points where Google showed no listings."""
+    keyword = rec["extra"]["keywords"][k]
+    ranks = []
+    for p in rec["extra"]["points"]:
+        listings = [] if (p["row"], p["col"]) in empty else point_result(p["lat"], p["lng"], keyword)["tasks"][0]["result"][0]["items"]
+        ours = [i["rank_group"] for i in listings if i["cid"] == CLIENT["cid"]]
+        ranks.append(ours[0] if ours else None)
+    found = [r for r in ranks if r]
+    n = len(ranks)
+    return [("SoLV", f"{100 * len([r for r in found if r <= 3]) / n:.0f}%"),   # share of points in the top 3
+            ("ATRP", f"{sum(r or 21 for r in ranks) / n:.1f}"),                # misses count as 21
+            ("ARP", f"{sum(found) / len(found):.1f}"),                          # only where it was found
+            ("Found in", f"{len(found)} of {n} points")]

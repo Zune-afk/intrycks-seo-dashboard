@@ -18,6 +18,8 @@ Built in a Claude.ai chat, then moved to Claude Code. This file records what exi
 - The local grid map uses Leaflet bundled in `static/leaflet`. Two earlier attempts failed on the user's machine: pydeck (WebGL) drew no pins, and a fixed HTML picture couldn't pan or zoom and had missing tiles. Tiles come from OpenStreetMap; CARTO Voyager is offered if a free CARTO key is added under `[carto]` in secrets.toml. Failed tiles retry up to 4 times.
 - Local Finder isn't supported: its coordinate format couldn't be confirmed in DataForSEO's docs, and a wrong format would silently give wrong positions.
 - KD shows in six Semrush bands; intent shows as I, N, C, T chips.
+- DataForSEO's temporary faults (5xxxx) are retried once, after 2 seconds, for every request (`core.retry_once`). Timeouts aren't retried, because DataForSEO may already have run and charged the request. The business lookup on the local grid also gives a Google error (40101, 40103) or a timeout one more try, as it did before.
+- Tests check answers, not just that screens load (October 2026). Expected values are worked out by hand from the sample data in `tests/`, and each was confirmed to fail when the matching code is broken on purpose. `tests/test_rules.py` checks the calculations directly; the other test files drive the screens. Sample expiry dates are relative to today so results don't drift.
 
 ## Open questions for the user
 - Health score strictness: the Intrycks rule (deduct per finding) sends most real crawls to 0. The user hasn't said yet whether to keep it or soften it, for example by counting Low findings once.

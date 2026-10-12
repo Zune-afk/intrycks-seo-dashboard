@@ -17,6 +17,7 @@ if os.environ.get('RICH'):
 
 CALLS = []
 FAIL = {}
+QUEUE = {}  # path: replies (or exceptions to raise) handed out first, in order, before the normal sample reply
 
 class Resp:
     def __init__(self, body, status=200):
@@ -26,6 +27,11 @@ class Resp:
 def route(url, payload):
     CALLS.append((url, payload))
     path = url.split(".com", 1)[1]
+    if QUEUE.get(path):
+        reply = QUEUE[path].pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
     if path in FAIL:
         return FAIL[path]
     if path.startswith("/projects/api/v3/"):

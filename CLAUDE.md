@@ -8,6 +8,7 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 - First time or after a dependency change: `setup.bat` (installs `requirements.txt`).
 - Start: `run.bat`, or `python -m streamlit run app.py`. Opens at localhost:8501.
 - Tests (no credit used, simulated DataForSEO and Teamwork): `python tests/run_all.py`. Run them after every change and before saying a change works.
+- Tests state the right answer with `same`, `near` and `has` from `tests/checks.py`, worked out by hand from the sample data, not copied from the app's output. Add a check for any new calculation: logic in `tests/test_rules.py`, screens in the other test files.
 
 ## Hard rules
 - **Never open, print or edit `.streamlit/secrets.toml`.** It holds the DataForSEO API password and the Teamwork key. A permission rule blocks it. If credentials need changing, tell the user what to edit.
@@ -33,7 +34,7 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 
 ## DataForSEO facts that matter
 - Hosts: `api.dataforseo.com` (Live, costs credit) and `sandbox.dataforseo.com` (free sample data). Every Live result is saved and reused unless "Fetch fresh data" is on.
-- Status codes: 20000 ok, 20100 task created, 40100 login rejected, 40101 Google error, 40102 no results (treat as empty, not as an error), 40103 task failed, 40200/40210 low balance, 5xxxx DataForSEO's own temporary fault (not charged, retry once).
+- Status codes: 20000 ok, 20100 task created, 40100 login rejected, 40101 Google error, 40102 no results (treat as empty, not as an error), 40103 task failed, 40200/40210 low balance, 5xxxx DataForSEO's own temporary fault (not charged, retried once by `core.retry_once`).
 - Only creating a task costs money; collecting results (task_get, tasks_ready, On-Page summary and pages) is free.
 - Google Maps (local grid): Standard queue $0.0006 per point, Priority $0.0012, Live $0.002. `location_coordinate` is "lat,lng,zoomz" with up to 7 decimals. Set `search_places: false` for grid points. Depth up to 100 costs the same.
 - Labs filters accept up to 8 conditions; regex is RE2 (avoid backslashes). On-Page crawl from $0.00015 per page; Lighthouse $0.005 per page.

@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlunsplit
@@ -102,8 +103,24 @@ class DataForSEOError(Exception):
         self.code = code
 
 
-# Errors worth one automatic retry: DataForSEO's own temporary faults and search engine hiccups.
-RETRYABLE = (40101, 40103, 50000, 50001, 50301, 50401, "timeout")
+# DataForSEO's own temporary faults (5xxxx) aren't charged, so every request gets one more try after this
+# many seconds. Timeouts aren't retried: DataForSEO may already have run, and charged, the request.
+RETRY_WAIT = 2
+
+
+def is_temporary(code):
+    return isinstance(code, int) and 50000 <= code < 60000
+
+
+def retry_once(send):
+    """Run a request, and run it once more if DataForSEO reports a temporary fault on their side."""
+    try:
+        return send()
+    except DataForSEOError as err:
+        if not is_temporary(err.code):
+            raise
+    time.sleep(RETRY_WAIT)
+    return send()
 
 
 AUTH_MESSAGE = (
@@ -139,9 +156,10 @@ def explain_error(code, message):
         return "Google returned no results for this search."
     if code == 40103:
         return "DataForSEO couldn't finish this task. Try again in a minute."
-    if isinstance(code, int) and 50000 <= code < 60000:
-        return (f"DataForSEO had a temporary problem on their side (error {code}: {message}). "
-                "Requests that fail this way aren't charged. Wait a minute and try again.")
+    if is_temporary(code):
+        return (f"DataForSEO had a temporary problem on their side (error {code}: {message}), and it happened again "
+                "when the dashboard tried a second time. Requests that fail this way aren't charged. "
+                "Wait a minute and try again.")
     if code in (40200, 40210):
         return ("Your DataForSEO balance is too low for this request. Switch to Sandbox to keep testing "
                 f"for free, or add funds in your DataForSEO account. (DataForSEO said: {message})")
@@ -155,7 +173,17 @@ def explain_error(code, message):
 
 
 def call_api(path, payload=None, host=LIVE_HOST, method="POST", timeout=120):
-    """Send one request and return {"result": [...], "cost": float}."""
+    """Send one request and return {"result": [...], "cost": float}. Temporary DataForSEO faults get one retry."""
+    return retry_once(lambda: _call_api_once(path, payload, host, method, timeout))
+
+
+def call_api_batch(path, payload=None, host=LIVE_HOST, method="POST"):
+    """Like call_api, but returns every task (for batched task_post calls and tasks_ready). Task errors are left
+    for the caller to read from each task's status_code."""
+    return retry_once(lambda: _call_api_batch_once(path, payload, host, method))
+
+
+def _call_api_once(path, payload, host, method, timeout):
     creds = get_credentials()
     if creds is None:
         raise DataForSEOError(AUTH_MESSAGE, auth_problem=True)
@@ -196,9 +224,7 @@ def call_api(path, payload=None, host=LIVE_HOST, method="POST", timeout=120):
     return {"result": task.get("result") or [], "cost": float(cost or 0), "task_id": task.get("id")}
 
 
-def call_api_batch(path, payload=None, host=LIVE_HOST, method="POST"):
-    """Like call_api, but returns every task (for batched task_post calls and tasks_ready). Task errors are left
-    for the caller to read from each task's status_code."""
+def _call_api_batch_once(path, payload, host, method):
     creds = get_credentials()
     if creds is None:
         raise DataForSEOError(AUTH_MESSAGE, auth_problem=True)

@@ -11,7 +11,8 @@ import tempfile
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
-ORDER = ["test_v2_full.py", "test_audits.py", "test_teamwork.py", "test_tw_owner.py", "test_lg.py", "test_lg2.py"]
+ORDER = ["test_rules.py", "test_v2_full.py", "test_audits.py", "test_teamwork.py", "test_tw_owner.py", "test_lg.py",
+         "test_lg2.py"]
 
 
 def main():

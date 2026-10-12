@@ -10,8 +10,12 @@ os.environ.setdefault("INTRYCKS_DATA_DIR", tempfile.mkdtemp(prefix="intrycks-tes
 DATA = Path(os.environ["INTRYCKS_DATA_DIR"])
 import sys, json
 import harness
+import fixtures_audit as FA
+from checks import same, has
 from streamlit.testing.v1 import AppTest
 APP = str(ROOT / "app.py")
+HTTPS = "https:" + "/" * 2
+SITE = HTTPS + "client.com"
 def errs(at): return [e.value for e in at.exception]
 def ok(at, tag):
     e = errs(at); assert not e, (tag, e)
@@ -20,68 +24,122 @@ def mk():
     at.secrets["dataforseo"] = {"login": "me@x.com", "password": "abc123"}
     return at
 def md(at): return " ".join(m.value for m in at.markdown)
+def items(reply): return reply["tasks"][0]["result"][0]["items"]
+
+# The right answers for the sample site audit, worked out from the sample data itself.
+months = sorted(items(FA.HISTORY), key=lambda i: (i["year"], i["month"]))
+then, now = months[0]["metrics"]["organic"], months[-1]["metrics"]["organic"]
+traffic_change = (now["etv"] - then["etv"]) / then["etv"] * 100
+ranked = [(i["keyword_data"]["keyword"], i["keyword_data"]["search_intent_info"]["main_intent"],
+           round(i["ranked_serp_element"]["serp_item"]["etv"]), i["ranked_serp_element"]["serp_item"]["rank_group"])
+          for i in items(FA.RANKED_RICH)]
+visits = sum(v for _, _, v, _ in ranked)
+branded = sum(v for k, _, v, _ in ranked if "client" in k)
+buyer = sum(v for _, intent, v, _ in ranked if intent in ("commercial", "transactional"))
+gained = sum(i["new_referring_domains"] for i in items(FA.LINK_HISTORY))
+lost = sum(i["lost_referring_domains"] for i in items(FA.LINK_HISTORY))
+assert traffic_change >= 10 and gained > lost and branded / visits <= 0.2, "the sample data changed; rework the answers"
 
 at = mk(); at.run(); ok(at, "load")
 # ---------------- Site audit
 at.switch_page("views/site_audit.py"); at.run(); ok(at, "sa page")
-print("SA hint:", [m.value[:110] for m in at.markdown if "Estimated cost" in m.value or "Free in Sandbox" in m.value][:1])
+hint = [m.value for m in at.markdown if "Free in Sandbox" in m.value][0]
+has("SA sections in the Standard preset", hint, "6 sections")
+has("SA cost: 0.012 + 0.014 + 0.015 + 0.024 + 0.013 + 0.024", hint, "about $0.10")
 at.button(key="sa_preset_Full audit").click().run(); ok(at, "preset")
-print("SA full preset ticks:", [at.checkbox(key=f"sa_mod_{m}").value for m in ["history", "refdomains", "linkgrowth", "tech"]])
+same("SA Full audit ticks every section", [at.checkbox(key=f"sa_mod_{m}").value for m in (
+    "overview", "history", "pages", "keywords", "competitors", "backlinks", "refdomains", "linkgrowth", "tech")], [True] * 9)
 n0 = len(harness.CALLS)
-at.text_input(key="sa_domain").input("https:" + "/"*2 + "www.client.com/")
+at.text_input(key="sa_domain").input(HTTPS + "www.client.com/")
 at.button(key="FormSubmitter:sa_form-Run audit").click().run(); ok(at, "sa run")
-paths = sorted({c[0].split(".com", 1)[1] for c in harness.CALLS[n0:]})
-print("SA endpoints called:", len(paths)); print("  ", paths)
+same("SA requests for a full audit", sorted({c[0].split(".com", 1)[1] for c in harness.CALLS[n0:]} - {"/v3/appendix/user_data"}), [
+    "/v3/backlinks/anchors/live", "/v3/backlinks/history/live", "/v3/backlinks/referring_domains/live",
+    "/v3/backlinks/summary/live", "/v3/dataforseo_labs/google/competitors_domain/live",
+    "/v3/dataforseo_labs/google/domain_rank_overview/live", "/v3/dataforseo_labs/google/historical_rank_overview/live",
+    "/v3/dataforseo_labs/google/ranked_keywords/live", "/v3/dataforseo_labs/google/relevant_pages/live",
+    "/v3/domain_analytics/technologies/domain_technologies/live", "/v3/domain_analytics/whois/overview/live"])
+same("SA every request asked about client.com", {(c[1] or [{}])[0].get("target") for c in harness.CALLS[n0:] if c[1]
+                                                 and "whois" not in c[0]}, {"client.com"})
 sigs = [m.value for m in at.markdown if 'class="sig"' in m.value]
 import re
 titles = re.findall(r'sig-title">([^<]+)', " ".join(sigs))
 kinds = re.findall(r'sig-tag"[^>]*>([^<]+)', " ".join(sigs))
-print("SA signals:", list(zip(kinds, titles)))
-print("SA metrics:", [(m.label, m.value, m.delta) for m in at.metric][:4])
-print("SA tabs:", [t.label for t in at.tabs])
-print("SA warnings:", [w.value[:80] for w in at.warning])
+same("SA what stands out", list(zip(kinds, titles)), [
+    ("Risk", "The domain registration expires in 39 days"),      # sample WHOIS expiry is 39 days from today
+    ("Watch", "12 backlinks point to pages that return errors"),
+    ("Opportunity", "100 keywords rank in positions 4 to 20"),   # 40 in 4 to 10, 60 in 11 to 20
+    ("Strength", "More keywords gained (3) than lost (1)"),
+    ("Strength", f"Estimated organic traffic is up {traffic_change:.0f}% since Oct 2025"),
+    ("Strength", f"Gained more linking domains ({gained}) than lost ({lost}) in 12 months"),
+    ("Note", f"{100 - branded / visits * 100:.0f}% of keyword traffic comes from non-branded searches"),
+    ("Note", f"{buyer / visits * 100:.0f}% of keyword traffic has commercial or transactional intent"),
+    ("Note", "Closest competitor: rival.com"),                    # client.com itself is left out
+])
+same("SA headline numbers", [(m.label, m.value, m.delta) for m in at.metric][:4], [
+    ("Est. monthly organic traffic", "1.2K", f"{traffic_change:+.0f}% in 12 months"),
+    ("Ranking keywords", "189", "+34% in 12 months"),             # 140 keywords a year ago, 188 now
+    ("Keywords in top 10", "57", ""), ("Referring domains", "210", "")])
+same("SA tabs", [t.label for t in at.tabs], ["Traffic", "Keywords", "Pages", "Competitors", "Backlinks", "Technology"])
+same("SA no section failed", [w.value for w in at.warning], [])
 # brand filter + striking toggle
 seg = [s for s in at.segmented_control if s.key and s.key.startswith("sa-brand")][0]
 seg.set_value("Branded").run(); ok(at, "branded")
-print("SA branded caption:", [c.value[:90] for c in at.caption if "top keywords shown" in c.value])
+caption = " ".join(c.value for c in at.caption if "top keywords shown" in c.value)
+has("SA branded keywords", caption, f'2 of {len(ranked)} top keywords shown. 2 contain the brand name (matched on "client")')
 tog = [t for t in at.toggle if t.key and t.key.startswith("sa-strike")][0]
 seg = [s for s in at.segmented_control if s.key and s.key.startswith("sa-brand")][0]; seg.set_value("All")
 tog.set_value(True).run(); ok(at, "striking")
-print("SA striking caption:", [c.value[:60] for c in at.caption if "top keywords shown" in c.value])
+caption = " ".join(c.value for c in at.caption if "top keywords shown" in c.value)
+has("SA keywords in positions 4 to 20", caption, f"{len([r for *_, r in ranked if 4 <= r <= 20])} of {len(ranked)} top keywords shown")
 
 # ---------------- Technical audit
 at.switch_page("views/technical_audit.py"); at.run(); ok(at, "ta page")
-print("TA estimate:", [m.value[:120] for m in at.markdown if "estimate" in m.value][:1])
 at.radio(key="ta_mode").set_value("With resources"); at.checkbox(key="ta_lighthouse").check(); at.slider(key="ta_pages").set_value(200)
 at.run(); ok(at, "ta settings")
-print("TA estimate 200 pages with resources + LH:", re.findall(r"\$[0-9.]+", [m.value for m in at.markdown if "estimate" in m.value][0])[:1])
+estimate = [m.value for m in at.markdown if "class='estimate'" in m.value][0]
+has("TA estimate: 200 pages x $0.00045, plus $0.005 for Lighthouse", estimate, "$0.095")
 at.text_input(key="ta_target").input("client.com")
 at.button(key="FormSubmitter:ta_form-Start crawl").click().run(); ok(at, "ta start")
 post = [c[1] for c in harness.CALLS if "task_post" in c[0]][-1][0]
-print("TA task_post payload:", post)
-print("TA status after start:", at.session_state["record_ta"]["status"], "| progress text:", [p.value for p in at.get("progress")][:1] if at.get("progress") else None)
+same("TA crawl request", post, {"target": "client.com", "max_crawl_pages": 200, "enable_www_redirect_check": True,
+                                "tag": "intrycks-dashboard", "load_resources": True, "respect_sitemap": True,
+                                "validate_micromarkup": True})
+same("TA status after start", at.session_state["record_ta"]["status"], "crawling")
 for i in range(4):
     at.run(); ok(at, f"poll {i}")
-    rec = at.session_state["record_ta"]
-    if rec["status"] == "finished":
-        print(f"TA finished after {i+1} polls"); break
+    if at.session_state["record_ta"]["status"] == "finished":
+        break
 rec = at.session_state["record_ta"]
-print("TA report keys:", sorted(rec["report"].keys()), "| notes:", rec["report"]["notes"])
+same("TA crawl finished", rec["status"], "finished")
+same("TA report parts", (sorted(rec["report"].keys()), rec["report"]["notes"]), (
+    ["broken_links", "dup_desc", "dup_titles", "fetched", "lighthouse", "non_indexable", "notes", "pages", "redirects",
+     "summary"], []))
 tiles = re.findall(r'tile-label">([^<]+)</div><div class="tile-value"[^>]*>([^<]+)', md(at))
-print("TA tiles:", tiles)
-print("TA categories:", re.findall(r'cat-name">([^<]+)</div><div class="cat-sub">([^<]+)', md(at)))
-print("TA tabs:", [t.label for t in at.tabs])
-exps = [e.label for e in at.expander]
-print("TA finding cards:", len(exps)); print("   ", exps[:6])
-# owners
-ed = [d for d in at.get("arrow_data_frame")] if False else None
-# needs-confirmation and working text
-print("TA confirm:", re.findall(r"\*\*([^*]+)\.\*\*", " ".join(m.value for m in at.markdown))[:8])
-print("TA working chips:", len(re.findall(r'class="tag ok"', md(at))))
-# page filter
+# Worked out by hand in test_rules.py: 2 Critical, 7 High, 13 Medium, 12 Low = 137 points, so 0
+same("TA score tiles", tiles[:7], [("Health score", "0"), ("Critical", "2"), ("High", "7"), ("Medium", "13"),
+                                   ("Low", "12"), ("OnPage score", "87"), ("Mobile performance", "58")])
+same("TA category grades", re.findall(r'cat-name">([^<]+)</div><div class="cat-sub">([^<]+)', md(at)), [
+    ("Site-wide setup", "99 / 100, 1 finding"), ("Status codes and redirects", "80 / 100, 4 findings"),
+    ("Indexing and canonicals", "88 / 100, 3 findings"), ("Titles and metadata", "64 / 100, 9 findings"),
+    ("Content", "81 / 100, 3 findings"), ("Links", "89 / 100, 2 findings"), ("Images", "97 / 100, 1 finding"),
+    ("Performance", "76 / 100, 7 findings"), ("Security", "91 / 100, 2 findings"), ("HTML and URLs", "98 / 100, 2 findings")])
+same("TA tabs", [t.label for t in at.tabs][:6], ["Findings (34)", "What's working (31)", "Needs confirmation", "Pages (30)",
+                                                 "Indexing and links", "Performance"])
+cards = [e.label for e in at.expander if "-badge[" in e.label]
+same("TA finding cards", len(cards), 34)
+same("TA cards sorted by severity, then pages affected", cards[:3], [
+    ":red-badge[Critical] Pages returning 4xx errors, 1 page", ":red-badge[Critical] Missing title tags, 1 page",
+    ":orange-badge[High] Pages with broken links, 3 pages"])
+same("TA needs confirmation", re.findall(r"\*\*([^*]+)\.\*\*", " ".join(m.value for m in at.markdown)),
+     ["Pages blocked from indexing"])
+same("TA what's working", len(re.findall(r'class="tag ok"', md(at))), 31)
+# page filter: all pages, plus one option per page-level finding (34 minus 4 site-wide and 3 Lighthouse)
 sel = [s for s in at.selectbox if s.key and s.key.endswith("-pagefilter")][0]
-print("TA page filter options:", len(sel.options))
+same("TA page filter options", len(sel.options), 28)
 sel.set_value("Missing title tags").run(); ok(at, "page filter")
+pages = [d.value for d in at.dataframe if list(d.value.columns)[:3] == ["URL", "Status", "Title"]][0]
+same("TA pages with a missing title", list(pages["URL"]), [SITE + "/faq/"])
 # library
 at.switch_page("views/saved.py"); at.run(); ok(at, "saved")
-print("Saved (sandbox mode, so none expected):", [d.value.shape for d in at.dataframe if d.key == "saved-table"])
+same("Sandbox reports aren't saved", [d.value.shape for d in at.dataframe if d.key == "saved-table"], [])
+print("Site audit and technical audit: OK")

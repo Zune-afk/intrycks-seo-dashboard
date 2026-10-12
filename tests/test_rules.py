@@ -1,0 +1,445 @@
+"""The dashboard's calculations and house rules, checked against answers worked out by hand.
+
+No app screens here: each piece of logic is called directly, so a wrong number fails with a clear message.
+"""
+import os
+import sys
+import tempfile
+from datetime import date, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TESTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS))
+sys.path.insert(0, str(ROOT))
+os.environ.setdefault("INTRYCKS_DATA_DIR", tempfile.mkdtemp(prefix="intrycks-test-"))
+
+import harness  # replaces requests with simulated DataForSEO and Teamwork replies
+import pandas as pd
+import requests
+
+import core
+import keyword_engine as ke
+import localgrid as lg
+import site_audit as sa
+import tech_audit as ta
+import teamwork as tw
+import fixtures as F
+import fixtures2 as F2
+import fixtures_audit as FA
+from checks import same, near, has, identifies_only, geodesic_km
+
+HTTPS = "https:" + "/" * 2
+SITE = HTTPS + "client.com"
+core.RETRY_WAIT = 0
+core.get_credentials = lambda: ("test-login", "test-password")  # never read the real secrets.toml
+
+
+def result_of(reply):
+    return reply["tasks"][0]["result"]
+
+
+def items_of(reply):
+    return result_of(reply)[0]["items"]
+
+
+# ---------------------------------------------------------------------------
+# 1. Intrycks severity scoring: 100, minus 15/8/3/1 per finding, floor 0
+# ---------------------------------------------------------------------------
+
+def finding(severity, category="Content", pages=1):
+    return {"severity": severity, "category": category, "affected": [{"URL": f"{SITE}/{n}/"} for n in range(pages)]}
+
+
+same("score with no findings", ta.score([]), 100)
+same("score with one finding of each severity", ta.score([finding(s) for s in ("Critical", "High", "Medium", "Low")]), 73)
+same("a finding counts once, however many pages it affects", ta.score([finding("Critical", pages=50)]), 85)
+same("score never goes below 0", ta.score([finding("Critical")] * 7), 0)
+for value, letter in ((100, "A"), (90, "A"), (89, "B"), (80, "B"), (79, "C"), (70, "C"), (69, "D"), (60, "D"),
+                      (59, "F"), (0, "F")):
+    same(f"grade for {value}", ta.grade(value), letter)
+cats = ta.category_scores([finding("High", "Links"), finding("Low", "Links"), finding("Medium", "Content")],
+                          [{"category": "Security"}, {"category": "Links"}])
+same("category grades use the same rule; a category with only passed checks scores 100",
+     [(c["Category"], c["Score"], c["Grade"], c["Findings"]) for c in cats],
+     [("Content", 97, "A", 1), ("Links", 91, "A", 2), ("Security", 100, "A", 0)])
+print("Scoring: OK")
+
+# ---------------------------------------------------------------------------
+# 2. Technical audit findings on the sample crawl (tests/fixtures_audit.py)
+# ---------------------------------------------------------------------------
+
+crawl = {"key": "crawl-test", "mode": "live", "extra": {"domain": "client.com", "settings": {
+    "pages": 100, "mode": "With resources", "lighthouse": True, "schema": True, "sitemap": True, "spell": False}},
+    "report": {"summary": result_of(FA.summary("finished", 30))[0], "pages": items_of(FA.ON_PAGES),
+               "dup_titles": items_of(FA.DUP_TITLES), "dup_desc": items_of(FA.DUP_DESC),
+               "redirects": items_of(FA.REDIRECTS), "non_indexable": items_of(FA.NON_INDEX),
+               "broken_links": items_of(FA.BROKEN), "lighthouse": result_of(FA.LIGHTHOUSE)[0], "notes": []}}
+findings, passed = ta.build_findings(crawl)
+by_id = {f["id"]: f for f in findings}
+
+
+def urls(fid):
+    return sorted(a["URL"] for a in by_id[fid]["affected"])
+
+
+same("pages returning 4xx", urls("http_4xx"), [SITE + "/old-offer/"])
+same("an empty title counts as missing", urls("no_title"), [SITE + "/faq/"])
+# /specials/ has no canonical either, but it's a redirect, so only pages that load (200) count
+same("missing canonical", urls("missing_canonical"), [SITE + "/faq/"])
+same("more than one H1", urls("multiple_h1"), [SITE + "/teeth-whitening/"])
+same("duplicate titles", urls("duplicate_title"), sorted([SITE + "/about/", SITE + "/contact/"]))
+same("pages with broken links", urls("broken_links"), sorted([SITE + "/blog/", SITE + "/insurance/", SITE + "/services/"]))
+same("slow pages", urls("high_loading_time"), sorted([SITE + "/", SITE + "/gallery/"]))
+same("unfriendly URL", urls("url_not_friendly"), [SITE + "/blog/page/2/"])
+same("site-wide findings point at the home page", urls("soft_404"), [SITE + "/"])
+same("Lighthouse findings (score 58, LCP 3.9 s, TBT 420 ms; CLS 0.04 passes)",
+     sorted((f["id"], f["severity"]) for f in findings if f["id"].startswith("lh_")),
+     [("lh_lcp", "Medium"), ("lh_performance", "Medium"), ("lh_tbt", "Medium")])
+same("findings per severity", {s: len([f for f in findings if f["severity"] == s]) for s in ta.SEVERITY_ORDER},
+     {"Critical": 2, "High": 7, "Medium": 13, "Low": 12})
+same("checks that ran and passed", len(passed), 31)
+same("category scores and finding counts", {c["Category"]: (c["Score"], c["Findings"])
+                                            for c in ta.category_scores(findings, passed)}, {
+    "Site-wide setup": (99, 1),             # site loads on its bare IP address (Low)
+    "Status codes and redirects": (80, 4),  # 4xx (Critical), soft 404 (Medium), redirecting URL and links to it (Low)
+    "Indexing and canonicals": (88, 3),     # canonical to a redirect (High), orphan (Medium), missing canonical (Low)
+    "Titles and metadata": (64, 9),         # 15 + 8 + 3 + 3 + 3 + 1 + 1 + 1 + 1 = 36 points
+    "Content": (81, 3),                     # duplicate content and lorem ipsum (High), thin pages (Medium)
+    "Links": (89, 2),                       # broken links (High), https pages linking to http (Medium)
+    "Images": (97, 1),                      # images without alt text (Medium)
+    "Performance": (76, 7),                 # slow pages (High), 5 Medium, render-blocking files (Low)
+    "Security": (91, 2),                    # SSL expiring within 30 days (High), server software visible (Low)
+    "HTML and URLs": (98, 2),               # frames, unfriendly URL (Low)
+})
+same("health score: 137 points deducted, floored at 0", ta.score(findings), 0)
+same("needs confirmation", [t for t, _ in ta.needs_confirmation(crawl)], ["Pages blocked from indexing"])
+
+standard = {**crawl, "extra": {**crawl["extra"], "settings": {**crawl["extra"]["settings"], "mode": "Standard",
+                                                              "lighthouse": False}}}
+checked = {f["id"] for f in sum(ta.build_findings(standard), [])}
+same("broken images only checked when resources are loaded", "broken_resources" in checked, False)
+same("LCP and CLS only checked in Browser rendering mode", {"slow_lcp", "high_cls"} & checked, set())
+same("spelling only checked when turned on", "misspelling" in checked, False)
+same("needs confirmation, Standard crawl without Lighthouse", [t for t, _ in ta.needs_confirmation(standard)],
+     ["Pages blocked from indexing", "Core Web Vitals not measured", "Images, scripts and stylesheets not loaded"])
+near("estimate: 200 pages with resources plus Lighthouse", ta.estimate(200, "With resources", True), 0.095, 1e-9)
+near("estimate: 100 pages, Standard", ta.estimate(100, "Standard", False), 0.015, 1e-9)
+
+for spec in ta.PAGE_FINDINGS:
+    identifies_only(spec["id"], " ".join((spec["title"], spec["what"], spec["impact"])))
+for f in findings + passed:
+    identifies_only(f["id"], " ".join((f["title"], f["what"], f["impact"])))
+print("Technical audit: OK")
+
+# ---------------------------------------------------------------------------
+# 3. Site audit: "What stands out"
+# ---------------------------------------------------------------------------
+
+def audit(domain="client.com", **parts):
+    return {"extra": {"domain": domain, "country": "United States"}, "parts": parts}
+
+
+def overview(count, top10, new=0, lost=0):
+    organic = {"count": count, "pos_1": top10, "pos_2_3": 0, "pos_4_10": 0, "pos_11_20": 0, "is_new": new,
+               "is_lost": lost}
+    return {"main": [{"items": [{"metrics": {"organic": organic}}]}]}
+
+
+def history(first, last):
+    # Newest month first, to check the dashboard sorts by date itself.
+    return {"main": [{"items": [{"year": 2026, "month": 10, "metrics": {"organic": {"etv": last, "count": 10}}},
+                                {"year": 2025, "month": 10, "metrics": {"organic": {"etv": first, "count": 10}}}]}]}
+
+
+def whois(days):
+    return {"whois": [{"items": [{"expiration_datetime": FA.days_from_today(days)}]}]}
+
+
+def backlinks(rds=200, spam=0, broken=0, nofollow=0):
+    return {"main": [{"referring_domains": rds, "backlinks_spam_score": spam, "broken_backlinks": broken,
+                      "broken_pages": 1, "referring_domains_nofollow": nofollow}]}
+
+
+def signals(record):
+    return [(s["kind"], s["title"]) for s in sa.compute_signals(record)]
+
+
+same("most keywords on page one", signals(audit(overview=overview(100, 60))),
+     [("Strength", "60% of ranking keywords are on page one")])
+same("few keywords on page one", signals(audit(overview=overview(100, 10))),
+     [("Watch", "Only 10% of ranking keywords are on page one")])
+same("no rankings at all", signals(audit(overview=overview(0, 0))),
+     [("Risk", "No ranking keywords found in United States")])
+same("more keywords lost than gained", signals(audit(overview=overview(100, 30, new=1, lost=3))),
+     [("Watch", "More keywords lost (3) than gained (1)")])
+same("traffic up", signals(audit(history=history(100, 150))),
+     [("Strength", "Estimated organic traffic is up 50% since Oct 2025")])
+same("traffic down", signals(audit(history=history(100, 80))),
+     [("Watch", "Estimated organic traffic is down 20% since Oct 2025")])
+same("traffic flat", signals(audit(history=history(100, 105))),
+     [("Note", "Estimated organic traffic is roughly flat since Oct 2025")])
+same("domain expiring in 60 days", signals(audit(tech=whois(60))),
+     [("Risk", "The domain registration expires in 60 days")])
+same("domain expiring in 61 days isn't flagged", signals(audit(tech=whois(61))), [])
+same("domain already expired", signals(audit(tech=whois(-1))), [("Risk", "The domain registration shows as expired")])
+same("spam score 30 is a risk", signals(audit(backlinks=backlinks(spam=30))),
+     [("Risk", "Backlink spam score is 30 out of 100")])
+same("spam score 29 isn't flagged", signals(audit(backlinks=backlinks(spam=29))), [])
+same("few referring domains", signals(audit(backlinks=backlinks(rds=9))), [("Watch", "Only 9 referring domains")])
+same("half the linking domains are nofollow only", signals(audit(backlinks=backlinks(nofollow=100))),
+     [("Note", "50% of referring domains link with nofollow only")])
+same("brand name in a keyword", sa.is_branded("client dental reviews", "clientdental.com"), True)
+same("hyphenated brand, words in any order", sa.is_branded("dental client", "client-dental.com"), True)
+same("not a branded keyword", sa.is_branded("dentist near me", "clientdental.com"), False)
+
+full = audit(overview={"main": result_of(F.OVERVIEW)}, history={"main": result_of(FA.HISTORY)},
+             pages={"main": result_of(FA.PAGES)}, keywords={"main": result_of(FA.RANKED_RICH)},
+             competitors={"main": result_of(F.COMP)}, backlinks={"main": result_of(FA.BL_SUMMARY)},
+             linkgrowth={"main": result_of(FA.LINK_HISTORY)},
+             tech={"tech": result_of(FA.TECH), "whois": result_of(FA.WHOIS)})
+for s in sa.compute_signals(full):
+    identifies_only(s["title"], f"{s['title']} {s['detail']}")
+print("Site audit: OK")
+
+# ---------------------------------------------------------------------------
+# 4. Keyword filters, on the 8 sample keywords in tests/fixtures2.py
+# ---------------------------------------------------------------------------
+
+rows = pd.DataFrame([ke.keyword_row(i) for i in F2.ITEMS])
+
+
+def keep(**changes):
+    df, _ = ke.apply_spec(rows, {**ke.current_spec_defaults(), **changes})
+    return sorted(df["Keyword"])
+
+
+same("Quick wins: KD up to 29 and 100+ searches", keep(kd_max=29, vol_min=100), sorted([
+    "how to whiten teeth at home", "does teeth whitening hurt", "teeth whitening cost", "teeth whitening kit price",
+    "blanqueamiento dental"]))
+same("buyer intent, main intent only", keep(intents=["Commercial", "Transactional"]), sorted([
+    "teeth whitening", "teeth whitening near me", "teeth whitening cost", "teeth whitening kit price",
+    "blanqueamiento dental"]))
+same("buyer intent, counting secondary intent", keep(intents=["Commercial", "Transactional"], secondary=True), sorted([
+    "teeth whitening", "teeth whitening near me", "teeth whitening cost", "teeth whitening kit price",
+    "blanqueamiento dental", "does teeth whitening hurt"]))
+same("include matches whole words only", keep(include=["whiten"]), ["how to whiten teeth at home"])
+same("include a phrase", keep(include=["near me"]), ["teeth whitening near me"])
+same("include all words", keep(include=["teeth", "cost"], include_mode="All words"), ["teeth whitening cost"])
+same("exclude", keep(exclude=["teeth"]), ["blanqueamiento dental", "crest whitening strips"])
+same("growing year over year", keep(trend="Growing"), sorted([
+    "teeth whitening", "teeth whitening near me", "does teeth whitening hurt", "teeth whitening kit price",
+    "crest whitening strips"]))
+same("declining year over year", keep(trend="Declining"), ["how to whiten teeth at home", "teeth whitening cost"])
+same("SERP has any of local pack, videos", keep(serp=["local_pack", "video"], serp_mode="Has any"), sorted([
+    "teeth whitening", "teeth whitening near me", "how to whiten teeth at home"]))
+same("SERP has all of local pack, people also ask", keep(serp=["local_pack", "people_also_ask"], serp_mode="Has all"),
+     ["teeth whitening"])
+same("SERP has no local pack", keep(serp=["local_pack"], serp_mode="Has none"), sorted([
+    "how to whiten teeth at home", "does teeth whitening hurt", "teeth whitening cost", "teeth whitening kit price",
+    "blanqueamiento dental", "crest whitening strips"]))
+same("hide other-language keywords", "blanqueamiento dental" in keep(hide_lang=True), False)
+same("low competition", keep(competition=["LOW"]), sorted([
+    "how to whiten teeth at home", "does teeth whitening hurt", "blanqueamiento dental"]))
+same("top pages' referring domains at most 10", keep(rd_max=10), sorted([
+    "teeth whitening near me", "does teeth whitening hurt", "teeth whitening kit price", "blanqueamiento dental"]))
+same("4 or more words", keep(words_min=4), sorted([
+    "teeth whitening near me", "how to whiten teeth at home", "does teeth whitening hurt", "teeth whitening kit price"]))
+same("CPC $1 to $3", keep(cpc_min=1.0, cpc_max=3.0), sorted([
+    "teeth whitening cost", "teeth whitening kit price", "blanqueamiento dental", "crest whitening strips"]))
+same("volume 1,001 to 10,000", keep(vol_min=1001, vol_max=10000), sorted([
+    "teeth whitening near me", "how to whiten teeth at home", "does teeth whitening hurt", "teeth whitening cost"]))
+same("a reversed range is swapped", ke.ordered(5000, 100), (100, 5000))
+
+
+def conditions(node):
+    if isinstance(node, list) and node and isinstance(node[0], str):
+        return 1
+    return sum(conditions(x) for x in node if isinstance(x, list))
+
+
+spec = {**ke.current_spec_defaults(), "intents": ["Commercial", "Transactional"], "secondary": True, "vol_min": 100}
+filters, sent, local = ke.build_server_filters(spec, "suggestions")
+same("filters in DataForSEO's format: intent group, then volume", filters, [
+    [["search_intent_info.main_intent", "in", ["commercial", "transactional"]], "or",
+     ["search_intent_info.foreign_intent", "has", "commercial"], "or",
+     ["search_intent_info.foreign_intent", "has", "transactional"]],
+    "and", ["keyword_info.search_volume", ">=", 100]])
+spec = {**ke.current_spec_defaults(), "intents": ["Commercial", "Transactional"], "secondary": True,  # 3 conditions
+        "vol_min": 100, "vol_max": 5000, "kd_min": 10, "kd_max": 40,  # 4 more
+        "cpc_min": 1.0, "cpc_max": 3.0}  # 2 more would make 9, over DataForSEO's limit of 8
+filters, sent, local = ke.build_server_filters(spec, "suggestions")
+same("rules sent to DataForSEO", sent, ["Intent", "Volume", "Keyword difficulty"])
+same("rules applied after download instead", local, ["CPC"])
+same("conditions sent", conditions(filters), 7)
+filters, sent, local = ke.build_server_filters({**ke.current_spec_defaults(), "vol_min": 100, "words_min": 3}, "related")
+same("Related searches fields start with keyword_data", filters, [["keyword_data.keyword_info.search_volume", ">=", 100]])
+same("word count can't be sent for Related searches", local, ["Word count"])
+
+market = {"loc_code": 2840, "lang_code": "en"}
+settings = {"rows": 50, "hide_variants": False, "serp_info": False, "sort": "Highest volume"}
+blank = ke.current_spec_defaults()
+_, task, _, _ = ke.build_task("Topic ideas", [f"seed {n}" for n in range(25)], settings, blank, market)
+same("Topic ideas sends at most 20 seeds", len(task["keywords"]), 20)
+_, task, _, _ = ke.build_task("Exact match", ["teeth whitening"], settings, blank, market)
+same("Exact match", (task["keyword"], task["exact_match"], task["limit"]), ("teeth whitening", True, 50))
+_, task, _, _ = ke.build_task("Related searches", ["teeth whitening"], settings, blank, market)
+same("Related searches sort field", task["order_by"], ["keyword_data.keyword_info.search_volume,desc"])
+_, task, _, _ = ke.build_task("Matching terms", ["teeth whitening"], settings, {**blank, "serp": ["local_pack"]}, market)
+same("a SERP features filter loads SERP data", task.get("include_serp_info"), True)
+print("Keyword filters: OK")
+
+# ---------------------------------------------------------------------------
+# 5. Local rank grid
+# ---------------------------------------------------------------------------
+
+points = lg.grid_points(44.9483, -93.3480, 3, 1.0)
+ranks = [1, 2, 3, 5, 12, None, None, 1, "error"]  # None: not in the top 20. "error": no data for that point.
+grid = {"scan_id": "t", "extra": {"points": points}, "results": {}}
+for p, rank in zip(points, ranks):
+    grid["results"][lg.tag_for("t", 0, p["row"], p["col"])] = (
+        {"rank": None, "items": [], "error": "No data"} if rank == "error" else {"rank": rank, "items": []})
+m = lg.metrics(grid, 0)
+same("points, measured (errors left out), found", (m["points"], m["measured"], m["found"]), (9, 8, 6))
+same("SoLV: 4 of 8 measured points in the top 3", m["solv"], 50.0)
+same("ARP: average of 1, 2, 3, 5, 12 and 1", m["arp"], 4.0)
+same("ATRP: misses count as 21, so 66 / 8", m["atrp"], 8.25)
+same("top 3 and top 10", (m["top3"], m["top10"]), (4, 5))
+near("cost, 5x5, 1 keyword, Standard", lg.estimate(5, 1, "Standard"), 0.015, 1e-9)
+near("cost, 9x9, 2 keywords, Standard", lg.estimate(9, 2, "Standard"), 0.0972, 1e-9)
+near("cost, 9x9, 2 keywords, Priority", lg.estimate(9, 2, "Priority"), 0.1944, 1e-9)
+same("pin colour bands", [lg.band(r)[0] for r in (1, 3, 4, 6, 7, 10, 11, 20, None)], [
+    "1 to 3", "1 to 3", "4 to 6", "4 to 6", "7 to 10", "7 to 10", "11 to 20", "11 to 20", "Not in top 20"])
+
+for lat in (44.9483, -33.8688, 64.1466):  # Minneapolis area, Sydney, Reykjavik
+    for size, spacing in ((5, 1.609344), (9, 2.5)):
+        pts = lg.grid_points(lat, -93.348, size, spacing)
+        mid = pts[int(len(pts) / 2)]
+        same(f"centre point sits on the business ({lat})", (mid["lat"], mid["lng"]), (lat, -93.348))
+        for a, b in ((pts[0], pts[1]), (pts[0], pts[size]), (pts[-2], pts[-1]), (pts[-1 - size], pts[-1])):
+            near(f"spacing on the real shape of the Earth, latitude {lat}, {size}x{size}", geodesic_km(a, b),
+                 spacing, spacing * 0.0001)
+
+ours = {"cid": "111", "name": "Client Dental"}
+match, how = lg.find_match([{"name": "Client Dental", "cid": "999", "rank": 1},
+                            {"name": "Client Dental Studio", "cid": "111", "rank": 4}], ours)
+same("listing id beats a look-alike name", (match["rank"], how), (4, "Google listing id"))
+match, how = lg.find_match([{"name": "CD", "domain": "www.clientdental.com", "rank": 3}],
+                           {"domain": "clientdental.com", "name": "Client Dental"})
+same("website match when there's no listing id", (match["rank"], how), (3, "website"))
+match, how = lg.find_match([{"name": "Client  Dental!", "rank": 2}], {"name": "client dental"})
+same("exact name is the last resort (case and punctuation ignored)", (match["rank"], how), (2, "exact name"))
+same("no match", lg.find_match([{"name": "Other Dental", "rank": 1}], ours), (None, None))
+
+cid = "4527791366812345678"
+link = (HTTPS + "www.google.com/maps/place/Client+Dental/@44.95,-93.35,17z/data=!4m6!3m5!1s0x52b3aa:0x"
+        + format(int(cid), "x") + "!8m2!3d44.9483!4d-93.348")
+biz, problem = lg.business_from_link(link)
+same("Maps link: name, listing id, and the pin (not the map view)", (biz["name"], biz["cid"], biz["lat"], biz["lng"]),
+     ("Client Dental", cid, 44.9483, -93.348))
+has("a map view isn't a business", lg.business_from_link(HTTPS + "www.google.com/maps/@44.95,-93.35,15z")[1],
+    "not a business listing")
+has("text that isn't a link", lg.business_from_link("not a link")[1], "no map position")
+print("Local rank grid: OK")
+
+# ---------------------------------------------------------------------------
+# 6. DataForSEO connection: helpers, and one retry for DataForSEO's temporary faults
+# ---------------------------------------------------------------------------
+
+same("clean domain", core.clean_domain(HTTPS + "www.Client.com/page?x=1"), "client.com")
+same("a subdomain counts as the client", core.domain_matches("blog.client.com", "client.com"), True)
+same("a look-alike domain doesn't", core.domain_matches("notclient.com", "client.com"), False)
+same("full address for a domain", core.url_for("client.com"), SITE + "/")
+
+PATH = "/v3/dataforseo_labs/google/domain_rank_overview/live"
+BATCH = "/v3/serp/google/maps/tasks_ready"
+
+
+def fault(code, message="Internal Error."):
+    return harness.Resp({"status_code": code, "status_message": message, "cost": 0, "tasks": []})
+
+
+def task_fault(code, message):
+    return harness.Resp({"status_code": 20000, "cost": 0, "tasks": [{"status_code": code, "status_message": message,
+                                                                     "result": None}]})
+
+
+def attempt(path, replies, call):
+    """Queue the replies, run the call, and return (requests sent, "answer" or "error <code>", the error if any)."""
+    harness.QUEUE[path] = list(replies)
+    before = len([c for c in harness.CALLS if c[0].endswith(path)])
+    try:
+        out, err = call(), None
+        outcome = "empty answer" if isinstance(out, dict) and out.get("result") == [] else "answer"
+    except core.DataForSEOError as error:
+        err = error
+        outcome = f"error {err.code}"
+    harness.QUEUE.pop(path, None)
+    return len([c for c in harness.CALLS if c[0].endswith(path)]) - before, outcome, err
+
+
+def overview_call():
+    return core.call_api(PATH, [{"target": "client.com"}])
+
+
+sent, outcome, _ = attempt(PATH, [fault(50000)], overview_call)
+same("a temporary fault is tried once more, then works", (sent, outcome), (2, "answer"))
+sent, outcome, _ = attempt(PATH, [task_fault(50301, "Internal Error.")], overview_call)
+same("a temporary fault inside the task is retried too", (sent, outcome), (2, "answer"))
+sent, outcome, err = attempt(PATH, [fault(50000), fault(50301)], overview_call)
+same("two temporary faults in a row: two tries, then an error", (sent, outcome), (2, "error 50301"))
+has("the error says it isn't charged", str(err), "aren't charged")
+sent, outcome, _ = attempt(PATH, [fault(40210, "Not enough funds.")], overview_call)
+same("low balance isn't retried", (sent, outcome), (1, "error 40210"))
+sent, outcome, _ = attempt(PATH, [task_fault(40101, "Internal SE Server Error.")], overview_call)
+same("a Google error isn't retried here (DataForSEO already retried it)", (sent, outcome), (1, "error 40101"))
+sent, outcome, _ = attempt(PATH, [requests.exceptions.Timeout()], overview_call)
+same("a timeout isn't retried, as it may already have been charged", (sent, outcome), (1, "error timeout"))
+sent, outcome, _ = attempt(PATH, [task_fault(40102, "No Search Results.")], overview_call)
+same("no results (40102) is an empty answer, not an error", (sent, outcome), (1, "empty answer"))
+sent, outcome, _ = attempt(BATCH, [fault(50000)], lambda: core.call_api_batch(BATCH, method="GET"))
+same("batched requests are retried too", (sent, outcome), (2, "answer"))
+print("DataForSEO connection: OK")
+
+# ---------------------------------------------------------------------------
+# 7. Teamwork task text
+# ---------------------------------------------------------------------------
+
+same("Teamwork priorities", tw.PRIORITY, {"Critical": "high", "High": "high", "Medium": "medium", "Low": "low"})
+sample = {"what": "Pages with an empty or missing title tag.", "impact": "Google writes its own title.",
+          "severity": "Critical", "category": "Titles and metadata",
+          "affected": [{"URL": f"{SITE}/page-{n}/", "Evidence": "No title"} for n in range(30)]}
+text = tw.task_text(sample, "client.com", "12 Oct 2026, 10:00")
+lines = text.splitlines()
+same("task text opens with What", lines[0], "What: Pages with an empty or missing title tag.")
+has("then Impact", text, "Impact: Google writes its own title.")
+has("then Where, with the count", text, "Where (30 affected):")
+same("25 full URLs with evidence, then how many more", (lines.count(f"- {SITE}/page-0/  (No title)"),
+                                                         len([x for x in lines if x.startswith("- " + SITE)]),
+                                                         "- and 5 more in the dashboard's affected URLs download" in lines),
+     (1, 25, True))
+identifies_only("task text", text)
+print("Teamwork: OK")
+
+# ---------------------------------------------------------------------------
+# 8. House rules in every project file: no em dashes, no double slashes
+# ---------------------------------------------------------------------------
+
+EM_DASH = chr(0x2014)
+DOUBLE_SLASH = "/" * 2
+SKIP = {"static", ".git", "saved_results", "location_cache", "__pycache__"}  # static: third-party fonts and Leaflet
+problems = []
+for folder, subfolders, files in os.walk(ROOT):
+    subfolders[:] = [d for d in subfolders if d not in SKIP]
+    for name in files:
+        # secrets.toml is never opened, not even by the tests
+        if name == "secrets.toml" or Path(name).suffix not in (".py", ".md", ".toml", ".bat", ".txt", ".json"):
+            continue
+        path = Path(folder) / name
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if EM_DASH in line:
+                problems.append(f"{path.relative_to(ROOT)} line {n} has an em dash")
+            if DOUBLE_SLASH in line:
+                problems.append(f"{path.relative_to(ROOT)} line {n} has a double slash")
+same("house rules in project files", problems, [])
+print("House rules: OK")
