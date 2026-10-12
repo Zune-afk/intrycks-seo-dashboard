@@ -492,7 +492,6 @@ def render_site_audit(record, ctx, how=None):
     tabs_card.__exit__(None, None, None)
 
 
-
 def traffic_tab(record, ctx, org, hist):
     if not org:
         ui.empty_state("No visibility data", "DataForSEO has no ranking data for this domain in this market.")

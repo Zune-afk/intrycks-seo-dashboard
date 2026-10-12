@@ -25,11 +25,11 @@ SANDBOX = "Sandbox"
 LIVE = "Live"
 
 COUNTRIES = {
-    "United States": {"code": 2840, "iso": "us", "flag": "🇺🇸"},
-    "Australia": {"code": 2036, "iso": "au", "flag": "🇦🇺"},
-    "United Kingdom": {"code": 2826, "iso": "gb", "flag": "🇬🇧"},
-    "Canada": {"code": 2124, "iso": "ca", "flag": "🇨🇦"},
-    "New Zealand": {"code": 2554, "iso": "nz", "flag": "🇳🇿"},
+    "United States": {"code": 2840, "iso": "us"},
+    "Australia": {"code": 2036, "iso": "au"},
+    "United Kingdom": {"code": 2826, "iso": "gb"},
+    "Canada": {"code": 2124, "iso": "ca"},
+    "New Zealand": {"code": 2554, "iso": "nz"},
 }
 LANGUAGES = {"English": "en", "Spanish": "es"}
 
@@ -84,7 +84,6 @@ def market():
         "loc_code": COUNTRIES[country]["code"],
         "lang_code": LANGUAGES[language],
         "iso": COUNTRIES[country]["iso"],
-        "flag": COUNTRIES[country]["flag"],
     }
 
 

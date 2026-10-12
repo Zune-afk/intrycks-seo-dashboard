@@ -6,8 +6,10 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 
 ## Run it
 - First time or after a dependency change: `setup.bat` (installs `requirements.txt`).
-- Start: `run.bat`, or `python -m streamlit run app.py`. Opens at localhost:8501.
-- Tests (no credit used, simulated DataForSEO and Teamwork): `python tests/run_all.py`. Run them after every change and before saying a change works.
+- Use `py`, not `python`: this PC has two Pythons, and only `py` (the one `setup.bat` and `run.bat` use) has the packages.
+- Start: `run.bat`, or `py -m streamlit run app.py`. Opens at localhost:8501.
+- Tests (no credit used, simulated DataForSEO and Teamwork): `py tests/run_all.py`. Run them after every change and before saying a change works.
+- Streamlit is pinned in `requirements.txt` (see the note there). Before raising it, check the local grid map still draws.
 - Tests state the right answer with `same`, `near` and `has` from `tests/checks.py`, worked out by hand from the sample data, not copied from the app's output. Add a check for any new calculation: logic in `tests/test_rules.py`, screens in the other test files.
 
 ## Hard rules

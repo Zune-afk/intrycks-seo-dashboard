@@ -217,32 +217,7 @@ button[data-testid="stBaseButton-tertiary"]:hover {color: #044792;}
 .lg-key {display: inline-flex; align-items: center; gap: 6px;}
 .lg-key i {width: 12px; height: 12px; border-radius: 50%; display: inline-block;}
 .lg-note {text-align: center; color: #6C6E79; font-size: 0.8rem; margin-top: 4px;}
-.lgmap {position: relative; overflow: hidden; border-radius: 6px; background: #E9EDF2; border: 1px solid #E0E1E9;}
-.lgmap img {position: absolute; max-width: none; user-select: none; pointer-events: none;}
-.lgp {position: absolute; width: 30px; height: 40px; transform: translate(-50%, -100%); z-index: 2; cursor: default;}
-.lgp svg {display: block; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35));}
-.lgp-star {width: 40px; height: 40px; transform: translate(-50%, -50%);}
-.lgp-n {position: absolute; left: 0; width: 100%; text-align: center; font-weight: 700; line-height: 1; font-feature-settings: "tnum"; pointer-events: none;}
-.lgp:hover {z-index: 30;}
-.lgp-tip {display: none; position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%); width: 230px; background: #FFFFFF; color: #191B23; border-radius: 6px; padding: 8px 10px; font-size: 12px; line-height: 1.45; box-shadow: 0 4px 14px rgba(25,27,35,.22); text-align: left; white-space: normal;}
-.lgp-star .lgp-tip {bottom: 42px;}
-.lgp-tip div span {color: #6C6E79; margin-left: 4px;}
-.lgp-where {color: #6C6E79; margin-bottom: 4px;}
-.lgp:hover .lgp-tip {display: block;}
-.lgbiz {position: absolute; width: 46px; height: 46px; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(0,109,202,.12); border: 3px solid #006DCA; box-shadow: 0 0 0 2px #FFFFFF; z-index: 1;}
-.lgcard {position: absolute; top: 14px; left: 14px; z-index: 20; width: 300px; background: #FFFFFF; border-radius: 8px; padding: 12px 14px 10px 14px; box-shadow: 0 2px 10px rgba(25,27,35,.18);}
-.lgc-name {font-weight: 700; color: #006DCA; font-size: 0.98rem; line-height: 1.25;}
-.lgc-addr {color: #6C6E79; font-size: 0.76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px;}
-.lgc-row {display: flex; align-items: center; gap: 12px; margin: 10px 0 8px 0;}
-.lgc-label {color: #6C6E79; font-size: 0.76rem;}
-.lgc-big {font-size: 1.55rem; font-weight: 700; line-height: 1.1; font-feature-settings: "tnum";}
-.lgc-stats {display: flex; gap: 10px;}
-.lgc-stat {display: flex; flex-direction: column; font-size: 0.72rem; color: #6C6E79;}
-.lgc-stat i {display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-left: 2px; vertical-align: middle;}
-.lgc-stat b {color: #191B23; font-size: 0.95rem; font-feature-settings: "tnum";}
-.lgc-kw {border-top: 1px solid #E0E1E9; padding-top: 7px; font-size: 0.86rem;}
-.lgc-kw span {display: block; color: #6C6E79; font-size: 0.72rem;}
-.lgattr {position: absolute; right: 0; bottom: 0; z-index: 20; font-size: 10px; color: #484A54; background: rgba(255,255,255,.8); padding: 1px 5px;}
+/* The map's own styles (pins, tooltips, summary card) are MAP_CSS in lg_report.py, inside the map's frame. */
 
 @media (prefers-reduced-motion: reduce) {* {transition: none !important; animation: none !important;}}
 </style>
@@ -267,9 +242,6 @@ def kd_band(kd):
     return KD_BANDS[-1][2], KD_BANDS[-1][3]
 
 
-
-
-
 def text_on(color):
     r, g, b = (int(color.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
     return "#191B23" if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else "#FFFFFF"
@@ -286,7 +258,7 @@ def kd_tag(kd):
 
 def market_picker():
     m = core.market()
-    # No flag emoji in the label: Windows shows flags as plain letters ("us").
+    # No flag emoji: Windows shows flags as plain letters ("us").
     with st.popover(f"{m['country']}, {m['language']}", icon=":material/public:", width="stretch",
                     help="Country and language for every search in this dashboard"):
         st.selectbox("Country", list(core.COUNTRIES), key="country", persist_state="session")

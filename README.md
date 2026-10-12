@@ -5,18 +5,15 @@ A private SEO workbench that runs on your computer and pulls data from your Data
 - **Keyword explorer**: keyword ideas with Ahrefs and Semrush style filters.
 - **SERP checker**: Google's live results page for a keyword, down to a single city.
 - **Competitors and gap**: who competes with a client, and the keywords a competitor wins that the client doesn't.
+- **Local rank grid**: where a business ranks in Google Maps across a grid of points around it, like Local Falcon.
 - **Site audit**: an SEO health check of a whole domain, built from sections you choose.
-- **Technical audit**: a page-by-page crawl of a site, scored with the Intrycks severity rules. Separate from the Site audit, so it only costs money when you start a crawl.
+- **Technical audit**: a page-by-page crawl of a site, with a health score and a grade per category. Separate from the Site audit, so it only costs money when you start a crawl.
 - **Saved reports**: every Live search, ready to reopen for free.
+- **Keyword lists**: keywords you pick from any report, kept by client or topic.
 
-## Updating from the earlier version
+## Updating
 
-1. Close the black dashboard window if it's open.
-2. Right-click the update zip, choose **Extract All**, and extract it to the same place as your current dashboard folder (for example your Documents folder). When Windows asks, choose **Replace the files in the destination**.
-3. Double-click **setup.bat** once if you haven't since the layout update. It makes sure Streamlit is new enough.
-4. Double-click **run.bat**.
-
-The update doesn't include `secrets.toml`, so your API details stay as they are. Your saved reports stay too. The old single-file layout is replaced by a few files and two folders (`views` and `static`).
+Changes are made in this folder with Claude Code, and each one is saved in Git, so any change can be undone. After a change to `requirements.txt`, double-click **setup.bat** once. Your `secrets.toml`, saved reports and keyword lists are never part of an update.
 
 ## First-time setup (new computer)
 
@@ -45,7 +42,7 @@ Under it you'll see your **DataForSEO balance** and what you've spent this sessi
 2. Pick a report: **Matching terms**, **Exact match**, **Related searches** or **Topic ideas**. **Search options** holds sort order, how many keywords to load, Hide close variants and Load SERP features.
 3. Narrow the list with the filter buttons. A filter that's on turns blue and shows its value, like "KD: up to 29".
    - **Presets** sets a group of filters in one click: Quick wins, Blog topics, Buyer keywords, Long tail, Rising topics and Local intent.
-   - **Questions**, **Intent**, **Volume**, **KD**, **CPC**, **Words**, **Include**, **Exclude** and **SERP** features.
+   - **Intent**, **Volume**, **KD**, **CPC**, **Words**, **Include**, **Exclude** and **SERP** features.
    - **Volume** and **KD** open with quick picks, such as 1,001 to 10,000 searches or Easy, 15 to 29%. One click applies the range and closes the menu. You can also type a custom range; if the second number is lower, the two swap.
    - Every filter menu has its own **Clear** link.
    - **More** holds Google Ads competition, the year-over-year trend, top pages' referring domains and hiding other-language keywords.
@@ -57,7 +54,7 @@ Under it you'll see your **DataForSEO balance** and what you've spent this sessi
 - The **seed keyword** strip shows its volume, difficulty, CPC, intent and a 12-month trend line.
 - **Keyword groups** are words shared by several keywords, like Semrush's groups. Click some to narrow the table.
 - **Intent** shows as coloured chips: blue informational, violet navigational, orange commercial, green transactional.
-- **KD** is coloured by difficulty: green easy (0 to 29), yellow possible (30 to 49), orange difficult (50 to 69), red hard (70+).
+- **KD** is coloured by difficulty in six bands, from Very easy (0 to 14, green) to Very hard (85 to 100, deep red).
 - Click any column header to sort. Hover over a header to see what it means.
 - **Tick keywords** with the box at the start of a row. With one ticked, **Check in SERP checker** fills it in there, in the same country, ready for you to press Check. With any number ticked, **Add to keyword list** saves them to a list.
 - **Download CSV** exports exactly what the table shows.
@@ -197,9 +194,9 @@ The local rank grid map uses Leaflet 1.9.4 (BSD licence), stored in `static/leaf
 
 ## Look and feel
 
-The design follows Semrush's open-source design system (Intergalactic): a light grey canvas with white cards, the Inter typeface, blue for actions and one orange button per page for the main search. Keyword difficulty uses six colour bands, from Very easy (green) to Very hard (deep red), and search intent shows as coloured letters: I informational, N navigational, C commercial, T transactional. Hover over any column header for a reminder.
+The design follows Semrush's open-source design system (Intergalactic): a dark sidebar around a light grey canvas with white cards, the Inter typeface, blue for actions and one orange button per page for the main search. Keyword difficulty uses six colour bands, from Very easy (green) to Very hard (deep red), and search intent shows as coloured letters: I informational, N navigational, C commercial, T transactional. Hover over any column header for a reminder.
 
-Inter is stored in `static/fonts` with its SIL Open Font License, so the dashboard looks the same without an internet connection. Older font files from earlier versions can be deleted.
+Inter is stored in `static/fonts` with its SIL Open Font License, so the dashboard looks the same without an internet connection.
 
 ## Sharing with the team later
 
@@ -207,4 +204,4 @@ The same app can be hosted online with a login so only your team can open it. Yo
 
 ## Working on the dashboard in Claude Code
 
-`CLAUDE.md` tells Claude Code how this project works and the rules to follow, and `docs/HANDOVER.md` has the history and open questions. `.claude/settings.json` stops Claude Code from reading secrets.toml. To check everything still works without spending credit, run `python tests/run_all.py`.
+`CLAUDE.md` tells Claude Code how this project works and the rules to follow, and `docs/HANDOVER.md` has the history and open questions. `.claude/settings.json` stops Claude Code from reading secrets.toml. To check everything still works without spending credit, run `py tests/run_all.py`.

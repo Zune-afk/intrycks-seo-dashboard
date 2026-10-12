@@ -117,13 +117,3 @@ def route(url, payload):
 
 requests.post = lambda url, auth=None, json=None, timeout=None: route(url, json)
 requests.get = lambda url, auth=None, timeout=None: route(url, None)
-
-if os.environ.get("NO_BASEMAP"):
-    # Test-only: this sandbox has no internet, so draw the layers without downloading a street map.
-    import pydeck as _pdk
-    _orig_init = _pdk.Deck.__init__
-    def _init(self, *a, **k):
-        k["map_style"] = ""
-        k["map_provider"] = None
-        _orig_init(self, *a, **k)
-    _pdk.Deck.__init__ = _init

@@ -1,4 +1,7 @@
-streamlit>=1.65
-requests>=2.31
-pandas>=2.1
-altair>=5.0
+# Streamlit is pinned to the tested version: Streamlit has announced it will remove st.components.v1.html,
+# which the local grid map uses. Raise it only after the map has been moved to st.iframe and checked.
+streamlit==1.65.0
+# The others may update within the major versions the tests have passed on.
+requests>=2.31,<3
+pandas>=2.1,<4
+altair>=5.0,<7

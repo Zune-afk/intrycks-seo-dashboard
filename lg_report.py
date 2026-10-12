@@ -16,11 +16,6 @@ import localgrid as lg
 import ui
 
 
-def rgb(hex_color, alpha=255):
-    h = hex_color.lstrip("#")
-    return [int(h[i:i + 2], 16) for i in (0, 2, 4)] + [alpha]
-
-
 def point_cells(record, k):
     cells = []
     for p in lg.point_results(record, k):
@@ -37,8 +32,8 @@ def point_cells(record, k):
 
 
 # ---------------------------------------------------------------------------
-# Map: drawn with plain HTML (map tiles plus positioned pins), no WebGL, so it shows in every browser.
-# Positions use Web Mercator, the projection Google Maps and OpenStreetMap use.
+# Map: Leaflet (bundled in static/leaflet) in its own frame, with a pin per grid point and the summary card.
+# No WebGL, so it shows in every browser. Its styles are MAP_CSS below, not ui.py.
 # ---------------------------------------------------------------------------
 
 HTTPS = "https:" + "/" * 2
