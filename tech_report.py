@@ -319,7 +319,8 @@ def performance_tab(record, ctx, pages, lh):
     c.metric("Median first byte", f"{timings['First byte (s)'].median():.2f} s")
     chart = alt.Chart(timings).mark_bar(color=ui.SERP_BLUE, cornerRadiusEnd=2).encode(
         x=alt.X("Load time (s):Q", bin=alt.Bin(maxbins=20), title="Load time (seconds)"),
-        y=alt.Y("count():Q", title="Pages"), tooltip=[alt.Tooltip("count():Q", title="Pages")])
+        y=alt.Y("count():Q", title="Pages", axis=alt.Axis(tickMinStep=1, format=",d")),
+        tooltip=[alt.Tooltip("count():Q", title="Pages")])
     rule = alt.Chart(pd.DataFrame({"x": [3]})).mark_rule(color="#FF4953", strokeDash=[4, 3]).encode(x="x:Q")
     st.altair_chart((chart + rule).properties(title="Load time across crawled pages (red line: 3 seconds)", height=220),
                     width="stretch", key=f"{ctx}-{record['key']}-loadhist")

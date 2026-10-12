@@ -38,13 +38,14 @@ violetColor = "#8649E1"
 yellowColor = "#FDC23C"
 grayColor = "#6C6E79"
 
+# Dark sidebar, from Intergalactic's "invert" tokens: the colours Semrush uses for its dark surfaces.
 [theme.sidebar]
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F4F5F9"
-textColor = "#484A54"
-primaryColor = "#4D407E"
-borderColor = "#E0E1E9"
-linkColor = "#006DCA"
+backgroundColor = "#191B23"
+secondaryBackgroundColor = "#2B2E38"
+textColor = "#E0E1E9"
+primaryColor = "#008FF8"
+borderColor = "#484A54"
+linkColor = "#8ECDFF"
 
 [[theme.fontFaces]]
 family = "Inter"

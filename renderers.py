@@ -12,6 +12,7 @@ import ui
 
 KD_DOMAIN = [b[2] for b in ui.KD_BANDS]
 KD_RANGE = [b[3] for b in ui.KD_BANDS]
+WHOLE_NUMBERS = alt.Axis(tickMinStep=1, format=",d")  # counts never show ticks like 0.5
 
 
 INTENT_LETTERS = {"Informational": "I", "Navigational": "N", "Commercial": "C", "Transactional": "T"}
@@ -70,7 +71,7 @@ def difficulty_chart(df, key):
     counts.columns = ["Difficulty", "Keywords"]
     chart = alt.Chart(counts).mark_bar(cornerRadiusEnd=3).encode(
         y=alt.Y("Difficulty:N", sort=KD_DOMAIN, title=None, axis=alt.Axis(labelOverlap=False, labelLimit=140)),
-        x=alt.X("Keywords:Q", title="Keywords"),
+        x=alt.X("Keywords:Q", title="Keywords", axis=WHOLE_NUMBERS),
         color=alt.Color("Difficulty:N", scale=alt.Scale(domain=KD_DOMAIN, range=KD_RANGE), legend=None),
         tooltip=["Difficulty", "Keywords"],
     ).properties(title="How hard these keywords are", height=alt.Step(30))
@@ -83,7 +84,7 @@ def intent_chart(df, key):
     domain = ke.INTENTS + ["Unknown"]
     chart = alt.Chart(intents).mark_bar(cornerRadiusEnd=3).encode(
         y=alt.Y("Intent:N", sort=domain, title=None, axis=alt.Axis(labelOverlap=False, labelLimit=140)),
-        x=alt.X("Keywords:Q", title="Keywords"),
+        x=alt.X("Keywords:Q", title="Keywords", axis=WHOLE_NUMBERS),
         color=alt.Color("Intent:N", scale=alt.Scale(domain=domain,
                                                     range=[ui.INTENT_COLORS[i] for i in ke.INTENTS] + ["#A7B1BF"]),
                         legend=None),
@@ -382,7 +383,7 @@ def position_chart(organic, key):
     st.markdown("**Where the domain's keywords rank**")
     chart = alt.Chart(dist).mark_bar(cornerRadiusEnd=3).encode(
         x=alt.X("Position:N", sort=None, title="Google position", axis=alt.Axis(labelAngle=0)),
-        y=alt.Y("Keywords:Q", title="Keywords"),
+        y=alt.Y("Keywords:Q", title="Keywords", axis=WHOLE_NUMBERS),
         color=alt.Color("Zone:N", scale=alt.Scale(domain=["Top 3", "Page 1", "Page 2 and beyond"],
                                                   range=["#008FF8", "#2BB3FF", "#C4C7CF"]),
                         legend=alt.Legend(orient="top-right", title=None, direction="horizontal")),

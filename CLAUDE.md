@@ -18,7 +18,7 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 - **No em dashes** in anything the user or a client sees.
 - **Audit wording identifies, it doesn't prescribe**: no "fix", "should" or "recommend" in findings. Finding cards use What, Where (full URLs, never slugs), Evidence, Impact.
 - **Intrycks severity scoring**: start at 100, deduct 15/8/3/1 per finding (Critical/High/Medium/Low), floor 0. Category grades use the same rule.
-- Keep the Semrush look: colours and sizes come from Semrush's Intergalactic tokens in `ui.py`. Inter font. White cards on a #F4F5F9 canvas, blue #008FF8 actions, one orange #FF642D main button per page.
+- Keep the Semrush look: colours and sizes come from Semrush's Intergalactic tokens in `ui.py`. Inter font. White cards on a #F4F5F9 canvas, blue #008FF8 actions, one orange #FF642D main button per page. Dark sidebar from Intergalactic's invert tokens (#191B23).
 
 ## Files
 - `app.py`: shell, sidebar (Sandbox or Live switch, balance), navigation.

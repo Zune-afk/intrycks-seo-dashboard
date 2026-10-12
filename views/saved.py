@@ -36,13 +36,11 @@ with st.container(key="kpis-saved"):
 
 library_card = ui.card("library")
 library_card.__enter__()
-f1, f2 = st.columns([3, 2], vertical_alignment="bottom")
-with f1:
-    kind = st.segmented_control("Type", list(TYPE_FILTERS), key="saved_type", default="All", required=True,
-                                persist_state="session")
-with f2:
-    needle = st.text_input("Search saved reports", key="saved_q", placeholder="Search by keyword or domain",
-                           persist_state="session", label_visibility="collapsed")
+# The type filter gets its own row: next to the search box it was too narrow to show every type.
+kind = st.segmented_control("Type", list(TYPE_FILTERS), key="saved_type", default="All", required=True,
+                            persist_state="session")
+needle = st.text_input("Search saved reports", key="saved_q", placeholder="Search by keyword or domain",
+                       persist_state="session", label_visibility="collapsed", icon=":material/search:")
 
 wanted = TYPE_FILTERS.get(kind or "All")
 if wanted:

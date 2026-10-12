@@ -13,7 +13,8 @@ import ui
 st.set_page_config(page_title="Intrycks SEO", page_icon=str(core.APP_DIR / "static" / "favicon.png"),
                    layout="wide", initial_sidebar_state="auto")
 ui.inject_css()
-st.logo(str(core.APP_DIR / "static" / "logo.png"), size="large",
+# The sidebar is dark, so it gets the white version of the logo; the icon shows on the light page when it's closed.
+st.logo(str(core.APP_DIR / "static" / "logo-on-dark.png"), size="large",
         icon_image=str(core.APP_DIR / "static" / "logo-icon.png"))
 
 # First run: no credentials yet --------------------------------------------------
@@ -78,7 +79,7 @@ with st.sidebar:
         st.markdown('<div class="side-mode sandbox">Sandbox returns made-up sample data for free. '
                     'Learn the screens here, then switch to Live.</div>', unsafe_allow_html=True)
 
-    balance_text, balance_error = "n/a", None
+    balance, balance_text, balance_error = None, "n/a", None
     try:
         balance = core.get_balance()
         balance_text = "n/a" if balance is None else f"${balance:,.2f}"
@@ -87,16 +88,19 @@ with st.sidebar:
             st.error(str(err))
             st.stop()
         balance_error = str(err)
+    low = balance is not None and balance < 1
     with st.container(key="side-balance-card"):
         b1, b2 = st.columns([4, 1], vertical_alignment="center")
         with b1:
-            st.markdown(f'<p class="side-label">DataForSEO balance</p><div class="side-balance">{balance_text}</div>'
-                        f'<p class="side-note">Spent this session: ${st.session_state.spent:.4f}</p>',
-                        unsafe_allow_html=True)
+            st.markdown('<p class="side-label">DataForSEO balance</p>', unsafe_allow_html=True)
         with b2:
             if st.button("", key="refresh_balance", icon=":material/refresh:", type="tertiary", help="Refresh balance"):
                 st.session_state.pop("balance", None)
                 st.rerun()
+        st.markdown(f'<div class="side-balance{" low" if low else ""}">{balance_text}</div>'
+                    f'<p class="side-note">Spent this session: ${st.session_state.spent:.4f}</p>'
+                    + ('<p class="side-note warn">Low balance. Add funds at app.dataforseo.com.</p>' if low else ""),
+                    unsafe_allow_html=True)
     if balance_error:
         st.caption(f"Couldn't load the balance. {balance_error}")
 

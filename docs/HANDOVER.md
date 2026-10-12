@@ -15,6 +15,7 @@ Built in a Claude.ai chat, then moved to Claude Code. This file records what exi
 ## Decisions already made
 - Streamlit app on the user's Windows PC, not hosted. Sharing with the team (Bob, Alaina, TJ) later would need hosting with a login.
 - Semrush look, using Semrush's open-source Intergalactic design tokens; branding stays Intrycks.
+- Dark sidebar around the light work area (October 2026), after comparing Semrush's and Ahrefs' current screens: both wrap a light canvas in dark navigation. Its colours are Intergalactic's "invert" tokens (#191B23 background, #2B2E38 raised, #8ECDFF links), set in `.streamlit/config.toml` under `[theme.sidebar]` and styled in `ui.py`. The sidebar uses `static/logo-on-dark.png`, a white version of `logo.png`; if the logo changes, make a new white version too. The balance turns amber with a note under $1.
 - The local grid map uses Leaflet bundled in `static/leaflet`. Two earlier attempts failed on the user's machine: pydeck (WebGL) drew no pins, and a fixed HTML picture couldn't pan or zoom and had missing tiles. Tiles come from OpenStreetMap; CARTO Voyager is offered if a free CARTO key is added under `[carto]` in secrets.toml. Failed tiles retry up to 4 times.
 - Local Finder isn't supported: its coordinate format couldn't be confirmed in DataForSEO's docs, and a wrong format would silently give wrong positions.
 - KD shows in six Semrush bands; intent shows as I, N, C, T chips.

@@ -44,25 +44,38 @@ html, body, [class*="st-"] {font-feature-settings: "cv11", "ss01";}
 [data-testid="stMainBlockContainer"] {padding: 1.4rem 2rem 3rem 2rem; max-width: 1440px;}
 h1, h2, h3, h4 {color: #191B23; letter-spacing: -0.01em;}
 
-/* Sidebar */
-[data-testid="stSidebar"] {border-right: 1px solid #E0E1E9;}
-[data-testid="stSidebarNavLink"] {border-radius: 6px; margin: 1px 0; padding-top: 6px; padding-bottom: 6px;}
-[data-testid="stSidebarNavLink"] span {color: #484A54; font-weight: 500;}
-[data-testid="stSidebarNavLink"]:hover {background: #F4F5F9;}
-[data-testid="stSidebarNavLink"][aria-current="page"] {background: #E2DDFF;}
-[data-testid="stSidebarNavLink"][aria-current="page"] span {color: #4D407E; font-weight: 600;}
-[data-testid="stNavSectionHeader"] {text-transform: uppercase; letter-spacing: 0.07em; font-size: 0.7rem; color: #8A8E9B; font-weight: 600;}
-.st-key-side-balance-card, .side-card {background: #F4F5F9; border-radius: 6px; padding: 12px 12px 10px 12px; margin-top: 6px;}
-[data-testid="stMarkdownContainer"] p.side-label, .side-label {font-size: 0.75rem; color: #6C6E79; margin: 0 0 2px 0;}
-.side-balance {font-size: 1.6rem; font-weight: 700; color: #191B23; line-height: 1.15;}
-[data-testid="stMarkdownContainer"] p.side-note, .side-note {font-size: 0.78rem; color: #6C6E79; line-height: 1.45; margin: 2px 0 0 0;}
-.side-mode {padding: 8px 10px; border-radius: 6px; font-size: 0.78rem; line-height: 1.45; margin-top: 6px;}
-.side-mode.live {background: #FFF3D9; color: #8B3A00;}
-.side-mode.sandbox {background: #E9F7FF; color: #044792;}
+/* Sidebar: dark navigation around a light work area, like Semrush's and Ahrefs' dark bars.
+   Colours are Intergalactic's invert tokens: #191B23 background, #2B2E38 raised and active,
+   #A9ABB6 and #C4C7CF hint text, #8ECDFF links, rgba(255,255,255,.1) hover. Base colours are in config.toml. */
+[data-testid="stSidebar"] {border-right: none;}
+[data-testid="stSidebarHeader"] {padding-bottom: 10px;}
+[data-testid="stSidebarCollapseButton"] [data-testid="stIconMaterial"] {color: #A9ABB6;}
+[data-testid="stNavSectionHeader"] {text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.68rem; color: #8A8E9B; font-weight: 600; margin-top: 6px;}
+[data-testid="stNavSectionHeader"] p {color: #8A8E9B;}
+[data-testid="stSidebarNavLink"] {border-radius: 6px; margin: 1px 0; padding-top: 7px; padding-bottom: 7px;}
+[data-testid="stSidebarNavLink"] p {color: #A9ABB6; font-weight: 500;}
+[data-testid="stSidebarNavLink"] [data-testid="stIconMaterial"] {color: #8A8E9B;}
+[data-testid="stSidebarNavLink"]:hover {background: rgba(255,255,255,.1);}
+[data-testid="stSidebarNavLink"]:hover p, [data-testid="stSidebarNavLink"]:hover [data-testid="stIconMaterial"] {color: #FFFFFF;}
+[data-testid="stSidebarNavLink"][aria-current="page"] {background: #2B2E38; box-shadow: inset 3px 0 0 #008FF8;}
+[data-testid="stSidebarNavLink"][aria-current="page"] p {color: #FFFFFF; font-weight: 600;}
+[data-testid="stSidebarNavLink"][aria-current="page"] [data-testid="stIconMaterial"] {color: #8ECDFF;}
+[data-testid="stSidebarNavSeparator"] {border-color: #2B2E38;}
+.st-key-side-balance-card, .side-card {background: #2B2E38; border-radius: 8px; padding: 10px 14px 16px 14px; margin-top: 8px; gap: 0.1rem;}
+[data-testid="stMarkdownContainer"] p.side-label, .side-label {font-size: 0.68rem; color: #A9ABB6; margin: 0 0 4px 0; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600;}
+.side-balance {font-size: 1.6rem; font-weight: 700; color: #FFFFFF; line-height: 1.15; font-feature-settings: "tnum";}
+.side-balance.low {color: #FDC23C;}
+[data-testid="stMarkdownContainer"] p.side-note, .side-note {font-size: 0.76rem; color: #A9ABB6; line-height: 1.45; margin: 2px 0 0 0;}
+[data-testid="stMarkdownContainer"] p.side-note.warn, .side-note.warn {color: #FDC23C;}
+.side-mode {padding: 8px 10px; border-radius: 6px; font-size: 0.76rem; line-height: 1.45; margin-top: 8px; background: rgba(255,255,255,.05); color: rgba(255,255,255,.8); border-left: 3px solid #2BB3FF;}
+.side-mode.live {border-left-color: #FF642D;}
+[data-testid="stSidebar"] button[data-testid="stBaseButton-tertiary"] {color: #8ECDFF; min-height: 1.5rem;}
+[data-testid="stSidebar"] button[data-testid="stBaseButton-tertiary"]:hover {color: #FFFFFF;}
 
 /* Page header */
 .crumbs {font-size: 0.8rem; color: #6C6E79; margin: 0 0 2px 0;}
 .crumbs b {color: #484A54; font-weight: 500;}
+.crumbs i {font-style: normal; color: #A9ABB6; margin: 0 6px;}
 [data-testid="stMarkdownContainer"] p.page-sub, .page-sub {color: #6C6E79; font-size: 0.93rem; margin: -0.5rem 0 0.9rem 0; max-width: 120ch;}
 
 /* Cards: any container keyed card-*, hero-*, kpis-* */
@@ -108,7 +121,7 @@ button[data-testid="stBaseButton-tertiary"]:hover {color: #044792;}
 [data-baseweb="tab"][aria-selected="true"] p {color: #191B23;}
 [data-testid="stExpander"] details {background: #FFFFFF; border: 1px solid #E0E1E9; border-radius: 6px;}
 [data-testid="stExpander"] summary:hover {background: #F4F5F9;}
-[data-testid="stMetricLabel"] p {color: #191B23; font-size: 1rem; font-weight: 500;}
+[data-testid="stMetricLabel"] p {color: #484A54; font-size: 0.86rem; font-weight: 500;}
 [class*="st-key-kpis"] [data-testid="stColumn"] + [data-testid="stColumn"] {border-left: 1px solid #E0E1E9; padding-left: 24px;}
 [data-testid="stMetricDelta"] {font-size: 0.86rem;}
 [data-testid="stMetricValue"] {font-feature-settings: "tnum";}
@@ -273,7 +286,8 @@ def kd_tag(kd):
 
 def market_picker():
     m = core.market()
-    with st.popover(f"{m['flag']} {m['country']}, {m['language']}", icon=":material/public:", width="stretch",
+    # No flag emoji in the label: Windows shows flags as plain letters ("us").
+    with st.popover(f"{m['country']}, {m['language']}", icon=":material/public:", width="stretch",
                     help="Country and language for every search in this dashboard"):
         st.selectbox("Country", list(core.COUNTRIES), key="country", persist_state="session")
         st.selectbox("Language", list(core.LANGUAGES), key="language", persist_state="session")
@@ -285,7 +299,8 @@ def page_header(title, subtitle, show_market=True, section=None):
     left, right = st.columns([5, 1.45], vertical_alignment="bottom")
     with left:
         if section:
-            st.markdown(f'<p class="crumbs">Intrycks SEO / <b>{html.escape(section)}</b></p>', unsafe_allow_html=True)
+            st.markdown(f'<p class="crumbs">Intrycks SEO<i>›</i>{html.escape(section)}<i>›</i><b>{html.escape(title)}</b></p>',
+                        unsafe_allow_html=True)
         st.title(title, anchor=False)
     if show_market:
         with right:
