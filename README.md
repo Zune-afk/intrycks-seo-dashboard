@@ -5,6 +5,7 @@ A private SEO workbench that runs on your computer and pulls data from your Data
 - **Keyword explorer**: keyword ideas with Ahrefs and Semrush style filters.
 - **SERP checker**: Google's live results page for a keyword, down to a single city.
 - **Competitors and gap**: who competes with a client, and the keywords a competitor wins that the client doesn't.
+- **Rank tracker**: where a client ranks in Google for its keywords, check after check, with what moved.
 - **Local rank grid**: where a business ranks in Google Maps across a grid of points around it, like Local Falcon.
 - **Business Profile audit**: a client's Google Business Profile checked for gaps, with its newest reviews, latest posts and nearby competitors.
 - **Site audit**: an SEO health check of a whole domain, built from sections you choose.
@@ -71,6 +72,20 @@ Type a keyword and press **Check**. Optional extras:
 
 1. Type the client's domain and press **Find**. The bar in each row shows how many keywords that competitor shares with the client.
 2. Tick the box next to a competitor to load it into step 2, or type one, then press **Compare**. You get the keywords the competitor ranks for and the client doesn't.
+
+## Rank tracker
+
+Tracks where a client's site ranks in Google for its keywords, one check at a time, so you can see what moved.
+
+1. **Project:** open **New project** and fill in the client's name, domain and keywords (up to 100, one per line, or **Add them** from a keyword list). Pick the country, optionally a city (to see Google the way locals do), desktop or mobile, how many results to look through (top 10 to top 100), and the queue. Creating and editing projects is free.
+2. **Check:** press **Run check**. The cost shows first: each keyword costs $0.0006 per 10 results on the Standard queue, so 20 keywords in the top 20 cost about $0.024. Results usually arrive within minutes and are collected for free; you can use other pages meanwhile. A second check on the same day asks first, and after 7 days the page says the project is due.
+
+**Reading the results**
+- **Average position**, and how many keywords are in the **top 3**, **top 10** and anywhere in the results checked, each compared with the check before.
+- **Keywords**: each keyword's position, what changed (Up, Down, New, Lost), its best position so far, a small trend line (up is better), the ranking page, whether the site is also in the map pack, and what else is on the results page. **Download positions** exports it.
+- **History**: average position and top 3/top 10 counts over every check. **Movers**: the biggest gains and drops. **Competing domains**: the sites that show up most in the top 10 for these keywords.
+
+**Edit project** changes the keywords from the next check on, or deletes the project (its saved checks stay in Saved reports). Country, city, device and depth stay fixed so checks compare like with like; for different settings, create another project. In Sandbox, checks use sample results and disappear when the dashboard closes.
 
 ## Local rank grid
 

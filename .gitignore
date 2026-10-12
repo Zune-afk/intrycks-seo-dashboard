@@ -2,4 +2,5 @@
 saved_results/
 location_cache/
 keyword_lists.json
+rank_projects.json
 __pycache__/

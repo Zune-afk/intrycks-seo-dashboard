@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dashboard-preview",
+      "runtimeExecutable": "py",
+      "runtimeArgs": ["-m", "streamlit", "run", "app.py", "--server.port", "8502", "--server.headless", "true"],
+      "port": 8502
+    },
+    {
+      "name": "dashboard-preview-scratch-data",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-Command", "$d = Join-Path $env:TEMP 'intrycks-preview-data'; New-Item -ItemType Directory -Force $d | Out-Null; $env:INTRYCKS_DATA_DIR = $d; py -m streamlit run app.py --server.port 8503 --server.headless true"],
+      "port": 8503
+    }
+  ]
+}

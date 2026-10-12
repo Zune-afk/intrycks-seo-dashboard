@@ -9,6 +9,7 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 - Use `py`, not `python`: this PC has two Pythons, and only `py` (the one `setup.bat` and `run.bat` use) has the packages.
 - Start: `run.bat`, or `py -m streamlit run app.py`. Opens at localhost:8501.
 - Tests (no credit used, simulated DataForSEO and Teamwork): `py tests/run_all.py`. Run them after every change and before saying a change works.
+- Previewing in Claude's browser: `.claude/launch.json` has `dashboard-preview` (port 8502, the real data folder) and `dashboard-preview-scratch-data` (port 8503, an empty temporary data folder, for trying things without touching the user's lists or projects). Stay in Sandbox there.
 - Streamlit is pinned in `requirements.txt` (see the note there). Before raising it, check the local grid map still draws.
 - Tests state the right answer with `same`, `near` and `has` from `tests/checks.py`, worked out by hand from the sample data, not copied from the app's output. Add a check for any new calculation: logic in `tests/test_rules.py`, screens in the other test files.
 
@@ -33,6 +34,7 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 - `teamwork.py`: Teamwork V3 API, sends audit findings as tasks.
 - `keyword_lists.py`: named keyword lists in `keyword_lists.json` (not in Git). Keyword tables in `renderers.py` have tick boxes to add to a list or open one keyword in the SERP checker.
 - `localgrid.py` and `lg_report.py`: Local rank grid (Google Maps positions across a grid), Leaflet map.
+- `rank_tracker.py` and `rank_report.py`: Rank tracker (projects in `rank_projects.json`, not in Git; queued Google checks; movement and history).
 - `gbp_audit.py` and `gbp_report.py`: Business Profile audit (profile, reviews, posts, Maps competitors, findings). `business_picker.py`: the business card shared with the Local rank grid.
 - `views/`: one file per page. `static/`: logo, Inter font, Leaflet.
 - `tests/`: `harness.py` patches `requests` to return fixtures; `test_*.py` drive the app with Streamlit's AppTest.

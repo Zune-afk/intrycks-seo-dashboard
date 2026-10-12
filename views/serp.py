@@ -1,4 +1,3 @@
-import json
 import math
 
 import streamlit as st
@@ -13,19 +12,12 @@ st.session_state.setdefault("serp_depth", 10)
 ui.page_header("SERP checker", section="Research",
                subtitle="See Google's live results for a keyword, down to a single city, and where a client ranks.")
 m = core.market()
-location_file = core.LOCATION_DIR / f"{m['iso']}.json"
 
 
 def download_locations():
     try:
         with st.spinner("Downloading locations..."):
-            out = core.call_api(f"/v3/serp/google/locations/{m['iso']}", host=core.LIVE_HOST, method="GET")
-        places = [{"name": r.get("location_name"), "code": r.get("location_code"),
-                   "type": r.get("location_type") or "Location"}
-                  for r in out["result"] if r and r.get("location_name")]
-        core.LOCATION_DIR.mkdir(exist_ok=True)
-        location_file.write_text(json.dumps(places), encoding="utf-8")
-        st.session_state.spent = st.session_state.get("spent", 0.0) + out["cost"]
+            core.download_locations(m["iso"])
     except core.DataForSEOError as err:
         st.session_state.error_serp = str(err)
 
@@ -48,12 +40,11 @@ with st.container(key="hero-serp"):
     city_query = (st.session_state.get("serp_city") or "").strip()
     chosen = None
     if city_query:
-        if location_file.exists():
-            places = json.loads(location_file.read_text(encoding="utf-8"))
-            needle = city_query.lower()
-            matches = [p for p in places if needle in (p["name"] or "").lower()][:60]
+        places = core.saved_locations(m["iso"])
+        if places is not None:
+            matches = core.match_locations(places, city_query)
             if matches:
-                options = {f"{p['name'].replace(',', ', ')} ({p['type']})": p for p in matches}
+                options = {core.location_label(p): p for p in matches}
                 pick = st.selectbox("Exact location", list(options), key="serp_pick")
                 chosen = options[pick]
             else:

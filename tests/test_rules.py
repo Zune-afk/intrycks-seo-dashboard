@@ -586,7 +586,85 @@ for f in sum(gbp.build_findings(audit_of(is_claimed=False, work_time=closed, url
 print("Business Profile audit: OK")
 
 # ---------------------------------------------------------------------------
-# 11. House rules in every project file: no em dashes, no double slashes
+# 11. Rank tracker, on the 5 keywords in tests/fixtures_rank.py
+# ---------------------------------------------------------------------------
+
+import fixtures_rank as FRK
+import rank_tracker as rt
+
+near("check cost: 20 keywords x 2 pages of 10 x $0.0006", rt.estimate(20, 20, "Standard"), 0.024, 1e-9)
+near("check cost: 5 keywords x 10 pages x $0.0012", rt.estimate(5, 100, "Priority"), 0.06, 1e-9)
+same("keywords tidied: lower case, single spaces, no repeats",
+     rt.clean_keywords("Dentist  Near Me\n dentist near me, Teeth whitening\n\n"), ["dentist near me", "teeth whitening"])
+same("movement", [rt.movement(5, 3), rt.movement(3, 9), rt.movement(2, 2), rt.movement(None, 18), rt.movement(7, None),
+                  rt.movement(None, None)],
+     [("Up", 2), ("Down", -6), ("Same", 0), ("New", None), ("Lost", None), ("", None)])
+res = rt.parse_serp(result_of(FRK.serp("dentist st louis park", 2)), "clientdental.com")
+same("position, ranking page, map pack and page features (www. counts as the client)",
+     (res["position"], res["url"], res["in_local_pack"], res["features"]),
+     (3, HTTPS + "www.clientdental.com/dentist-st-louis-park/", True, ["local_pack"]))
+same("the top 10 skips nobody", [t["domain"] for t in res["top"]][:4], ["rival1.com", "rival2.com", "clientdental.com", "rival4.com"])
+same("not in the results", rt.parse_serp(result_of(FRK.serp("dental implants", 2)), "clientdental.com")["position"], None)
+same("no results at all (40102)", (rt.parse_serp([], "clientdental.com")["position"], rt.parse_serp([], "x.com")["top"]),
+     (None, []))
+
+
+def fake_check(n):
+    return {"key": f"check-{n}", "status": "finished", "created": f"2026-10-0{n}T10:00:00", "finished": f"2026-10-0{n}T10:05:00",
+            "extra": {"domain": "clientdental.com", "keywords": list(FRK.PLAN), "settings": {"depth": 20}},
+            "results": {kw: rt.parse_serp(result_of(FRK.serp(kw, n)), "clientdental.com") for kw in FRK.PLAN}}
+
+
+first, second = fake_check(1), fake_check(2)
+tracked = {"keywords": list(FRK.PLAN) + ["dental crowns"]}
+rows = {r["Keyword"]: r for r in rt.keyword_rows(tracked, [first, second])}
+same("each keyword: now, movement, places gained, best", {k: (r["Position"], r["Status"], r["Change"], r.get("Best"))
+                                                          for k, r in rows.items()}, {
+    "dentist st louis park": (3, "Up", 2, 3), "emergency dentist": (9, "Up", 3, 9), "teeth whitening": (18, "New", None, 18),
+    "dental implants": (None, "Lost", None, 7), "invisalign": (2, "Same", 0, 2),
+    "dental crowns": (None, "Not checked yet", None, None)})
+same("trend: 21 minus the position, 0 when not found (up is better)",
+     (rows["dentist st louis park"]["Trend"], rows["dental implants"]["Trend"]), ([16, 18], [14, 0]))
+same("map pack and page features", (rows["dentist st louis park"]["Local pack"], rows["teeth whitening"]["Features"]),
+     ("Yes", ["AI overview"]))
+same("first check: 5, 12, 7, 2 found", rt.check_summary(first), {"checked": 5, "found": 4, "top3": 1, "top10": 3, "average": 6.5})
+same("second check: 3, 9, 18, 2 found", rt.check_summary(second), {"checked": 5, "found": 4, "top3": 2, "top10": 3, "average": 8.0})
+same("movement counts", rt.movement_counts(list(rows.values())), {"Up": 2, "Down": 0, "New": 1, "Lost": 1, "Same": 1})
+same("only one check: no movement yet", {r["Status"] for r in rt.keyword_rows(tracked, [first])}, {"", "Not checked yet"})
+# In the second check the client holds positions 3, 9 and 2 within the top 10, so rival3, rival9 and rival2 each miss
+# one keyword; every other rivalN is at position N for all 5 keywords.
+same("competing domains in the top 10", [(r["Domain"], r["Keywords in top 10"], r["Average position"])
+                                         for r in rt.competitors(second, "clientdental.com")],
+     [("rival1.com", 5, 1.0), ("rival4.com", 5, 4.0), ("rival5.com", 5, 5.0), ("rival6.com", 5, 6.0), ("rival7.com", 5, 7.0),
+      ("rival8.com", 5, 8.0), ("rival10.com", 5, 10.0), ("rival2.com", 4, 2.0), ("rival3.com", 4, 3.0), ("rival9.com", 4, 9.0)])
+
+city = {"name": "Saint Louis Park,Minnesota,United States", "code": 1022762}
+pid = rt.create_project(" Client  Dental ", HTTPS + "www.ClientDental.com/", "Invisalign\ninvisalign\nteeth whitening",
+                        "United States", "English", city, "mobile", 20, "Standard")
+made = rt.load_projects()[pid]
+same("project saved tidied", (made["name"], made["domain"], made["keywords"]), ("Client Dental", "clientdental.com",
+                                                                                ["invisalign", "teeth whitening"]))
+same("searched from the city", rt.request_location(made), {"location_code": 1022762, "language_code": "en"})
+same("or from the whole country", rt.request_location({**made, "location": None}), {"location_code": 2840, "language_code": "en"})
+same("where", (rt.where(made), rt.where({**made, "location": None})), (city["name"], "United States"))
+same("keywords edited", rt.set_keywords(pid, "dental crowns\ninvisalign"), ["dental crowns", "invisalign"])
+for bad, why in (({"name": ""}, "name"), ({"domain": "nope"}, "domain"), ({"keywords": ""}, "keyword"),
+                 ({"keywords": "\n".join(f"kw {n}" for n in range(101))}, "up to 100")):
+    args = {"name": "X", "domain": "x.com", "keywords": "a", **bad}
+    try:
+        rt.create_project(args["name"], args["domain"], args["keywords"], "United States", "English", None, "desktop", 20,
+                          "Standard")
+        raise AssertionError(f"a project with a bad {why} was accepted")
+    except ValueError as err:
+        has(f"a bad {why} is refused", str(err), why)
+rt.delete_project(pid)
+same("project deleted", pid in rt.load_projects(), False)
+same("checked today", (rt.checked_today([{"created": date.today().isoformat() + "T09:00:00"}]),
+                       rt.checked_today([{"created": "2020-01-01T09:00:00"}])), (True, False))
+print("Rank tracker: OK")
+
+# ---------------------------------------------------------------------------
+# 12. House rules in every project file: no em dashes, no double slashes
 # ---------------------------------------------------------------------------
 
 EM_DASH = chr(0x2014)

@@ -49,6 +49,8 @@ pages = {
         st.Page(str(views / "serp.py"), title="SERP checker", icon=":material/travel_explore:", url_path="serp"),
         st.Page(str(views / "competitors.py"), title="Competitors and gap", icon=":material/compare_arrows:",
                 url_path="competitors"),
+        st.Page(str(views / "rank_tracker.py"), title="Rank tracker", icon=":material/trending_up:",
+                url_path="rank-tracker"),
     ],
     "Local": [
         st.Page(str(views / "local_grid.py"), title="Local rank grid", icon=":material/grid_on:", url_path="local-grid"),

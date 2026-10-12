@@ -399,6 +399,35 @@ def show_queued_toasts():
 
 
 # ---------------------------------------------------------------------------
+# Google locations (cities and regions): downloaded once per country, kept on this computer. Free.
+# ---------------------------------------------------------------------------
+
+def saved_locations(iso):
+    try:
+        return json.loads((LOCATION_DIR / f"{iso}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def download_locations(iso):
+    out = call_api(f"/v3/serp/google/locations/{iso}", host=LIVE_HOST, method="GET")
+    places = [{"name": r.get("location_name"), "code": r.get("location_code"), "type": r.get("location_type") or "Location"}
+              for r in out["result"] if r and r.get("location_name")]
+    LOCATION_DIR.mkdir(parents=True, exist_ok=True)
+    (LOCATION_DIR / f"{iso}.json").write_text(json.dumps(places), encoding="utf-8")
+    return places
+
+
+def match_locations(places, query, limit=60):
+    needle = (query or "").strip().lower()
+    return [p for p in places or [] if needle and needle in (p["name"] or "").lower()][:limit]
+
+
+def location_label(place):
+    return f"{place['name'].replace(',', ', ')} ({place['type']})"
+
+
+# ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
 

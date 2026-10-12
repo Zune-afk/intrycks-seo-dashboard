@@ -5,7 +5,10 @@ import fixtures2 as F2
 import fixtures_audit as FA
 import fixtures_lg as FL
 import fixtures_gbp as FG
+import fixtures_rank as FRK
+import math
 GBP = {'review_gets': 0}
+RANK = {'posted': {}, 'checks': 0}
 LG = {'posted': {}, 'ready_calls': 0, 'post_calls': 0}
 LG_FAIL = {'lookup_errors': 0, 'empty_points': False}
 LOOKUPS = []
@@ -49,6 +52,21 @@ def route(url, payload):
                 return Resp({"errors": [{"detail": "bad field"}]}, 400)
             TW_POSTS.append(task)
             return Resp({"task": {"id": 70000 + len(TW_POSTS)}}, 201)
+    if path.startswith("/v3/serp/google/organic/") and not path.endswith("/live/advanced"):
+        if path.endswith("/task_post"):
+            RANK["checks"] += 1
+            tasks = []
+            for t in payload:
+                tid = f"rank-task-{len(RANK['posted']) + 1}"
+                RANK["posted"][tid] = {**t, "check": RANK["checks"]}
+                cost = 0.0006 * t.get("priority", 1) * math.ceil(t.get("depth", 10) / 10)
+                tasks.append({"id": tid, "status_code": 20100, "status_message": "Task Created.", "cost": cost, "data": t, "result": None})
+            return Resp({"status_code": 20000, "cost": round(sum(x["cost"] for x in tasks), 6), "tasks": tasks})
+        if "/tasks_ready" in path:
+            return Resp({"status_code": 20000, "cost": 0, "tasks": [{"status_code": 20000, "result": [{"id": i} for i in RANK["posted"]]}]})
+        if "/task_get/advanced/" in path:
+            t = RANK["posted"][path.rsplit("/", 1)[1]]
+            return Resp(FRK.serp(t["keyword"], t["check"]))
     if path.startswith("/v3/business_data/google/"):
         if path.endswith("/my_business_info/live"): return Resp(FG.INFO)
         if path.endswith("/reviews/task_post"): return Resp(FG.REVIEWS_POST)
