@@ -1,0 +1,53 @@
+[server]
+showEmailPrompt = false
+enableStaticServing = true
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+# Colours follow Semrush's open-source Intergalactic design system (light theme tokens).
+[theme]
+base = "light"
+primaryColor = "#008FF8"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F5F9"
+textColor = "#191B23"
+borderColor = "#C4C7CF"
+linkColor = "#006DCA"
+showWidgetBorder = true
+baseRadius = "6px"
+buttonRadius = "6px"
+baseFontSize = 14
+font = "Inter, Segoe UI, Arial, sans-serif"
+headingFont = "Inter, Segoe UI, Arial, sans-serif"
+headingFontWeights = [700, 700, 600, 600, 600, 600]
+headingFontSizes = ["1.72rem", "1.29rem", "1.15rem", "1rem", "0.93rem", "0.86rem"]
+metricValueFontSize = "1.72rem"
+metricValueFontWeight = 700
+dataframeHeaderBackgroundColor = "#F4F5F9"
+dataframeBorderColor = "#E0E1E9"
+chartCategoricalColors = ["#2BB3FF", "#59DDAA", "#FF642D", "#AB6CFE", "#FDC23C", "#F67CF2", "#FF8786", "#9BD85D", "#008FF8", "#00C192"]
+blueColor = "#008FF8"
+greenColor = "#009F81"
+orangeColor = "#FF642D"
+redColor = "#FF4953"
+violetColor = "#8649E1"
+yellowColor = "#FDC23C"
+grayColor = "#6C6E79"
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F5F9"
+textColor = "#484A54"
+primaryColor = "#4D407E"
+borderColor = "#E0E1E9"
+linkColor = "#006DCA"
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/fonts/Inter.woff2"
+weight = "100 900"
+style = "normal"

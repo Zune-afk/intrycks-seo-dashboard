@@ -1,0 +1,86 @@
+import pandas as pd
+import streamlit as st
+
+import core
+import renderers
+import lg_report
+import site_audit as sa
+import tech_report
+import ui
+
+TYPE_FILTERS = {"All": None, "Keywords": "keywords", "SERP": "serp", "Competitors": "competitors",
+                "Keyword gap": "gap", "Site audits": ("site_audit", "overview", "ranked", "backlinks"),
+                "Technical audits": "technical", "Local grids": "localgrid"}
+RENDERERS = dict(renderers.RENDERERS)
+RENDERERS["site_audit"] = ("Site audit", sa.render_site_audit)
+RENDERERS["technical"] = ("Technical audit", tech_report.render_report)
+RENDERERS["localgrid"] = ("Local rank grid", lg_report.render_scan)
+
+ui.page_header("Saved reports", section="Library",
+               subtitle="Every Live search is saved here, and reopening one is free.", show_market=False)
+
+records = list_all = core.list_saved()
+if not list_all:
+    ui.empty_state(icon="bookmarks", title="Nothing saved yet", text=
+                   "Switch to Live in the sidebar and run any search. It lands here so you can reopen it "
+                   "without using credit. Sandbox searches aren't saved.")
+    st.page_link("views/keywords.py", label="Go to Keyword explorer", icon=":material/arrow_forward:")
+    st.stop()
+
+total = sum(float(r.get("cost") or 0) for r in list_all)
+with st.container(key="kpis-saved"):
+    k1, k2, k3, _ = st.columns(4)
+    k1.metric("Saved searches", core.fmt_int(len(list_all)))
+    k2.metric("Credit they cost", f"${total:.4f}")
+    k3.metric("Latest", core.format_date(list_all[0].get("created")).split(",")[0])
+
+library_card = ui.card("library")
+library_card.__enter__()
+f1, f2 = st.columns([3, 2], vertical_alignment="bottom")
+with f1:
+    kind = st.segmented_control("Type", list(TYPE_FILTERS), key="saved_type", default="All", required=True,
+                                persist_state="session")
+with f2:
+    needle = st.text_input("Search saved reports", key="saved_q", placeholder="Search by keyword or domain",
+                           persist_state="session", label_visibility="collapsed")
+
+wanted = TYPE_FILTERS.get(kind or "All")
+if wanted:
+    wanted = wanted if isinstance(wanted, tuple) else (wanted,)
+    records = [r for r in records if r.get("module") in wanted]
+if needle:
+    records = [r for r in records if needle.lower() in (r.get("label") or "").lower()]
+
+if not records:
+    library_card.__exit__(None, None, None)
+    ui.empty_state("No saved reports match", "Try another type or a different search word.")
+    st.stop()
+
+table = pd.DataFrame([{
+    "Date": core.format_date(r.get("created")),
+    "Type": RENDERERS.get(r.get("module"), ("Other",))[0],
+    "Search": r.get("label"),
+    "Cost": float(r.get("cost") or 0),
+} for r in records])
+st.caption("Tick the box at the start of a row to open that report.")
+event = st.dataframe(table, hide_index=True, width="stretch", key="saved-table",
+                     on_select="rerun", selection_mode="single-row",
+                     column_config={"Cost": st.column_config.NumberColumn(format="$%.4f", width="small"),
+                                    "Date": st.column_config.TextColumn(width="small"),
+                                    "Type": st.column_config.TextColumn(width="small")},
+                     height=min(42 + 35 * len(table), 360))
+library_card.__exit__(None, None, None)
+rows = event.selection.rows if event and event.selection else []
+if rows:
+    chosen = records[rows[0]]
+    name, renderer = RENDERERS.get(chosen.get("module"), (None, None))
+    st.markdown("")
+    st.subheader(chosen.get("label") or name, anchor=False)
+    ui.status_line(chosen, "saved")
+    if chosen.get("module") == "localgrid" and chosen.get("status") != "finished":
+        st.info("This scan is still collecting results. Open it from the Local rank grid page.", icon=":material/info:")
+    elif chosen.get("module") == "technical" and not chosen.get("report"):
+        st.info("This crawl hasn't finished building its report. Open it from the Technical audit page.",
+                icon=":material/info:")
+    elif renderer:
+        renderer(chosen, "saved")

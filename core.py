@@ -1,0 +1,407 @@
+"""Shared settings, the DataForSEO connection, saved results and small helpers."""
+
+import hashlib
+import json
+import re
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlunsplit
+
+import requests
+import streamlit as st
+
+APP_DIR = Path(__file__).parent
+SAVE_DIR = APP_DIR / "saved_results"
+LOCATION_DIR = APP_DIR / "location_cache"
+
+LIVE_HOST = "api.dataforseo.com"
+SANDBOX_HOST = "sandbox.dataforseo.com"
+
+SANDBOX = "Sandbox"
+LIVE = "Live"
+
+COUNTRIES = {
+    "United States": {"code": 2840, "iso": "us", "flag": "🇺🇸"},
+    "Australia": {"code": 2036, "iso": "au", "flag": "🇦🇺"},
+    "United Kingdom": {"code": 2826, "iso": "gb", "flag": "🇬🇧"},
+    "Canada": {"code": 2124, "iso": "ca", "flag": "🇨🇦"},
+    "New Zealand": {"code": 2554, "iso": "nz", "flag": "🇳🇿"},
+}
+LANGUAGES = {"English": "en", "Spanish": "es"}
+
+SERP_FEATURE_NAMES = {
+    "organic": "Organic results",
+    "paid": "Ads",
+    "local_pack": "Local pack",
+    "map": "Map",
+    "people_also_ask": "People also ask",
+    "featured_snippet": "Featured snippet",
+    "ai_overview": "AI overview",
+    "knowledge_graph": "Knowledge panel",
+    "images": "Images",
+    "video": "Videos",
+    "short_videos": "Short videos",
+    "top_stories": "Top stories",
+    "related_searches": "Related searches",
+    "people_also_search": "People also search",
+    "shopping": "Shopping",
+    "popular_products": "Popular products",
+    "discussions_and_forums": "Discussions and forums",
+    "perspectives": "Perspectives",
+    "twitter": "X posts",
+    "faq": "FAQ",
+    "carousel": "Carousel",
+    "hotels_pack": "Hotels",
+    "jobs": "Jobs",
+    "answer_box": "Answer box",
+}
+
+POSITION_BUCKETS = [
+    ("1", "pos_1"), ("2-3", "pos_2_3"), ("4-10", "pos_4_10"), ("11-20", "pos_11_20"),
+    ("21-30", "pos_21_30"), ("31-40", "pos_31_40"), ("41-50", "pos_41_50"), ("51-60", "pos_51_60"),
+    ("61-70", "pos_61_70"), ("71-80", "pos_71_80"), ("81-90", "pos_81_90"), ("91-100", "pos_91_100"),
+]
+
+
+# ---------------------------------------------------------------------------
+# Market (country and language) shared by every page
+# ---------------------------------------------------------------------------
+
+def market():
+    country = st.session_state.get("country") or "United States"
+    language = st.session_state.get("language") or "English"
+    if country not in COUNTRIES:
+        country = "United States"
+    if language not in LANGUAGES:
+        language = "English"
+    return {
+        "country": country,
+        "language": language,
+        "loc_code": COUNTRIES[country]["code"],
+        "lang_code": LANGUAGES[language],
+        "iso": COUNTRIES[country]["iso"],
+        "flag": COUNTRIES[country]["flag"],
+    }
+
+
+def is_live():
+    return st.session_state.get("mode") == LIVE
+
+
+# ---------------------------------------------------------------------------
+# DataForSEO connection
+# ---------------------------------------------------------------------------
+
+class DataForSEOError(Exception):
+    def __init__(self, message, auth_problem=False, code=None):
+        super().__init__(message)
+        self.auth_problem = auth_problem
+        self.code = code
+
+
+# Errors worth one automatic retry: DataForSEO's own temporary faults and search engine hiccups.
+RETRYABLE = (40101, 40103, 50000, 50001, 50301, 50401, "timeout")
+
+
+AUTH_MESSAGE = (
+    "DataForSEO didn't accept your login. Open the .streamlit folder, check secrets.toml, "
+    "and make sure you pasted the API login and API password from the API Access page. "
+    "The API password is different from the password you sign in with."
+)
+
+
+def api_url(host, path):
+    return urlunsplit(("https", host, path, "", ""))
+
+
+def get_credentials():
+    try:
+        login = str(st.secrets["dataforseo"]["login"]).strip()
+        password = str(st.secrets["dataforseo"]["password"]).strip()
+    except Exception:
+        return None
+    if not login or not password or login.startswith("paste ") or password.startswith("paste "):
+        return None
+    return login, password
+
+
+def explain_error(code, message):
+    message = message or "No details were given."
+    if code == 40100:
+        return AUTH_MESSAGE
+    if code == 40101:
+        return ("Google returned an error for this search, even after DataForSEO retried it. "
+                "Wait a few minutes and try again.")
+    if code == 40102:
+        return "Google returned no results for this search."
+    if code == 40103:
+        return "DataForSEO couldn't finish this task. Try again in a minute."
+    if isinstance(code, int) and 50000 <= code < 60000:
+        return (f"DataForSEO had a temporary problem on their side (error {code}: {message}). "
+                "Requests that fail this way aren't charged. Wait a minute and try again.")
+    if code in (40200, 40210):
+        return ("Your DataForSEO balance is too low for this request. Switch to Sandbox to keep testing "
+                f"for free, or add funds in your DataForSEO account. (DataForSEO said: {message})")
+    if code == 40202:
+        return "DataForSEO is limiting how fast requests can be sent. Wait a minute and try again."
+    if code in (40204, 40205):
+        return f"This part of DataForSEO isn't active on your account yet. DataForSEO said: {message}"
+    if code == 40501:
+        return f"DataForSEO didn't accept one of the settings. DataForSEO said: {message}"
+    return f"DataForSEO returned an error ({code}). DataForSEO said: {message}"
+
+
+def call_api(path, payload=None, host=LIVE_HOST, method="POST", timeout=120):
+    """Send one request and return {"result": [...], "cost": float}."""
+    creds = get_credentials()
+    if creds is None:
+        raise DataForSEOError(AUTH_MESSAGE, auth_problem=True)
+    url = api_url(host, path)
+    try:
+        if method == "GET":
+            resp = requests.get(url, auth=creds, timeout=timeout)
+        else:
+            resp = requests.post(url, auth=creds, json=payload, timeout=timeout)
+    except requests.exceptions.Timeout:
+        raise DataForSEOError("DataForSEO took too long to answer. Try again, or ask for fewer rows.", code="timeout")
+    except requests.exceptions.RequestException:
+        raise DataForSEOError("Couldn't reach DataForSEO. Check your internet connection and try again.")
+
+    if resp.status_code == 401:
+        raise DataForSEOError(AUTH_MESSAGE, auth_problem=True)
+    try:
+        body = resp.json()
+    except ValueError:
+        raise DataForSEOError(f"DataForSEO sent a reply this dashboard couldn't read (HTTP {resp.status_code}).")
+
+    top_code = body.get("status_code")
+    if top_code != 20000:
+        raise DataForSEOError(explain_error(top_code, body.get("status_message")),
+                              auth_problem=top_code == 40100, code=top_code)
+    tasks = body.get("tasks") or []
+    if not tasks:
+        raise DataForSEOError("DataForSEO answered, but the reply had no data in it.")
+    task = tasks[0]
+    if task.get("status_code") == 40102:
+        return {"result": [], "cost": float(body.get("cost") or task.get("cost") or 0), "task_id": task.get("id")}
+    if task.get("status_code") not in (20000, 20100):
+        raise DataForSEOError(explain_error(task.get("status_code"), task.get("status_message")),
+                              code=task.get("status_code"))
+    cost = body.get("cost")
+    if cost is None:
+        cost = task.get("cost")
+    return {"result": task.get("result") or [], "cost": float(cost or 0), "task_id": task.get("id")}
+
+
+def call_api_batch(path, payload=None, host=LIVE_HOST, method="POST"):
+    """Like call_api, but returns every task (for batched task_post calls and tasks_ready). Task errors are left
+    for the caller to read from each task's status_code."""
+    creds = get_credentials()
+    if creds is None:
+        raise DataForSEOError(AUTH_MESSAGE, auth_problem=True)
+    url = api_url(host, path)
+    try:
+        if method == "GET":
+            resp = requests.get(url, auth=creds, timeout=120)
+        else:
+            resp = requests.post(url, auth=creds, json=payload, timeout=120)
+    except requests.exceptions.Timeout:
+        raise DataForSEOError("DataForSEO took too long to answer. Try again in a moment.", code="timeout")
+    except requests.exceptions.RequestException:
+        raise DataForSEOError("Couldn't reach DataForSEO. Check your internet connection and try again.")
+    if resp.status_code == 401:
+        raise DataForSEOError(AUTH_MESSAGE, auth_problem=True)
+    try:
+        body = resp.json()
+    except ValueError:
+        raise DataForSEOError(f"DataForSEO sent a reply this dashboard couldn't read (HTTP {resp.status_code}).")
+    top_code = body.get("status_code")
+    if top_code != 20000:
+        raise DataForSEOError(explain_error(top_code, body.get("status_message")),
+                              auth_problem=top_code == 40100, code=top_code)
+    return {"tasks": body.get("tasks") or [], "cost": float(body.get("cost") or 0)}
+
+
+def get_balance(force=False):
+    if force or "balance" not in st.session_state:
+        out = call_api("/v3/appendix/user_data", host=LIVE_HOST, method="GET")
+        result = out["result"][0] if out["result"] else {}
+        st.session_state.balance = (result.get("money") or {}).get("balance")
+    return st.session_state.balance
+
+
+# ---------------------------------------------------------------------------
+# Saved results: every live search is saved so reopening it costs nothing
+# ---------------------------------------------------------------------------
+
+def request_key(path, payload):
+    raw = json.dumps({"path": path, "payload": payload}, sort_keys=True)
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def load_saved(key):
+    file = SAVE_DIR / f"{key}.json"
+    if file.exists():
+        try:
+            return json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+    return None
+
+
+def save_record(record):
+    SAVE_DIR.mkdir(exist_ok=True)
+    (SAVE_DIR / f"{record['key']}.json").write_text(json.dumps(record), encoding="utf-8")
+
+
+INTERNAL_PREFIXES = ("sa_", "ta_", "lg_")
+
+
+def list_saved(include_internal=False):
+    if not SAVE_DIR.exists():
+        return []
+    records = []
+    for file in SAVE_DIR.glob("*.json"):
+        try:
+            record = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not include_internal and str(record.get("module", "")).startswith(INTERNAL_PREFIXES):
+            continue
+        records.append(record)
+    return sorted(records, key=lambda r: r.get("created", ""), reverse=True)
+
+
+def url_for(domain_or_url, path="/"):
+    """A full https address for a domain, without typing the scheme separator by hand."""
+    value = (domain_or_url or "").strip()
+    if value.lower().startswith(("http:", "https:")):
+        return value
+    return urlunsplit(("https", value.strip("/"), path, "", ""))
+
+
+def run_query(module, label, path, payload):
+    """Run a request in the current mode. Returns (record, how): how is live, saved or sandbox."""
+    key = request_key(path, payload)
+    base = {"key": key, "module": module, "label": label, "path": path, "payload": payload}
+    if is_live():
+        if not st.session_state.get("fresh"):
+            saved = load_saved(key)
+            if saved:
+                return saved, "saved"
+        out = call_api(path, payload, host=LIVE_HOST)
+        record = {**base, "mode": "live", "created": datetime.now().isoformat(timespec="seconds"),
+                  "cost": out["cost"], "result": out["result"]}
+        save_record(record)
+        st.session_state.spent = st.session_state.get("spent", 0.0) + out["cost"]
+        st.session_state.pop("balance", None)
+        st.session_state.needs_rerun = True
+        return record, "live"
+    out = call_api(path, payload, host=SANDBOX_HOST)
+    record = {**base, "mode": "sandbox", "created": datetime.now().isoformat(timespec="seconds"),
+              "cost": 0.0, "result": out["result"]}
+    return record, "sandbox"
+
+
+def execute(slot, module, label, path, payload, extra=None):
+    """Run a query and keep the result for a page slot. Returns True on success."""
+    try:
+        with st.spinner("Getting data from DataForSEO..."):
+            record, how = run_query(module, label, path, payload)
+    except DataForSEOError as err:
+        st.session_state[f"error_{slot}"] = str(err)
+        st.session_state.pop(f"record_{slot}", None)
+        return False
+    st.session_state.pop(f"error_{slot}", None)
+    if extra:
+        record = {**record, "extra": {**(record.get("extra") or {}), **extra}}
+        if how == "live":
+            save_record(record)
+    st.session_state[f"record_{slot}"] = record
+    st.session_state[f"how_{slot}"] = how
+    if how == "saved":
+        queue_toast("Opened your saved copy. No credit used.", ":material/bookmark:")
+    elif how == "live":
+        queue_toast(f"Done. Cost ${record['cost']:.4f}, saved to your library.", ":material/check_circle:")
+    return True
+
+
+def queue_toast(text, icon=None):
+    st.session_state.setdefault("toasts", []).append((text, icon))
+
+
+def show_queued_toasts():
+    for text, icon in st.session_state.pop("toasts", []):
+        st.toast(text, icon=icon)
+
+
+# ---------------------------------------------------------------------------
+# Small helpers
+# ---------------------------------------------------------------------------
+
+def clean_domain(value):
+    value = (value or "").strip().lower()
+    value = re.sub(r"^[a-z]+:/+", "", value)
+    value = value.split("/")[0].split("?")[0]
+    if value.startswith("www."):
+        value = value[4:]
+    return value
+
+
+def domain_matches(domain, target):
+    domain = clean_domain(domain)
+    target = clean_domain(target)
+    return bool(target) and (domain == target or domain.endswith("." + target))
+
+
+def format_date(iso_value):
+    try:
+        return datetime.fromisoformat(iso_value).strftime("%d %b %Y, %H:%M")
+    except (TypeError, ValueError):
+        return "an earlier date"
+
+
+NA = "n/a"
+
+
+def fmt_int(value):
+    if value is None:
+        return NA
+    try:
+        return f"{int(round(float(value))):,}"
+    except (TypeError, ValueError):
+        return NA
+
+
+def fmt_compact(value):
+    if value is None:
+        return NA
+    value = float(value)
+    for limit, suffix in ((1e9, "B"), (1e6, "M"), (1e3, "K")):
+        if abs(value) >= limit:
+            text = f"{value / limit:.1f}".rstrip("0").rstrip(".")
+            return f"{text}{suffix}"
+    return f"{value:,.0f}"
+
+
+def fmt_money(value):
+    if value is None:
+        return NA
+    return f"${float(value):,.0f}"
+
+
+def first_result(record):
+    result = record.get("result") or []
+    return result[0] if result and result[0] else {}
+
+
+def slug(text):
+    return re.sub(r"[^a-z0-9]+", "-", (text or "export").lower()).strip("-")[:60] or "export"
+
+
+def csv_bytes(df):
+    out = df.copy()
+    for col in out.columns:
+        if out[col].apply(lambda v: isinstance(v, list)).any():
+            out[col] = out[col].apply(lambda v: ", ".join(str(x) for x in v) if isinstance(v, list) else v)
+    return out.to_csv(index=False).encode("utf-8-sig")

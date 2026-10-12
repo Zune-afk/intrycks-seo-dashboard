@@ -1,0 +1,195 @@
+# Intrycks SEO Dashboard
+
+A private SEO workbench that runs on your computer and pulls data from your DataForSEO account. Pages are listed in the left sidebar:
+
+- **Keyword explorer**: keyword ideas with Ahrefs and Semrush style filters.
+- **SERP checker**: Google's live results page for a keyword, down to a single city.
+- **Competitors and gap**: who competes with a client, and the keywords a competitor wins that the client doesn't.
+- **Site audit**: an SEO health check of a whole domain, built from sections you choose.
+- **Technical audit**: a page-by-page crawl of a site, scored with the Intrycks severity rules. Separate from the Site audit, so it only costs money when you start a crawl.
+- **Saved reports**: every Live search, ready to reopen for free.
+
+## Updating from the earlier version
+
+1. Close the black dashboard window if it's open.
+2. Right-click the update zip, choose **Extract All**, and extract it to the same place as your current dashboard folder (for example your Documents folder). When Windows asks, choose **Replace the files in the destination**.
+3. Double-click **setup.bat** once if you haven't since the layout update. It makes sure Streamlit is new enough.
+4. Double-click **run.bat**.
+
+The update doesn't include `secrets.toml`, so your API details stay as they are. Your saved reports stay too. The old single-file layout is replaced by a few files and two folders (`views` and `static`).
+
+## First-time setup (new computer)
+
+1. Install Python from python.org. On the first installer screen, tick **Add python.exe to PATH**, then click **Install Now**.
+2. Extract the dashboard zip somewhere easy to find, like Documents.
+3. Open the **.streamlit** folder, open **secrets.toml** with Notepad, and paste your API login and API password from the API Access page at app.dataforseo.com. Keep the quote marks and save. The API password is not the password you sign in with.
+4. Double-click **setup.bat**, wait for "All set", then double-click **run.bat**.
+
+If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**.
+
+## The sidebar
+
+**Data source** switches between **Sandbox** and **Live**.
+- Sandbox returns made-up sample data for free. Use it to learn the screens.
+- Live returns real data and uses credit. The cost of each search shows in a pop-up and in the line above the results, and the balance updates.
+
+Under it you'll see your **DataForSEO balance** and what you've spent this session. On Live, **Fetch fresh data** decides whether repeating a search reuses your saved copy (free) or asks DataForSEO again (uses credit).
+
+**Country and language** live in the button at the top right of each page. They apply everywhere.
+
+## Keyword explorer
+
+1. Type a seed keyword and press **Search** (or Enter). For Topic ideas, separate several seeds with commas.
+2. Pick a report: **Matching terms**, **Exact match**, **Related searches** or **Topic ideas**. **Search options** holds sort order, how many keywords to load, Hide close variants and Load SERP features.
+3. Narrow the list with the filter buttons. A filter that's on turns blue and shows its value, like "KD: up to 29".
+   - **Presets** sets a group of filters in one click: Quick wins, Blog topics, Buyer keywords, Long tail, Rising topics and Local intent.
+   - **Questions**, **Intent**, **Volume**, **KD**, **CPC**, **Words**, **Include**, **Exclude** and **SERP** features.
+   - **Volume** and **KD** open with quick picks, such as 1,001 to 10,000 searches or Easy, 15 to 29%. One click applies the range and closes the menu. You can also type a custom range; if the second number is lower, the two swap.
+   - Every filter menu has its own **Clear** link.
+   - **More** holds Google Ads competition, the year-over-year trend, top pages' referring domains and hiding other-language keywords.
+   - The filter icon at the end clears everything.
+
+**How filters save credit.** Filters set before you search are sent to DataForSEO, so it searches its whole database and you only pay for keywords that match. After a search, changing a filter updates the table instantly and for free using the keywords already loaded. When filters have changed, a **Search again** button appears so you can pull matches from the full database.
+
+**Reading the results**
+- The **seed keyword** strip shows its volume, difficulty, CPC, intent and a 12-month trend line.
+- **Keyword groups** are words shared by several keywords, like Semrush's groups. Click some to narrow the table.
+- **Intent** shows as coloured chips: blue informational, violet navigational, orange commercial, green transactional.
+- **KD** is coloured by difficulty: green easy (0 to 29), yellow possible (30 to 49), orange difficult (50 to 69), red hard (70+).
+- Click any column header to sort. Hover over a header to see what it means.
+- **Download CSV** exports exactly what the table shows.
+
+## SERP checker
+
+Type a keyword and press **Check**. Optional extras:
+- **City or region**: the first time, download the location list for your country. It's saved, so this only happens once.
+- **Device**: desktop or mobile.
+- **Highlight a domain**: that domain's results turn yellow and its best position shows at the top.
+
+## Competitors and gap
+
+1. Type the client's domain and press **Find**. The bar in each row shows how many keywords that competitor shares with the client.
+2. Tick the box next to a competitor to load it into step 2, or type one, then press **Compare**. You get the keywords the competitor ranks for and the client doesn't.
+
+## Local rank grid
+
+Shows where a business ranks in Google Maps when someone searches from each point of a grid around it, like Local Falcon.
+
+1. **Business:** pick a saved business, or open **Add a business**:
+   - **Paste its Google Maps link (free, recommended).** Open the business in Google Maps on a computer, click its name so its panel opens, and copy the address from the browser bar (share links from maps.app.goo.gl work too). The link holds the listing's exact Google id and pin position, so there's no search, no cost and no waiting.
+   - **Search by name.** Type the name plus the city and state (for example Columbus MN, since several states have a Columbus), press Find and choose the right listing. This is one live search, about $0.002, and can take up to a minute. If DataForSEO has a temporary problem on their side (errors like 50000) it retries once by itself, and failed searches aren't charged.
+
+   Either way the business is saved and reused for free.
+2. **Scan:** type up to 5 keywords (one per line), then pick the grid size (3x3 to 9x9), the distance between points, the map zoom (13z suits most towns), the device and the queue. The cost shows before you run anything, and **Preview the grid on the map** is free.
+3. Press **Run grid scan**. On the Standard queue results usually arrive within about 5 minutes; Priority is about a minute for twice the price. The page fills in as results arrive, and you can use other pages meanwhile.
+
+**Cost:** each point is one Google Maps search: $0.0006 on Standard, $0.0012 on Priority. A 5x5 grid with one keyword is about $0.015. Collecting results is free, and running the same scan twice in a day asks before charging again.
+
+**Reading the results**
+- **SoLV** (share of local voice): the share of points where the business is in the top 3.
+- **ATRP** (average total rank): the average rank across every point, counting "not in the top 20" as 21.
+- **ARP** (average rank where found): the average rank across the points where it appears.
+- **Map**: an interactive map. Drag to move it, scroll or use + and - to zoom, and press **Fit grid** to see the whole grid again. **Map style** switches between street map styles. There's a pin at every grid point with the business's rank there, a star where it's number 1, and a blue ring at the business's own location. Pin colours: green 1 to 3, yellow 4 to 6, orange 7 to 10, red 11 to 20, grey 20+ (not in the top 20). Hover over a pin to see the top 3 businesses at that spot. If a map tile fails to load, it retries by itself.
+- **Summary card** (top left of the map): average rank, plus the share of points that are High (1 to 3), Med (4 to 10), Low (11 to 20) and Out (not in the top 20), as in Local Falcon.
+- **Grid**: the same ranks as a compact grid. **Point details** shows the full top 20 for any point.
+
+**Map style:** the map uses OpenStreetMap by default, which needs no setup. For CARTO's Voyager style, which looks closer to Google Maps, get a free key at carto.com/basemaps/apikey (it's emailed straight back) and add these lines to secrets.toml:
+
+```toml
+[carto]
+key = "paste your CARTO key here"
+```
+- **Competitors**: every business that appeared, ranked by share of local voice, with yours highlighted.
+- **History**: re-run the same business, keyword and grid size to see SoLV and ATRP over time. The numbers at the top also show the change since the last scan.
+
+**Accuracy:** each point is a separate Google Maps search at that exact spot. The business is matched by its Google listing id, so similarly named businesses can't be confused. The grid is measured on the real shape of the Earth, so points are the set distance apart anywhere in the world.
+
+## Site audit
+
+Type a domain and press **Run audit**. Under **Sections to include**, tick what you need, or start from **Quick check**, **Standard** or **Full audit**. Each section shows its estimated cost.
+
+- **Search visibility**: visibility snapshot, 12-month traffic history, top pages, top 100 keywords and competitors.
+- **Links**: backlink profile, top linking sites and anchors, and link growth month by month.
+- **Site facts**: technology on the site (CMS, analytics, plugins) and domain registration and expiry dates.
+
+**What stands out** turns the data into plain statements, each tagged Risk, Watch, Opportunity, Strength or Note. For example, a domain that expires soon, traffic up or down over 12 months, keywords sitting in positions 4 to 20, one page carrying most of the traffic, or the share of branded searches. It identifies; it doesn't prescribe.
+
+Every section is saved on its own. Adding a section later, or re-running the same audit, only pays for what hasn't been fetched yet. The whole audit appears in Saved reports as one entry.
+
+## Technical audit
+
+1. Type a domain (or a start URL) and open **Crawl settings**.
+2. Choose how many pages to crawl and a crawl mode. Prices per 1,000 pages: Standard $0.15, With resources $0.45, JavaScript $1.50, Browser rendering $5.10. Optional: Lighthouse on the home page ($0.005), structured data checks, reading the sitemap, and spelling.
+3. Press **Start crawl**. Progress updates on its own every few seconds. **Stop crawl now** ends it early and builds the report from the pages crawled so far.
+
+DataForSEO reserves the estimated cost when the crawl starts and refunds pages that aren't crawled. Opening the report is free, and every crawl is listed under **Your crawls** at the bottom of the page.
+
+**The report**
+- **Health score**: the Intrycks rule. It starts at 100 and each finding deducts 15 (Critical), 8 (High), 3 (Medium) or 1 (Low), whatever the number of pages affected. Category grades (A to F) use the same rule within each category.
+- **Priority table**: findings by severity, pages affected and an **Owner** column you can assign. Owners are saved with the audit and included in **Download action plan**.
+- **Finding cards**: What, Impact, and Where (full URLs with evidence such as the title text, status code or load time).
+- **What's working**: every check that ran and passed.
+- **Needs confirmation**: things to check by hand, such as pages blocked from indexing (often intentional) and anything the crawl settings didn't cover.
+- **Pages**: every crawled page with status, title, H1, word count, load time, size and issue count. Filter by any finding.
+- **Indexing and links**: broken links, redirect chains, and duplicate title and description groups.
+- **Performance**: Lighthouse scores and Core Web Vitals for the home page, plus load times across all pages.
+
+## Sending findings to Teamwork
+
+The technical audit can turn findings into Teamwork tasks, assigned to the people you choose.
+
+**Connect it once**
+1. In Teamwork, click your profile picture, then **Edit my details**, then the **API & Mobile** tab, and copy your API key.
+2. Open the **.streamlit** folder, then **secrets.toml** with Notepad, and add these lines at the end (keep the quote marks):
+
+```toml
+[teamwork]
+site = "yourcompany"
+api_key = "paste your Teamwork API key here"
+```
+
+3. For `site`, use the part of your Teamwork address before .teamwork.com. Save, close the black window, and double-click run.bat.
+
+**Use it**
+1. Run a Live crawl in Technical audit. Sandbox sample reports can't create real tasks, but they do show a button to test the connection.
+2. In the priority table, choose an **Owner** for each finding. Once Teamwork is connected, the list includes your Teamwork people.
+3. Under **Send to Teamwork**, pick the project and task list. Findings with an owner are already selected. Add a due date if you want one, then press **Create tasks in Teamwork**.
+
+Each task is named after the finding and the domain (for example "Missing title tags (4 pages) on client.com"). The description holds the What, Impact, full affected URLs with evidence, severity and category, in the Intrycks audit format. Critical and High findings get high priority, Medium gets medium, and Low gets low. Owners are matched to Teamwork people by name, so "TJ" matches "TJ Brown". An owner with no Teamwork account, such as "Developer", creates an unassigned task.
+
+Sent tasks are remembered: a **Task** column links to each one, and a finding isn't sent twice unless you tick the box to send it again. If Teamwork rejects the priority or due date, the task is still created without them and the dashboard tells you.
+
+## Saved reports
+
+Every Live search lands here. Filter by type or search by keyword or domain, then tick the box at the start of a row to open it. Opening a saved report never uses credit.
+
+## Making the free $1 last
+
+- Learn the screens in Sandbox first.
+- Start with small row counts. You pay for each keyword or competitor returned.
+- Set filters before you search so you only pay for matches.
+- In Site audit, start with Quick check or Standard; the Links sections cost a little more.
+- In Technical audit, Standard mode is cheapest (100 pages cost about $0.015). Browser rendering is 34 times the price, so keep it for when you need Core Web Vitals on every page.
+- Reopen past searches from Saved reports instead of running them again.
+- Don't open a second free DataForSEO account; DataForSEO suspends accounts that do.
+
+## If something goes wrong
+
+- **"Python was not found"**: install Python with **Add python.exe to PATH** ticked. If you missed it, run the installer again, choose **Modify**, then **Next**, and tick **Add Python to environment variables**.
+- **Login not accepted**: check secrets.toml has the API login and API password from the API Access page, with quote marks around each.
+- **The browser didn't open**: open a browser and type `localhost:8501` in the address bar.
+- **Anything else**: copy the message from the black window or the red box in the dashboard and send it to Claude.
+
+## Map library
+
+The local rank grid map uses Leaflet 1.9.4 (BSD licence), stored in `static/leaflet` with its licence file, so the map itself works without downloading anything. Only the street map pictures come from the internet.
+
+## Look and feel
+
+The design follows Semrush's open-source design system (Intergalactic): a light grey canvas with white cards, the Inter typeface, blue for actions and one orange button per page for the main search. Keyword difficulty uses six colour bands, from Very easy (green) to Very hard (deep red), and search intent shows as coloured letters: I informational, N navigational, C commercial, T transactional. Hover over any column header for a reminder.
+
+Inter is stored in `static/fonts` with its SIL Open Font License, so the dashboard looks the same without an internet connection. Older font files from earlier versions can be deleted.
+
+## Sharing with the team later
+
+The same app can be hosted online with a login so only your team can open it. Your API details then go into the host's private settings, never into the files. Until then, never share or upload **secrets.toml**, and copy the **saved_results** folder across if the team should keep your saved searches.

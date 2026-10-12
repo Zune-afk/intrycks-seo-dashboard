@@ -1,0 +1,109 @@
+"""
+Intrycks SEO Dashboard
+Keyword research, SERP checks, competitors and domain overviews on DataForSEO data.
+
+Start it with run.bat on Windows, or:  python -m streamlit run app.py
+"""
+
+import streamlit as st
+
+import core
+import ui
+
+st.set_page_config(page_title="Intrycks SEO", page_icon=str(core.APP_DIR / "static" / "favicon.png"),
+                   layout="wide", initial_sidebar_state="auto")
+ui.inject_css()
+st.logo(str(core.APP_DIR / "static" / "logo.png"), size="large",
+        icon_image=str(core.APP_DIR / "static" / "logo-icon.png"))
+
+# First run: no credentials yet --------------------------------------------------
+if core.get_credentials() is None:
+    st.title("Connect your DataForSEO account", anchor=False)
+    st.markdown('<p class="page-sub">The dashboard needs your DataForSEO API login and API password '
+                'before it can search anything. This takes about a minute.</p>', unsafe_allow_html=True)
+    ui.empty_state(
+        "Add your API details",
+        "Your details stay in a private file on this computer. They are never shown in the dashboard.",
+        steps=[
+            ("Copy your details", "Sign in at app.dataforseo.com and open API Access. Copy the API login and API password."),
+            ("Paste them in", "In this dashboard's folder open .streamlit, then secrets.toml with Notepad. Replace the two paste lines, keep the quote marks, and save."),
+            ("Restart", "Close this browser tab and the black window, then double-click run.bat again."),
+        ],
+    )
+    st.caption("The API password is not the password you sign in with. It's the one on the API Access page.")
+    st.stop()
+
+# Session defaults ------------------------------------------------------------------
+st.session_state.setdefault("mode", core.SANDBOX)
+st.session_state.setdefault("spent", 0.0)
+st.session_state.setdefault("country", "United States")
+st.session_state.setdefault("language", "English")
+
+# Navigation ------------------------------------------------------------------------
+views = core.APP_DIR / "views"
+pages = {
+    "Research": [
+        st.Page(str(views / "keywords.py"), title="Keyword explorer", icon=":material/manage_search:",
+                url_path="keywords", default=True),
+        st.Page(str(views / "serp.py"), title="SERP checker", icon=":material/travel_explore:", url_path="serp"),
+        st.Page(str(views / "competitors.py"), title="Competitors and gap", icon=":material/compare_arrows:",
+                url_path="competitors"),
+    ],
+    "Local": [
+        st.Page(str(views / "local_grid.py"), title="Local rank grid", icon=":material/grid_on:", url_path="local-grid"),
+    ],
+    "Audits": [
+        st.Page(str(views / "site_audit.py"), title="Site audit", icon=":material/health_and_safety:",
+                url_path="site-audit"),
+        st.Page(str(views / "technical_audit.py"), title="Technical audit", icon=":material/construction:",
+                url_path="technical-audit"),
+    ],
+    "Library": [
+        st.Page(str(views / "saved.py"), title="Saved reports", icon=":material/bookmarks:", url_path="saved"),
+    ],
+}
+page = st.navigation(pages, position="sidebar", expanded=True)
+
+# Account panel in the sidebar ------------------------------------------------------
+with st.sidebar:
+    st.markdown('<p class="side-label">Data source</p>', unsafe_allow_html=True)
+    st.segmented_control("Data source", [core.SANDBOX, core.LIVE], key="mode", required=True,
+                         label_visibility="collapsed", persist_state="session", width="stretch")
+    if core.is_live():
+        st.markdown('<div class="side-mode live">Live searches use your DataForSEO credit. '
+                    'Each is saved, so opening the same search again is free.</div>', unsafe_allow_html=True)
+        st.toggle("Fetch fresh data", key="fresh", persist_state="session",
+                  help="Off: reuse a saved copy when you repeat a search. On: always ask DataForSEO again (uses credit).")
+    else:
+        st.markdown('<div class="side-mode sandbox">Sandbox returns made-up sample data for free. '
+                    'Learn the screens here, then switch to Live.</div>', unsafe_allow_html=True)
+
+    balance_text, balance_error = "n/a", None
+    try:
+        balance = core.get_balance()
+        balance_text = "n/a" if balance is None else f"${balance:,.2f}"
+    except core.DataForSEOError as err:
+        if err.auth_problem:
+            st.error(str(err))
+            st.stop()
+        balance_error = str(err)
+    with st.container(key="side-balance-card"):
+        b1, b2 = st.columns([4, 1], vertical_alignment="center")
+        with b1:
+            st.markdown(f'<p class="side-label">DataForSEO balance</p><div class="side-balance">{balance_text}</div>'
+                        f'<p class="side-note">Spent this session: ${st.session_state.spent:.4f}</p>',
+                        unsafe_allow_html=True)
+        with b2:
+            if st.button("", key="refresh_balance", icon=":material/refresh:", type="tertiary", help="Refresh balance"):
+                st.session_state.pop("balance", None)
+                st.rerun()
+    if balance_error:
+        st.caption(f"Couldn't load the balance. {balance_error}")
+
+core.show_queued_toasts()
+page.run()
+
+# A live search changes the balance, so refresh the sidebar once it finishes.
+if st.session_state.pop("needs_rerun", False):
+    st.rerun()
+core.show_queued_toasts()
