@@ -128,7 +128,7 @@ else:
         "Type the client's domain, pick how many pages and a crawl mode, and press Start crawl. "
         "Standard mode checks 100 pages for about a cent and a half.",
         steps=[
-            ("Health score and grades", "Intrycks scoring: 100 minus 15, 8, 3 or 1 point per Critical, High, Medium or Low finding."),
+            ("Health score and grades", "The share of pages with no Critical or High issue, plus a grade for each category."),
             ("Finding cards", "What, where (full URLs with evidence) and impact for each issue, plus owners to assign."),
             ("Pages, links and speed", "Every crawled page, broken links, redirect chains, duplicates and load times."),
         ],

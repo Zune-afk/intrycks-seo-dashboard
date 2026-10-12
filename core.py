@@ -251,6 +251,39 @@ def _call_api_batch_once(path, payload, host, method):
     return {"tasks": body.get("tasks") or [], "cost": float(body.get("cost") or 0)}
 
 
+# Prices for the cost estimates, checked against DataForSEO's pricing pages (October 2026).
+LABS_TASK = 0.012        # DataForSEO Labs: per request...
+LABS_ITEM = 0.00012      # ...plus per keyword or domain returned
+SERP_LIVE_PAGE = 0.002   # Google results in Live mode, per 10 results
+
+
+def labs_estimate(rows):
+    return LABS_TASK + LABS_ITEM * rows
+
+
+def money(value):
+    return f"${value:,.2f}" if value >= 0.01 else f"${value:.4f}"
+
+
+def funds_problem(estimate, balance, live):
+    """Why a request can't run on this balance, or None. An unknown balance never blocks."""
+    if not live or not estimate or balance is None or estimate <= balance:
+        return None
+    return (f"This would cost about ${estimate:.4f}, but your DataForSEO balance is {money(balance)}. "
+            "Add funds at app.dataforseo.com, or switch to Sandbox to keep working for free.")
+
+
+def short_of_funds(estimate):
+    """Check a Live request's estimated cost against the balance shown in the sidebar."""
+    return funds_problem(estimate, st.session_state.get("balance"), is_live())
+
+
+def require_funds(estimate):
+    problem = short_of_funds(estimate)
+    if problem:
+        raise DataForSEOError(problem, code="balance")
+
+
 def get_balance(force=False):
     if force or "balance" not in st.session_state:
         out = call_api("/v3/appendix/user_data", host=LIVE_HOST, method="GET")
@@ -309,8 +342,9 @@ def url_for(domain_or_url, path="/"):
     return urlunsplit(("https", value.strip("/"), path, "", ""))
 
 
-def run_query(module, label, path, payload):
-    """Run a request in the current mode. Returns (record, how): how is live, saved or sandbox."""
+def run_query(module, label, path, payload, estimate=None):
+    """Run a request in the current mode. Returns (record, how): how is live, saved or sandbox.
+    A Live request whose estimate is more than the balance is stopped before anything is spent."""
     key = request_key(path, payload)
     base = {"key": key, "module": module, "label": label, "path": path, "payload": payload}
     if is_live():
@@ -318,6 +352,7 @@ def run_query(module, label, path, payload):
             saved = load_saved(key)
             if saved:
                 return saved, "saved"
+        require_funds(estimate)
         out = call_api(path, payload, host=LIVE_HOST)
         record = {**base, "mode": "live", "created": datetime.now().isoformat(timespec="seconds"),
                   "cost": out["cost"], "result": out["result"]}
@@ -332,11 +367,11 @@ def run_query(module, label, path, payload):
     return record, "sandbox"
 
 
-def execute(slot, module, label, path, payload, extra=None):
+def execute(slot, module, label, path, payload, extra=None, estimate=None):
     """Run a query and keep the result for a page slot. Returns True on success."""
     try:
         with st.spinner("Getting data from DataForSEO..."):
-            record, how = run_query(module, label, path, payload)
+            record, how = run_query(module, label, path, payload, estimate=estimate)
     except DataForSEOError as err:
         st.session_state[f"error_{slot}"] = str(err)
         st.session_state.pop(f"record_{slot}", None)

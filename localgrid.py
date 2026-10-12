@@ -145,6 +145,7 @@ def lookup_business(name, area, m):
     Temporary errors get one automatic retry; failed requests aren't charged."""
     task = {"keyword": f"{name} {area}".strip(), "location_code": m["loc_code"], "language_code": m["lang_code"],
             "depth": 10}
+    core.require_funds(LOOKUP_PRICE)
     try:
         out = core.call_api(PATH_LIVE, [task], host=host(), timeout=60)
     except core.DataForSEOError as err:
@@ -271,6 +272,8 @@ def start_scan(business, keywords, settings, m):
         "tasks": {}, "results": {}, "errors": [], "polls": 0,
     }
     if core.is_live():
+        # Checked before the first batch, so a scan is never left half-sent for lack of credit.
+        core.require_funds(estimate(settings["size"], len(keywords), settings["queue"]))
         for i in range(0, len(tasks), 100):
             chunk = [{**t, "priority": QUEUES[settings["queue"]]["priority"]} for t in tasks[i:i + 100]]
             out = core.call_api_batch(PATH_POST, chunk, host=core.LIVE_HOST)

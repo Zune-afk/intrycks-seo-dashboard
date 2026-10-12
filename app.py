@@ -61,9 +61,16 @@ pages = {
     ],
     "Library": [
         st.Page(str(views / "saved.py"), title="Saved reports", icon=":material/bookmarks:", url_path="saved"),
+        st.Page(str(views / "keyword_lists.py"), title="Keyword lists", icon=":material/playlist_add_check:",
+                url_path="keyword-lists"),
     ],
 }
 page = st.navigation(pages, position="sidebar", expanded=True)
+
+# A button can ask to open another page, for example a ticked keyword in the SERP checker.
+goto = st.session_state.pop("goto_page", None)
+if goto:
+    st.switch_page(goto)
 
 # Account panel in the sidebar ------------------------------------------------------
 with st.sidebar:

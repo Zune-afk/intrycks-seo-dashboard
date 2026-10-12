@@ -17,7 +17,8 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 - **No double slashes anywhere** in code, copy or docs. Build URLs as `"https:" + "/" * 2 + host`, use `int(a / b)` instead of the integer division operator, and use `#` comments. Third-party files in `static/fonts` and `static/leaflet` are the only exceptions.
 - **No em dashes** in anything the user or a client sees.
 - **Audit wording identifies, it doesn't prescribe**: no "fix", "should" or "recommend" in findings. Finding cards use What, Where (full URLs, never slugs), Evidence, Impact.
-- **Intrycks severity scoring**: start at 100, deduct 15/8/3/1 per finding (Critical/High/Medium/Low), floor 0. Category grades use the same rule.
+- **Technical audit scoring**: the health score is the share of crawled pages with no Critical or High finding (Ahrefs style, chosen by the user October 2026). Category grades use the Intrycks rule: start at 100, deduct 15/8/3/1 per finding (Critical/High/Medium/Low), floor 0.
+- **Every paid request passes a cost estimate** (`core.execute(..., estimate=)` or `core.require_funds`), so a Live run that costs more than the balance stops before anything is sent.
 - Keep the Semrush look: colours and sizes come from Semrush's Intergalactic tokens in `ui.py`. Inter font. White cards on a #F4F5F9 canvas, blue #008FF8 actions, one orange #FF642D main button per page. Dark sidebar from Intergalactic's invert tokens (#191B23).
 
 ## Files
@@ -28,6 +29,7 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 - `site_audit.py`: Site audit modules, signals ("What stands out"), tabs.
 - `tech_audit.py` and `tech_report.py`: On-Page crawl lifecycle, findings engine, report screens.
 - `teamwork.py`: Teamwork V3 API, sends audit findings as tasks.
+- `keyword_lists.py`: named keyword lists in `keyword_lists.json` (not in Git). Keyword tables in `renderers.py` have tick boxes to add to a list or open one keyword in the SERP checker.
 - `localgrid.py` and `lg_report.py`: Local rank grid (Google Maps positions across a grid), Leaflet map.
 - `views/`: one file per page. `static/`: logo, Inter font, Leaflet.
 - `tests/`: `harness.py` patches `requests` to return fixtures; `test_*.py` drive the app with Streamlit's AppTest.

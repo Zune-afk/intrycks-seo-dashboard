@@ -1,0 +1,151 @@
+"""Ticking keywords (SERP checker, keyword lists), the Keyword lists page, and the balance check on Live runs."""
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TESTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS))
+os.environ.setdefault("INTRYCKS_DATA_DIR", tempfile.mkdtemp(prefix="intrycks-test-"))
+import harness
+sys.path.insert(0, str(ROOT))
+import core
+import keyword_lists as kl
+from checks import same, has
+from streamlit.testing.v1 import AppTest
+
+APP = str(ROOT / "app.py")
+HTTPS = "https:" + "/" * 2
+
+
+def errs(at): return [e.value for e in at.exception]
+def ok(at, tag):
+    e = errs(at); assert not e, (tag, e)
+def calls(part): return len([c for c in harness.CALLS if part in c[0]])
+def table_key(at, slot="kw"):
+    rec = at.session_state[f"record_{slot}"]
+    return f"{slot}-{rec['key']}-{core.slug(rec['label'])[:20]}"
+def tick(at, key, rows):
+    at.session_state[key] = {"selection": {"rows": rows, "columns": [], "cells": []}}
+    at.run()
+def kw_table(at):
+    return [d.value for d in at.dataframe if "Keyword" in d.value.columns and "Intent" in d.value.columns][0]
+def toasts(at): return " ".join(t.value for t in at.toast)
+def error_text(at): return " ".join(e.value for e in at.error)
+def in_list(name): return [k["Keyword"] for k in kl.load()[name]["keywords"]]
+
+
+at = AppTest.from_file(APP, default_timeout=120)
+at.secrets["dataforseo"] = {"login": "a", "password": "b"}
+at.run(); ok(at, "load")
+
+# ---- Tick keywords in Keyword explorer and add them to a new list (Sandbox: free)
+at.text_input(key="kw_query").input("teeth whitening")
+at.button(key="FormSubmitter:kw_form-Search").click().run(); ok(at, "search")
+key = table_key(at)
+shown = list(kw_table(at)["Keyword"])
+same("a hint shows before anything is ticked", any("Tick keywords to check one" in c.value for c in at.caption), True)
+tick(at, key, [0, 2]); ok(at, "tick two")
+same("the bar counts the ticked keywords", any(m.value == "**2 selected**" for m in at.markdown), True)
+same("the SERP checker is only offered for one keyword", [b.key for b in at.button if b.key == f"{key}-serp"], [])
+same("no lists yet, so a new one is offered", at.selectbox(key=f"{key}-list").value, "Start a new list")
+at.text_input(key=f"{key}-newname").input("Client Dental")
+at.button(key=f"{key}-add").click().run(); ok(at, "add")
+same("the two ticked keywords are in the new list", in_list("Client Dental"), [shown[0], shown[2]])
+same("saved with the market and where the numbers came from",
+     {(k["Country"], k["Language"], k["Data"]) for k in kl.load()["Client Dental"]["keywords"]},
+     {("United States", "English", "Sandbox")})
+has("a note confirms it", toasts(at), "Added 2 to Client Dental.")
+
+# The test tool forgets ticked rows between runs (a browser keeps them), so rows are ticked again each time.
+tick(at, key, [1])
+same("the list just used is picked next time", at.selectbox(key=f"{key}-list").value, "Client Dental")
+at.button(key=f"{key}-add").click().run(); ok(at, "add one more")
+same("one more keyword", in_list("Client Dental"), [shown[0], shown[2], shown[1]])
+tick(at, key, [1])
+at.button(key=f"{key}-add").click().run(); ok(at, "add it again")
+same("adding it again updates it instead of doubling it", len(in_list("Client Dental")), 3)
+has("and says so", toasts(at), "Added 0 to Client Dental, updated 1 already there.")
+
+# ---- One ticked keyword: open it in the SERP checker, ready but not run
+tick(at, key, [0])
+before = calls("organic/live/advanced")
+at.button(key=f"{key}-serp").click().run(); ok(at, "to serp")
+same("on the SERP checker with the keyword filled in", at.text_input(key="serp_kw").value, shown[0])
+same("nothing runs until Check is pressed", calls("organic/live/advanced"), before)
+has("a note says what to do", toasts(at), "Press Check to see the results.")
+
+# ---- The Keyword lists page
+at.switch_page("views/keyword_lists.py"); at.run(); ok(at, "lists page")
+same("list picker", at.selectbox(key="kl_pick").value, "Client Dental")
+same("keywords in the list", [m.value for m in at.metric if m.label == "Keywords"], ["3"])
+has("Sandbox numbers are flagged", " ".join(c.value for c in at.caption), "3 of these keywords came from Sandbox sample data")
+tick(at, "kl-client-dental", [0])
+at.button(key="kl_remove").click().run(); ok(at, "remove")
+same("removed from the list", in_list("Client Dental"), [shown[2], shown[1]])
+at.text_input(key="kl_newname").input("Client Dental SEO")
+at.button(key="kl_rename").click().run(); ok(at, "rename")
+same("renamed", (kl.names(), at.selectbox(key="kl_pick").value), (["Client Dental SEO"], "Client Dental SEO"))
+same("delete needs the tick box first", at.button(key="kl_delete").disabled, True)
+at.checkbox(key="kl_sure").check().run()
+at.button(key="kl_delete").click().run(); ok(at, "delete")
+same("deleted", kl.names(), [])
+same("back to the empty page", any("No keyword lists yet" in m.value for m in at.markdown), True)
+
+# ---- Live: a run that costs more than the balance is stopped before anything is sent
+at.switch_page("views/keywords.py"); at.run()
+at.segmented_control(key="mode").set_value("Live").run(); ok(at, "live")
+at.session_state["balance"] = 0.01
+before = calls("keyword_suggestions")
+at.button(key="FormSubmitter:kw_form-Search").click().run(); ok(at, "blocked search")
+has("keyword search blocked: 50 keywords cost about $0.018", error_text(at),
+    "This would cost about $0.0180, but your DataForSEO balance is $0.01.")
+same("nothing was sent to DataForSEO", calls("keyword_suggestions"), before)
+has("the sidebar flags the low balance", " ".join(m.value for m in at.sidebar.markdown), "Low balance")
+at.session_state["balance"] = 1.0
+at.button(key="FormSubmitter:kw_form-Search").click().run(); ok(at, "allowed search")
+same("with enough credit it runs", calls("keyword_suggestions"), before + 1)
+
+at.switch_page("views/site_audit.py"); at.run()
+at.text_input(key="sa_domain").input("client.com")
+at.session_state["balance"] = 0.05
+before = calls("dataforseo_labs")
+at.button(key="FormSubmitter:sa_form-Run audit").click().run(); ok(at, "blocked audit")
+has("site audit blocked up front: Standard sections cost about $0.102", error_text(at),
+    "This would cost about $0.1020, but your DataForSEO balance is $0.05.")
+same("no section was fetched", calls("dataforseo_labs"), before)
+at.session_state["balance"] = 1.0
+at.button(key="FormSubmitter:sa_form-Run audit").click().run(); ok(at, "audit")
+fetched = calls("dataforseo_labs")
+at.session_state["balance"] = 0.01
+at.button(key="FormSubmitter:sa_form-Run audit").click().run(); ok(at, "audit again")
+same("the same audit again comes from saved copies, so a small balance doesn't stop it",
+     (calls("dataforseo_labs"), error_text(at)), (fetched, ""))
+
+at.switch_page("views/technical_audit.py"); at.run()
+at.text_input(key="ta_target").input("client.com")
+at.session_state["balance"] = 0.01
+before = calls("on_page/task_post")
+at.button(key="FormSubmitter:ta_form-Start crawl").click().run(); ok(at, "blocked crawl")
+has("crawl blocked: 100 Standard pages cost about $0.015", error_text(at), "This would cost about $0.0150")
+same("no crawl was started", calls("on_page/task_post"), before)
+
+at.switch_page("views/local_grid.py"); at.run()
+at.session_state["balance"] = 0.001
+lookups = len(harness.LOOKUPS)
+at.text_input(key="lg_find_name").input("Client Dental"); at.text_input(key="lg_find_area").input("St Louis Park MN")
+at.button(key="FormSubmitter:lg_find-Find").click().run(); ok(at, "blocked lookup")
+has("business search blocked: one Maps search costs about $0.002", error_text(at), "This would cost about $0.0020")
+same("no Maps search was sent", len(harness.LOOKUPS), lookups)
+link = HTTPS + "www.google.com/maps/place/Client+Dental/@44.95,-93.35,17z/data=!4m6!3m5!1s0x52b3aa:0x3ed5ad0b4b9b5c4e!8m2!3d44.9483!4d-93.348"
+at.text_input(key="lg_link_url").input(link)
+at.button(key="FormSubmitter:lg_link-Read link").click().run()
+at.button(key="lg_use_link").click().run(); ok(at, "free link")
+at.text_area(key="lg_keywords").input("dentist near me").run()
+at.session_state["balance"] = 0.01
+posts = harness.LG["post_calls"]
+at.button(key="lg_go").click().run(); ok(at, "blocked scan")
+has("grid scan blocked: 25 points cost about $0.015", error_text(at), "This would cost about $0.0150")
+same("no points were sent", harness.LG["post_calls"], posts)
+print("Ticking keywords, keyword lists and the balance check: OK")

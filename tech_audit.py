@@ -1,6 +1,7 @@
 """Technical audit: crawl a site with DataForSEO's On-Page API and turn the results into findings.
 
-House rules (Intrycks): findings identify, they don't prescribe. Score starts at 100 and each finding
+House rules (Intrycks): findings identify, they don't prescribe. The health score is the share of crawled pages
+with no Critical or High finding, the way Ahrefs scores site health. Category grades start at 100 and each finding
 deducts by severity: Critical 15, High 8, Medium 3, Low 1.
 """
 
@@ -58,6 +59,7 @@ def start_crawl(target, settings):
         task["check_spell_language"] = "en"
     live = core.is_live()
     host = core.LIVE_HOST if live else core.SANDBOX_HOST
+    core.require_funds(estimate(settings["pages"], settings["mode"], settings.get("lighthouse")))
     out = core.call_api("/v3/on_page/task_post", [task], host=host)
     if not out.get("task_id"):
         raise core.DataForSEOError("DataForSEO accepted the request but didn't return a crawl id. Try again.")
@@ -624,7 +626,22 @@ def build_findings(record):
 
 
 def score(findings):
+    """Intrycks rule, used for category grades: 100 minus 15/8/3/1 per finding, floor 0."""
     return max(0, 100 - sum(SEVERITY_WEIGHT[f["severity"]] for f in findings))
+
+
+def page_health(findings, pages):
+    """(healthy pages, crawled pages). A page is healthy when no Critical or High finding lists it.
+    Site-wide Critical or High findings list the home page, so they count against it."""
+    urls = {p.get("url") for p in pages if p and p.get("url")}
+    hurt = {a["URL"] for f in findings if f["severity"] in ("Critical", "High") for a in f["affected"]} & urls
+    return len(urls) - len(hurt), len(urls)
+
+
+def health(findings, pages):
+    """Health score, 0 to 100: the share of crawled pages with no Critical or High finding. None if nothing was crawled."""
+    healthy, total = page_health(findings, pages)
+    return round(100 * healthy / total) if total else None
 
 
 def grade(value):

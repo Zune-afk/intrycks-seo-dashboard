@@ -8,6 +8,7 @@ import streamlit as st
 
 import core
 import keyword_engine as ke
+import keyword_lists as kl
 import ui
 
 KD_DOMAIN = [b[2] for b in ui.KD_BANDS]
@@ -25,8 +26,17 @@ def _kd_style(value):
     return f"background-color: {ui.KD_TINT[label]}; color: #191B23; font-weight: 600"
 
 
+def styled_keywords(export):
+    """A keyword table as shown: intent as coloured letters, KD tinted by difficulty band."""
+    view = export.copy()
+    if "Intent" in view.columns:
+        view["Intent"] = view["Intent"].apply(lambda xs: [INTENT_LETTERS.get(x, x[:1]) for x in (xs or [])])
+    return view.style.map(_kd_style, subset=["KD"]) if "KD" in view.columns else view
+
+
 def keyword_table(df, record, ctx, name, extra_columns=None, extra_config=None, height=None):
-    """The standard keyword table: coloured intent chips, KD coloured by difficulty band, trend sparkline."""
+    """The standard keyword table: coloured intent chips, KD coloured by difficulty band, trend sparkline.
+    Ticked rows can be checked in the SERP checker or added to a keyword list."""
     columns = ["Keyword", "Intent", "Volume", "KD", "CPC", "Competition", "Words", "YoY %", "Trend",
                "Top-page RDs", "SERP features"]
     if extra_columns:
@@ -35,10 +45,15 @@ def keyword_table(df, record, ctx, name, extra_columns=None, extra_config=None, 
     if "SERP features" in columns and not df.get("_serp_loaded", pd.Series([False])).any():
         columns.remove("SERP features")
     export = df[columns].reset_index(drop=True)
-    view = export.copy()
-    if "Intent" in view.columns:
-        view["Intent"] = view["Intent"].apply(lambda xs: [INTENT_LETTERS.get(x, x[:1]) for x in (xs or [])])
-    styled = view.style.map(_kd_style, subset=["KD"]) if "KD" in view.columns else view
+    key = f"{ctx}-{record['key']}-{core.slug(name)[:20]}"
+    event = st.dataframe(styled_keywords(export), key=key, hide_index=True, column_config=keyword_config(extra_config),
+                         width="stretch", height=height or "auto", on_select="rerun", selection_mode="multi-row")
+    rows = event.selection.rows if event and event.selection else []
+    keyword_actions(export.iloc[rows], record, key)
+    return export
+
+
+def keyword_config(extra_config=None):
     config = {
         "Keyword": st.column_config.TextColumn(width="large"),
         "Intent": st.column_config.MultiselectColumn(
@@ -60,9 +75,80 @@ def keyword_table(df, record, ctx, name, extra_columns=None, extra_config=None, 
     }
     if extra_config:
         config.update(extra_config)
-    st.dataframe(styled, key=f"{ctx}-{record['key']}-{core.slug(name)[:20]}", hide_index=True,
-                 column_config=config, width="stretch", height=height or "auto")
-    return export
+    return config
+
+
+# ---------------------------------------------------------------------------
+# Ticked keywords: check one in the SERP checker, or add them to a keyword list
+# ---------------------------------------------------------------------------
+
+NEW_LIST = "Start a new list"
+
+
+def record_market(record):
+    """The country and language a report was run for, when it says."""
+    extra = record.get("extra") or {}
+    settings = extra.get("settings") or {}
+    return settings.get("country") or extra.get("country"), settings.get("language") or extra.get("language")
+
+
+def open_in_serp(keyword, country, language, highlight):
+    """Get the SERP checker ready for a keyword, in the market its numbers came from. Nothing runs until Check."""
+    st.session_state.serp_kw = keyword
+    st.session_state.serp_city = ""
+    if country in core.COUNTRIES:
+        st.session_state.country = country
+    if language in core.LANGUAGES:
+        st.session_state.language = language
+    if highlight:
+        st.session_state.serp_hl = highlight
+    st.session_state.pop("record_serp", None)
+    st.session_state.pop("error_serp", None)
+    st.session_state.goto_page = "views/serp.py"
+    core.queue_toast(f'"{keyword}" is ready in the SERP checker. Press Check to see the results.', ":material/travel_explore:")
+
+
+def add_to_list(rows, record, key):
+    target = st.session_state.get(f"{key}-list")
+    name = st.session_state.get(f"{key}-newname") if target == NEW_LIST else target
+    country, language = record_market(record)
+    try:
+        added, updated = kl.add(name, rows, country, language, "Live" if record.get("mode") == "live" else "Sandbox",
+                                record.get("label") or "")
+    except ValueError as err:
+        core.queue_toast(str(err), ":material/error:")
+        return
+    name = kl.clean_name(name)
+    note = f"Added {added} to {name}" + (f", updated {updated} already there" if updated else "") + "."
+    core.queue_toast(note, ":material/playlist_add_check:")
+    st.session_state[f"{key}-list"] = name  # the list just used is picked next time
+    st.session_state.pop(f"{key}-newname", None)
+    st.session_state[f"{key}-pop"] = False
+
+
+def keyword_actions(picked, record, key):
+    """The bar under a keyword table for the ticked rows."""
+    if picked.empty:
+        st.caption("Tick keywords to check one in the SERP checker or add them to a keyword list.")
+        return
+    n = len(picked)
+    country, language = record_market(record)
+    extra = record.get("extra") or {}
+    highlight = extra.get("client") or (extra.get("domain") if record.get("module") == "site_audit" else None)
+    with st.container(horizontal=True, vertical_alignment="center", key=f"kwact-{key}"):
+        st.markdown(f"**{n} selected**", width="content")
+        if n == 1:
+            keyword = picked.iloc[0]["Keyword"]
+            st.button("Check in SERP checker", key=f"{key}-serp", icon=":material/travel_explore:",
+                      on_click=open_in_serp, args=(keyword, country, language, highlight))
+        with st.popover("Add to keyword list", icon=":material/playlist_add:", key=f"{key}-pop", on_change="rerun"):
+            lists = kl.names()
+            target = st.selectbox("Keyword list", [NEW_LIST] + lists, index=1 if lists else 0, key=f"{key}-list")
+            if target == NEW_LIST:
+                st.text_input("Name of the new list", key=f"{key}-newname", placeholder="Like: Client Dental, blog ideas")
+            st.button(f"Add {n} keyword{'s' if n != 1 else ''}", key=f"{key}-add", type="primary",
+                      icon=":material/playlist_add:", on_click=add_to_list,
+                      args=(picked.to_dict("records"), record, key))
 
 
 def difficulty_chart(df, key):

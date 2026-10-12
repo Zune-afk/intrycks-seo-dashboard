@@ -33,7 +33,8 @@ if searched:
         task = {"target": target, "location_code": m["loc_code"], "language_code": m["lang_code"],
                 "limit": int(st.session_state.comp_rows) + 1, "exclude_top_domains": bool(st.session_state.comp_ex)}
         core.execute("comp", "competitors", f"Competitors of {target} ({m['country']})",
-                     "/v3/dataforseo_labs/google/competitors_domain/live", [task], extra={"target": target})
+                     "/v3/dataforseo_labs/google/competitors_domain/live", [task], extra={"target": target},
+                     estimate=core.labs_estimate(task["limit"]))
 
 ui.show_error("comp")
 record = st.session_state.get("record_comp")
@@ -79,7 +80,8 @@ if gap_go:
                 "order_by": ["keyword_data.keyword_info.search_volume,desc"]}
         core.execute("gap", "gap", f"Gap: {gap_comp} vs {target} ({m['country']})",
                      "/v3/dataforseo_labs/google/domain_intersection/live", [task],
-                     extra={"competitor": gap_comp, "client": target})
+                     extra={"competitor": gap_comp, "client": target, "country": m["country"], "language": m["language"]},
+                     estimate=core.labs_estimate(task["limit"]))
 
 ui.show_error("gap")
 gap_record = st.session_state.get("record_gap")

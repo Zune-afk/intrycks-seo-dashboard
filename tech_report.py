@@ -31,8 +31,8 @@ def render_report(record, ctx, how=None):
     summary = report.get("summary") or {}
     pages = [p for p in (report.get("pages") or []) if p]
     findings, passed = ta.build_findings(record)
-    health = ta.score(findings)
-    letter = ta.grade(health)
+    healthy, crawled = ta.page_health(findings, pages)
+    health = ta.health(findings, pages)
     counts = {s: len([f for f in findings if f["severity"] == s]) for s in ta.SEVERITY_ORDER}
     lh = ta.lighthouse_summary(report.get("lighthouse"))
     crawl = summary.get("crawl_status") or {}
@@ -43,11 +43,14 @@ def render_report(record, ctx, how=None):
         f"Stop reason: {str(summary.get('crawl_stop_reason') or 'finished').replace('_', ' ')}.</div>",
         unsafe_allow_html=True)
 
-    deducted = sum(ta.SEVERITY_WEIGHT[f["severity"]] for f in findings)
-    tiles = [tile("Health score", f"{health}<span class='tile-grade' style='background:{ta.GRADE_COLOR[letter]};color:{ui.text_on(ta.GRADE_COLOR[letter])}'>{letter}</span>",
-                  f"{deducted} points deducted across {len(findings)} findings")]
+    if health is None:
+        tiles = [tile("Health score", "n/a", "No pages came back from the crawl")]
+    else:
+        letter = ta.grade(health)
+        tiles = [tile("Health score", f"{health}<span class='tile-grade' style='background:{ta.GRADE_COLOR[letter]};color:{ui.text_on(ta.GRADE_COLOR[letter])}'>{letter}</span>",
+                      f"{core.fmt_int(healthy)} of {core.fmt_int(crawled)} pages with no Critical or High issue")]
     for sev in ta.SEVERITY_ORDER:
-        tiles.append(tile(sev, counts[sev], f"{ta.SEVERITY_WEIGHT[sev]} point{'s' if ta.SEVERITY_WEIGHT[sev] != 1 else ''} each",
+        tiles.append(tile(sev, counts[sev], "lower the health score" if sev in ("Critical", "High") else "listed, not scored",
                           ta.SEVERITY_COLOR[sev] if counts[sev] else None))
     onpage = (summary.get("page_metrics") or {}).get("onpage_score")
     tiles.append(tile("OnPage score", "n/a" if onpage is None else f"{onpage:.0f}", "DataForSEO's own 0 to 100"))
@@ -56,10 +59,13 @@ def render_report(record, ctx, how=None):
     st.markdown(f'<div class="tiles">{"".join(tiles)}</div>', unsafe_allow_html=True)
 
     with st.expander("How the health score works"):
-        st.markdown("The score follows the Intrycks audit rule: it starts at 100 and each finding deducts points by "
-                    "severity, **15** for Critical, **8** for High, **3** for Medium and **1** for Low, no matter how many "
-                    "pages it affects. It can't go below 0. Category grades use the same rule within each category: "
-                    "A is 90 or more, B 80 to 89, C 70 to 79, D 60 to 69 and F below 60.")
+        st.markdown("The health score is the share of crawled pages with no Critical or High finding, the way Ahrefs "
+                    f"scores site health: here {core.fmt_int(healthy)} of {core.fmt_int(crawled)} pages. Medium and Low "
+                    "findings are listed but don't lower it, and a site-wide Critical or High finding counts against "
+                    "the home page.\n\nCategory grades follow the Intrycks rule within each category: they start at 100 "
+                    "and each finding deducts **15** for Critical, **8** for High, **3** for Medium and **1** for Low, "
+                    "no matter how many pages it affects, down to 0.\n\nFor both: A is 90 or more, B 80 to 89, "
+                    "C 70 to 79, D 60 to 69 and F below 60.")
     cats = ta.category_scores(findings, passed)
     if cats:
         cat_html = "".join(

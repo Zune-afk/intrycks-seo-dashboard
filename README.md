@@ -33,7 +33,9 @@ If Windows shows "Windows protected your PC", click **More info**, then **Run an
 - Sandbox returns made-up sample data for free. Use it to learn the screens.
 - Live returns real data and uses credit. The cost of each search shows in a pop-up and in the line above the results, and the balance updates.
 
-Under it you'll see your **DataForSEO balance** and what you've spent this session. On Live, **Fetch fresh data** decides whether repeating a search reuses your saved copy (free) or asks DataForSEO again (uses credit).
+Under it you'll see your **DataForSEO balance** and what you've spent this session. It turns amber under $1. On Live, **Fetch fresh data** decides whether repeating a search reuses your saved copy (free) or asks DataForSEO again (uses credit).
+
+**Not enough credit?** If a Live search would cost more than your balance, the dashboard stops it before anything is sent and tells you the cost. Saved copies still open for free.
 
 **Country and language** live in the button at the top right of each page. They apply everywhere.
 
@@ -57,6 +59,7 @@ Under it you'll see your **DataForSEO balance** and what you've spent this sessi
 - **Intent** shows as coloured chips: blue informational, violet navigational, orange commercial, green transactional.
 - **KD** is coloured by difficulty: green easy (0 to 29), yellow possible (30 to 49), orange difficult (50 to 69), red hard (70+).
 - Click any column header to sort. Hover over a header to see what it means.
+- **Tick keywords** with the box at the start of a row. With one ticked, **Check in SERP checker** fills it in there, in the same country, ready for you to press Check. With any number ticked, **Add to keyword list** saves them to a list.
 - **Download CSV** exports exactly what the table shows.
 
 ## SERP checker
@@ -125,7 +128,8 @@ Every section is saved on its own. Adding a section later, or re-running the sam
 DataForSEO reserves the estimated cost when the crawl starts and refunds pages that aren't crawled. Opening the report is free, and every crawl is listed under **Your crawls** at the bottom of the page.
 
 **The report**
-- **Health score**: the Intrycks rule. It starts at 100 and each finding deducts 15 (Critical), 8 (High), 3 (Medium) or 1 (Low), whatever the number of pages affected. Category grades (A to F) use the same rule within each category.
+- **Health score**: the share of crawled pages with no Critical or High finding, the way Ahrefs scores site health. Medium and Low findings are listed but don't lower it. A site-wide Critical or High finding counts against the home page.
+- **Category grades** (A to F) use the Intrycks rule within each category: start at 100 and deduct 15 (Critical), 8 (High), 3 (Medium) or 1 (Low) per finding, whatever the number of pages affected.
 - **Priority table**: findings by severity, pages affected and an **Owner** column you can assign. Owners are saved with the audit and included in **Download action plan**.
 - **Finding cards**: What, Impact, and Where (full URLs with evidence such as the title text, status code or load time).
 - **What's working**: every check that ran and passed.
@@ -158,6 +162,12 @@ api_key = "paste your Teamwork API key here"
 Each task is named after the finding and the domain (for example "Missing title tags (4 pages) on client.com"). The description holds the What, Impact, full affected URLs with evidence, severity and category, in the Intrycks audit format. Critical and High findings get high priority, Medium gets medium, and Low gets low. Owners are matched to Teamwork people by name, so "TJ" matches "TJ Brown". An owner with no Teamwork account, such as "Developer", creates an unassigned task.
 
 Sent tasks are remembered: a **Task** column links to each one, and a finding isn't sent twice unless you tick the box to send it again. If Teamwork rejects the priority or due date, the task is still created without them and the dashboard tells you.
+
+## Keyword lists
+
+Keep the keywords you pick for each client or topic. In any keyword table (Keyword explorer, a keyword gap, or a site audit's Keywords tab), tick keywords, press **Add to keyword list**, and start a new list or pick one you have. Adding a keyword that's already there updates its numbers.
+
+Open **Keyword lists** in the sidebar to see a list with its total volume and average KD. Tick keywords to check one in the SERP checker or remove them, use **Download CSV** to export, and **Manage list** to rename or delete. Keywords added from Sandbox are flagged, because their numbers are made up. Lists are free and stay on this computer in `keyword_lists.json`.
 
 ## Saved reports
 

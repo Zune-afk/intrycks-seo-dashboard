@@ -54,7 +54,8 @@ def run_search():
     endpoint = ke.REPORTS[settings["report"]]["endpoint"]
     seed_label = ", ".join(settings["seeds"][:3]) if endpoint == "ideas" else settings["seeds"][0]
     core.execute("kw", "keywords", f"{settings['report']}: {seed_label} ({m['country']})", path, [task],
-                 extra={"spec": spec, "settings": settings, "sent": sent, "local_only": local_only})
+                 extra={"spec": spec, "settings": settings, "sent": sent, "local_only": local_only},
+                 estimate=core.labs_estimate(settings["rows"]))
 
 
 # Search panel ------------------------------------------------------------------

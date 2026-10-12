@@ -1,4 +1,5 @@
 .streamlit/secrets.toml
 saved_results/
 location_cache/
+keyword_lists.json
 __pycache__/

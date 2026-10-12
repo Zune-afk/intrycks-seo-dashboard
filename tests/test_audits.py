@@ -115,9 +115,10 @@ same("TA report parts", (sorted(rec["report"].keys()), rec["report"]["notes"]), 
     ["broken_links", "dup_desc", "dup_titles", "fetched", "lighthouse", "non_indexable", "notes", "pages", "redirects",
      "summary"], []))
 tiles = re.findall(r'tile-label">([^<]+)</div><div class="tile-value"[^>]*>([^<]+)', md(at))
-# Worked out by hand in test_rules.py: 2 Critical, 7 High, 13 Medium, 12 Low = 137 points, so 0
-same("TA score tiles", tiles[:7], [("Health score", "0"), ("Critical", "2"), ("High", "7"), ("Medium", "13"),
+# Worked out by hand in test_rules.py: 19 of 30 pages have no Critical or High finding, so 63
+same("TA score tiles", tiles[:7], [("Health score", "63"), ("Critical", "2"), ("High", "7"), ("Medium", "13"),
                                    ("Low", "12"), ("OnPage score", "87"), ("Mobile performance", "58")])
+has("TA health score explained on its tile", md(at), "19 of 30 pages with no Critical or High issue")
 same("TA category grades", re.findall(r'cat-name">([^<]+)</div><div class="cat-sub">([^<]+)', md(at)), [
     ("Site-wide setup", "99 / 100, 1 finding"), ("Status codes and redirects", "80 / 100, 4 findings"),
     ("Indexing and canonicals", "88 / 100, 3 findings"), ("Titles and metadata", "64 / 100, 9 findings"),

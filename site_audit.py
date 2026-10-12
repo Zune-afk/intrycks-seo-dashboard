@@ -107,7 +107,23 @@ def requests_for(module, domain, m):
     return {}
 
 
+def unfetched_estimate(domain, selected, m):
+    """What a Live audit would still cost: sections already saved are free unless Fetch fresh data is on."""
+    fresh = st.session_state.get("fresh")
+    total = 0.0
+    for mod in selected:
+        reqs = requests_for(mod, domain, m).values()
+        if fresh or not all(core.load_saved(core.request_key(path, payload)) for path, payload in reqs):
+            total += MODULES[mod]["est"]
+    return total
+
+
 def run_site_audit(domain, selected, m):
+    # Checked once up front, so an audit never stops halfway for lack of credit.
+    problem = core.short_of_funds(unfetched_estimate(domain, selected, m))
+    if problem:
+        st.session_state.error_sa = problem
+        return None
     parts, errors, cost, hows = {}, {}, 0.0, set()
     with st.status(f"Auditing {domain}", expanded=True) as status:
         for mod in [x for x in MODULES if x in selected]:

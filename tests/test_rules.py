@@ -112,7 +112,20 @@ same("category scores and finding counts", {c["Category"]: (c["Score"], c["Findi
     "Security": (91, 2),                    # SSL expiring within 30 days (High), server software visible (Low)
     "HTML and URLs": (98, 2),               # frames, unfriendly URL (Low)
 })
-same("health score: 137 points deducted, floored at 0", ta.score(findings), 0)
+same("category points still follow the Intrycks rule: 137 deducted, floored at 0", ta.score(findings), 0)
+# Pages with a Critical or High finding: /old-offer/ (4xx), /faq/ (no title), /about/ and /contact/ (duplicate title),
+# /blog/, /services/ and /insurance/ (broken links), / and /gallery/ (slow, and /gallery/ canonical to a redirect),
+# /blog/page/2/ (duplicate content) and /services/veneers/ (lorem ipsum): 11 of 30
+crawled_pages = crawl["report"]["pages"]
+same("health score: share of pages with no Critical or High finding",
+     (ta.page_health(findings, crawled_pages), ta.health(findings, crawled_pages)), ((19, 30), 63))
+home, a, b = ({"url": f"{SITE}{path}"} for path in ("/", "/a/", "/b/"))
+same("only Medium and Low findings: full health", ta.health([finding("Medium"), finding("Low")], [home, a]), 100)
+same("a site-wide High finding counts against the home page",
+     ta.health([{"severity": "High", "affected": [{"URL": SITE + "/"}], "site": True}], [home, a, b]), 67)
+same("a finding on a page that wasn't crawled doesn't count",
+     ta.health([{"severity": "Critical", "affected": [{"URL": SITE + "/elsewhere/"}]}], [home, a]), 100)
+same("nothing crawled: no score", ta.health([], []), None)
 same("needs confirmation", [t for t, _ in ta.needs_confirmation(crawl)], ["Pages blocked from indexing"])
 
 standard = {**crawl, "extra": {**crawl["extra"], "settings": {**crawl["extra"]["settings"], "mode": "Standard",
@@ -422,7 +435,68 @@ identifies_only("task text", text)
 print("Teamwork: OK")
 
 # ---------------------------------------------------------------------------
-# 8. House rules in every project file: no em dashes, no double slashes
+# 8. Cost estimates and the balance check
+# ---------------------------------------------------------------------------
+
+near("50 keywords from DataForSEO Labs (a real saved Live search cost $0.0180)", core.labs_estimate(50), 0.018, 1e-9)
+near("11 competitors", core.labs_estimate(11), 0.01332, 1e-9)
+near("100 Google results on Live: 10 pages of 10", core.SERP_LIVE_PAGE * 10, 0.02, 1e-9)
+same("enough balance", core.funds_problem(0.018, 0.24, True), None)
+same("exactly enough", core.funds_problem(0.24, 0.24, True), None)
+same("Sandbox never blocks", core.funds_problem(5.0, 0.24, False), None)
+same("unknown balance never blocks", core.funds_problem(5.0, None, True), None)
+same("nothing to pay", core.funds_problem(0, 0.0, True), None)
+has("not enough: says the cost and the balance", core.funds_problem(0.102, 0.05, True),
+    "This would cost about $0.1020, but your DataForSEO balance is $0.05.")
+has("tiny balances show 4 decimals", core.funds_problem(0.002, 0.0012, True), "balance is $0.0012")
+print("Cost estimates: OK")
+
+# ---------------------------------------------------------------------------
+# 9. Keyword lists
+# ---------------------------------------------------------------------------
+
+import numpy as np
+import keyword_lists as kl
+
+pick = [{"Keyword": "teeth whitening", "Intent": ["Commercial"], "Volume": np.int64(40500), "KD": np.float64(55),
+         "CPC": 3.5, "Competition": "High", "Words": 2, "YoY %": float("nan"), "Trend": [1, 2, 3]},
+        {"Keyword": "teeth whitening cost", "Intent": [], "Volume": 6600, "KD": None, "CPC": 2.8, "Competition": None,
+         "Words": 3, "YoY %": -8}]
+same("new list: both added", kl.add("  Client   Dental ", pick, "United States", "English", "Live", "Matching terms"),
+     (2, 0))
+saved = kl.load()
+same("list name tidied", list(saved), ["Client Dental"])
+row = saved["Client Dental"]["keywords"][0]
+same("numbers saved as plain values, blanks as empty", (row["Volume"], row["KD"], row["YoY %"], "Trend" in row),
+     (40500, 55.0, None, False))
+same("where it came from", (row["Country"], row["Data"], row["Source"]), ("United States", "Live", "Matching terms"))
+newer = [{**pick[0], "Volume": 41000}]
+same("same keyword again: updated, not doubled", kl.add("Client Dental", newer, "United States", "English", "Live", "x"),
+     (0, 1))
+same("updated numbers kept", kl.load()["Client Dental"]["keywords"][0]["Volume"], 41000)
+same("same keyword, another country: a separate entry", kl.add("Client Dental", newer, "Canada", "English", "Live", "x"),
+     (1, 0))
+same("removing by keyword and country", kl.remove("Client Dental", [{"Keyword": "teeth whitening", "Country": "Canada"}]), 1)
+same("what's left", [(k["Keyword"], k["Country"]) for k in kl.load()["Client Dental"]["keywords"]],
+     [("teeth whitening", "United States"), ("teeth whitening cost", "United States")])
+try:
+    kl.add("   ", pick, "United States", "English", "Live", "x")
+    raise AssertionError("a list with no name was accepted")
+except ValueError as err:
+    has("a new list needs a name", str(err), "name")
+kl.add("Other client", pick[:1], "United States", "English", "Sandbox", "x")
+try:
+    kl.rename("Client Dental", "Other client")
+    raise AssertionError("renaming onto an existing list was accepted")
+except ValueError as err:
+    has("rename can't overwrite another list", str(err), "already a list")
+same("rename", kl.rename("Client Dental", "Client Dental SEO"), "Client Dental SEO")
+kl.delete("Other client")
+same("lists after rename and delete", kl.names(), ["Client Dental SEO"])
+print("Keyword lists: OK")
+
+# ---------------------------------------------------------------------------
+# 10. House rules in every project file: no em dashes, no double slashes
 # ---------------------------------------------------------------------------
 
 EM_DASH = chr(0x2014)

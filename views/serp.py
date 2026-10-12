@@ -1,4 +1,5 @@
 import json
+import math
 
 import streamlit as st
 
@@ -40,7 +41,8 @@ with st.container(key="hero-serp"):
                   help=f"Leave empty to search {m['country']} as a whole.")
     c2.segmented_control("Device", ["Desktop", "Mobile"], key="serp_device", required=True, persist_state="session")
     c3.selectbox("Results", [10, 20, 30, 50, 100], key="serp_depth", persist_state="session",
-                 help="Checking past the first page can cost more.")
+                 help=f"On Live, every 10 results cost ${core.SERP_LIVE_PAGE:.3f}, so 100 results cost "
+                      f"${core.SERP_LIVE_PAGE * 10:.2f}.")
     c4.text_input("Highlight a domain", key="serp_hl", persist_state="session", placeholder="Optional, like yourclient.com")
 
     city_query = (st.session_state.get("serp_city") or "").strip()
@@ -80,7 +82,8 @@ if searched:
                 "location_code": chosen["code"] if chosen else m["loc_code"]}
         core.execute("serp", "serp", f"{keyword} in {where} ({device})",
                      "/v3/serp/google/organic/live/advanced", [task],
-                     extra={"highlight": core.clean_domain(st.session_state.get("serp_hl"))})
+                     extra={"highlight": core.clean_domain(st.session_state.get("serp_hl"))},
+                     estimate=core.SERP_LIVE_PAGE * math.ceil(task["depth"] / 10))
 
 ui.show_error("serp")
 record = st.session_state.get("record_serp")
