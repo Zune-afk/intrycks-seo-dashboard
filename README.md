@@ -7,7 +7,7 @@ A private SEO workbench that runs on your computer and pulls data from your Data
 - **Competitors and gap**: who competes with a client, and the keywords a competitor wins that the client doesn't.
 - **Rank tracker**: where a client ranks in Google for its keywords, check after check, with what moved.
 - **Local rank grid**: where a business ranks in Google Maps across a grid of points around it, like Local Falcon.
-- **Business Profile audit**: a client's Google Business Profile checked for gaps, with its newest reviews, latest posts and nearby competitors.
+- **Business Profile audit**: a client's Google Business Profile checked for gaps, with its newest reviews, latest posts, nearby competitors and their categories, and its name, address and phone across the web.
 - **Site audit**: an SEO health check of a whole domain, built from sections you choose.
 - **Technical audit**: a page-by-page crawl of a site, with a health score and a grade per category. Separate from the Site audit, so it only costs money when you start a crawl.
 - **Saved reports**: every Live search, ready to reopen for free.
@@ -125,15 +125,17 @@ key = "paste your CARTO key here"
 Checks a client's Google Business Profile, the listing that shows in Google Maps.
 
 1. **Business:** pick a saved business (the same ones as the Local rank grid), or add one from its Google Maps link (free) or by name.
-2. **Audit:** optionally type the main keyword, like dentist. Left empty, it uses the profile's main category. Pick how many of the newest reviews to read (20, 50 or 100). The cost shows before you run anything: about $0.02 with 50 reviews.
-3. Press **Run audit**. The profile and competitors load straight away; the reviews and posts arrive in about a minute, and collecting them is free.
+2. **Audit:** optionally type the main keyword, like dentist. Left empty, it uses the profile's main category. Pick how many of the newest reviews to read (20, 50 or 100). **Check name, address and phone** is on by default and adds about half a cent. The cost shows before you run anything: about $0.025 with 50 reviews and the NAP check, $0.019 without it.
+3. Press **Run audit**. The profile, competitors and NAP check load straight away (the NAP check adds a few seconds); the reviews and posts arrive in about a minute, and collecting them is free.
 
 **The report**
 - **Profile score**: the Intrycks rule. It starts at 100 and each finding deducts 15 (Critical), 8 (High), 3 (Medium) or 1 (Low). Each category gets a grade the same way.
 - **Findings**: What, Impact, and Where with evidence. Profile findings link to the listing on Google Maps; unanswered 1 and 2 star reviews link to each review. **Download findings** exports them all.
-- **Checks**: claimed, open or closed, website, phone, hours, description, categories, logo, photos, posts, rating, review count, unanswered low ratings, reply rate and speed, how recent the newest review is, the map position for the main keyword, and whether the top results use a different main category.
-- **Competitors**: the businesses Google Maps shows for the main keyword at the client's own location, side by side with the client: position, rating, reviews, photos, categories, claimed, hours and website.
-- **Reviews**: reply rate, reply time, the newest review, and the newest reviews themselves with links. **Posts**, **Profile details** (hours, description, attributes, what reviewers mention most) and **Needs confirmation** complete it.
+- **Checks**: claimed, open or closed, website, phone, hours, description, categories, logo, photos, posts, rating, review count, unanswered low ratings, reply rate, how recent the newest review is, whether reviews name the city and the service, the map position for the main keyword, whether the top results use a different main category, categories the top competitors share that the profile lacks, and the name, address and phone on the website and directory listings.
+- **Competitors**: the businesses Google Maps shows for the main keyword at the client's own location, side by side with the client: position, rating, reviews, photos, categories, claimed, hours and website. Below it, **the top 4 competitors' categories**, with the ones missing from the client's profile picked out.
+- **Reviews**: reply rate, the newest review, how many reviews name the city and the service (whole words, singular or plural, so "Saint Louis Park" counts for St Louis Park and "dentists" for dentist), and the newest reviews themselves with the words each one mentions and links.
+- **Name, address, phone**: the profile's details next to the website's home and contact pages and up to 6 directory listings (Yelp, Facebook, Yellow Pages, BBB, Healthgrades and others) found with one Google search for the business name and city. Each page shows Matches, Differs, Not found or Not read for the address and phone. Some sites, like Facebook, block automated reading, and a directory page can show other businesses' numbers too, so open a flagged listing to confirm it.
+- **Posts**, **Profile details** (hours, description, attributes, what reviewers mention most) and **Needs confirmation** complete it.
 
 Every Live audit is saved, listed under **Your Business Profile audits** and in Saved reports. Google's questions and answers aren't checked yet.
 

@@ -5,9 +5,11 @@ import business_picker
 import core
 import gbp_audit as gbp
 import gbp_report
+import nap_check
 import ui
 
 st.session_state.setdefault("gbp_depth", 50)
+st.session_state.setdefault("gbp_nap", True)
 
 ui.page_header("Business Profile audit", section="Local",
                subtitle="Check a client's Google Business Profile for gaps, read its newest reviews and posts, and compare "
@@ -21,17 +23,24 @@ business = business_picker.pick("gbp", m, "1. Business",
                                 "Local rank grid.")
 
 with st.container(key="hero-gbp"):
-    ui.card_title("2. Audit", "The profile, the newest reviews, the latest posts, and the top Maps results for its main keyword.")
+    ui.card_title("2. Audit", "The profile, the newest reviews, the latest posts, the top Maps results for its main "
+                              "keyword, and its name, address and phone across the web.")
     c1, c2 = st.columns([2, 1.3], vertical_alignment="bottom")
     c1.text_input("Main keyword", key="gbp_keyword", persist_state="session",
                   placeholder="Optional, like dentist. Empty uses the profile's main category.",
                   help="Competitors are the businesses Google Maps shows for this keyword at the client's location.")
     c2.segmented_control("Newest reviews to read", gbp.REVIEW_DEPTHS, key="gbp_depth", required=True,
                          persist_state="session")
+    st.toggle("Check name, address and phone on the website and directory listings", key="gbp_nap",
+              persist_state="session",
+              help="One Google search for the business name and city, then its website and up to "
+                   f"{nap_check.MAX_LISTINGS} directory listings are read and compared with the profile.")
     depth = int(st.session_state.gbp_depth)
-    est = gbp.estimate(depth)
+    check_nap = bool(st.session_state.gbp_nap)
+    est = gbp.estimate(depth, check_nap)
     st.markdown("<div class='estimate'>" + (
-        f"Estimated cost: about <b>${est:.4f}</b> for the profile, one Maps search, {depth} reviews and the latest posts. "
+        f"Estimated cost: about <b>${est:.4f}</b> for the profile, one Maps search, {depth} reviews and the latest posts"
+        + (", and the name, address and phone check" if check_nap else "") + ". "
         "Reviews and posts arrive in about a minute, and collecting them is free."
         if core.is_live() else f"Free in Sandbox, which returns sample data. On Live this audit would cost about ${est:.4f}.")
         + "</div>", unsafe_allow_html=True)
@@ -41,8 +50,8 @@ with st.container(key="hero-gbp"):
 if go:
     st.session_state.pop("error_gbp", None)
     try:
-        with st.spinner("Reading the Business Profile..."):
-            record = gbp.start_audit(business, st.session_state.get("gbp_keyword"), depth, m)
+        with st.spinner("Reading the Business Profile" + (", the website and directory listings..." if check_nap else "...")):
+            record = gbp.start_audit(business, st.session_state.get("gbp_keyword"), depth, m, check_nap)
         st.session_state.record_gbp = record
         core.queue_toast("Profile read. Reviews and posts arrive in about a minute." if record["status"] == "collecting"
                          else "Audit ready.", ":material/storefront:")
@@ -81,8 +90,10 @@ else:
         icon="storefront", title="Audit a client's Google Business Profile",
         text="Pick the business, optionally type its main keyword, and press Run audit.",
         steps=[("Profile gaps", "Claimed, website, phone, hours, description, categories, photos and logo."),
-               ("Reviews and posts", "Rating, reply rate, unanswered low ratings, how recent reviews and posts are."),
-               ("Local competition", "Where it sits in Google Maps for its main keyword, next to the top competitors.")])
+               ("Reviews and posts", "Rating, reply rate, unanswered low ratings, whether reviews name the city and "
+                                     "the service, how recent reviews and posts are."),
+               ("Competition and NAP", "Its Maps position and the top competitors' categories, and whether the website "
+                                       "and directory listings show the same name, address and phone.")])
 
 # Past audits ----------------------------------------------------------------------
 audits = [r for r in core.list_saved() if r.get("module") == "gbp"]

@@ -504,16 +504,21 @@ import statistics
 import fixtures_gbp as FG
 import fixtures_lg as FL
 import gbp_audit as gbp
+import nap_check as nap
 
-near("audit cost, 50 reviews: profile 0.0054, Maps 0.002, reviews 5 x 0.0015, posts 0.003 + 0.0015", gbp.estimate(50), 0.0194, 1e-9)
-near("audit cost, 20 reviews", gbp.estimate(20), 0.0149, 1e-9)
+near("audit cost, 50 reviews: profile 0.0054, Maps 0.002, reviews 5 x 0.0015, posts 0.003 + 0.0015, "
+     "NAP search 2 x 0.002 + 8 pages x 0.00015", gbp.estimate(50), 0.0246, 1e-9)
+near("audit cost without the NAP check", gbp.estimate(50, check_nap=False), 0.0194, 1e-9)
+near("audit cost, 20 reviews", gbp.estimate(20), 0.0201, 1e-9)
 same("Maps link for a listing", gbp.maps_url("123"), HTTPS + "www.google.com/maps?cid=123")
 same("listing targeted by its Google id", gbp.target_of({"cid": "123", "name": "X"}), "cid:123")
 
 maps_items = items_of(FL.point_result(44.9483, -93.348, "Dentist"))
-base = {"extra": {"business": {"cid": FL.CLIENT["cid"], "name": "Client Dental"}, "keyword": "Dentist"},
+harness.CALLS.clear()
+nap_part, nap_cost, nap_notes = nap.run(FG.PROFILE, {"loc_code": 2840, "lang_code": "en"}, core.LIVE_HOST)
+base = {"extra": {"business": {"cid": FL.CLIENT["cid"], "name": "Client Dental"}, "keyword": "Dentist", "nap": True},
         "parts": {"profile": FG.PROFILE, "maps": maps_items, "reviews": {"items": FG.REVIEWS, "count": 512},
-                  "posts": {"items": FG.POSTS, "count": None}}, "notes": []}
+                  "posts": {"items": FG.POSTS, "count": None}, "nap": nap_part}, "notes": []}
 
 
 def audit_of(**changes):
@@ -532,7 +537,8 @@ def found(rec):
 
 
 rs = gbp.review_stats(base)
-same("reviews: 3 of 10 have a reply, replies after 1, 2 and 9 days", (rs["reply_rate"], rs["median_reply_days"]), (30.0, 2.0))
+same("reviews: 3 of 10 have a reply", rs["reply_rate"], 30.0)
+same("reply time is no longer measured", "median_reply_days" in rs, False)
 same("reviews: newest 3 days ago, 6 in the last 90 days", (rs["newest_days"], rs["last_90"]), (3, 6))
 same("reviews: the 1 star and the 2 star have no reply", [gbp.stars(r) for r in rs["unanswered_negative"]], [1, 2])
 ps = gbp.post_stats(base)
@@ -544,16 +550,19 @@ same("the top 5 competitors, in map order, without the client", [r["Business"] f
 
 findings, passed = gbp.build_findings(base)
 same("sample profile findings", sorted((f["id"], f["severity"]) for f in findings), sorted([
-    ("unanswered_negative", "High"), ("few_photos", "Medium"), ("single_category", "Medium"), ("low_reply_rate", "Medium"),
-    ("short_description", "Low"), ("no_logo", "Low"), ("stale_posts", "Low")]))
-same("profile score: 100 - 8 - 3 x 3 - 1 x 3", (ta.score(findings), ta.grade(ta.score(findings))), (80, "B"))
-same("checks that passed (22 ran)", len(passed), 15)
+    ("unanswered_negative", "High"), ("nap_listings", "High"), ("few_photos", "Medium"), ("single_category", "Medium"),
+    ("low_reply_rate", "Medium"), ("short_description", "Low"), ("no_logo", "Low"), ("stale_posts", "Low")]))
+same("profile score: 100 - 8 x 2 - 3 x 3 - 1 x 3", (ta.score(findings), ta.grade(ta.score(findings))), (72, "C"))
+same("checks that passed (26 ran)", len(passed), 18)
+same("the reply time check is gone", "slow_replies" in {f["id"] for f in findings + passed}, False)
 same("category grades", [(c["Category"], c["Score"], c["Findings"]) for c in gbp.category_scores(findings, passed)],
-     [("Profile basics", 95, 3), ("Reviews", 89, 2), ("Photos and posts", 96, 2), ("Local competition", 100, 0)])
+     [("Profile basics", 95, 3), ("Reviews", 89, 2), ("Photos and posts", 96, 2), ("Local competition", 100, 0),
+      ("Name, address and phone", 92, 1)])
 by_id = {f["id"]: f for f in findings}
 same("unanswered low ratings point at the reviews themselves", [a["URL"] for a in by_id["unanswered_negative"]["affected"]],
      [HTTPS + "www.google.com/maps/reviews/client-dental-review-3", HTTPS + "www.google.com/maps/reviews/client-dental-review-6"])
-has("with the stars, age and text", by_id["unanswered_negative"]["affected"][0]["Evidence"], '1 star, 20 days ago: "Review number 3."')
+has("with the stars, age and text", by_id["unanswered_negative"]["affected"][0]["Evidence"],
+    '1 star, 20 days ago: "Waited an hour past my appointment time."')
 same("profile findings point at the full Maps link", by_id["few_photos"]["affected"][0]["URL"],
      HTTPS + "www.google.com/maps?cid=" + FL.CLIENT["cid"])
 has("photos compared with the competitors", by_id["few_photos"]["affected"][0]["Evidence"],
@@ -581,7 +590,126 @@ same("top results use another primary category", ("category_mismatch", "Low") in
 no_reviews = gbp.build_findings(audit_of(reviews__reviews=None))
 same("reviews that didn't load: their checks are left out, not passed",
      {"unanswered_negative", "low_reply_rate", "no_recent_reviews"} & {f["id"] for f in sum(no_reviews, [])}, set())
-for f in sum(gbp.build_findings(audit_of(is_claimed=False, work_time=closed, url=None, phone=None, logo=None)), []) + findings:
+
+# The city and the service in reviews (tests/fixtures_gbp.py: reviews 1 and 10 name the city, 1, 5 and 10 the service,
+# review 7 has no text)
+rm = gbp.review_mentions(base)
+same("words looked for: the city, and the main keyword or categories", (rm["places"], rm["services"]),
+     (["St Louis Park"], ["dentist"]))
+same("reviews with text, naming the city, naming the service", (rm["written"], rm["place"], rm["service"]), (9, 2, 3))
+same("which reviews name what", [i + 1 for i, f in enumerate(rm["found"]) if f], [1, 5, 10])
+same("Saint is read as St, and plurals count", rm["found"][9], ["St Louis Park", "dentist"])
+same("whole words only: dentistry isn't dentist", (gbp.mentions("Great dentistry", "dentist"),
+                                                   gbp.mentions("two dentists", "dentist")), (False, True))
+same("place names written either way", (gbp.mentions("Best dentist in St. Paul", "Saint Paul"),
+                                        gbp.mentions("A great office in West Nyack", "West Nyack")), (True, True))
+long_kw = audit_of()
+long_kw["extra"]["keyword"] = "best emergency dentist St. Louis Park MN"
+same("keyword turned into the service: the city, state code and filler words dropped", gbp.mention_terms(long_kw),
+     (["St Louis Park"], ["emergency dentist", "Dentist"]))
+no_city = audit_of(reviews__reviews={"items": [{**r, "review_text": (r["review_text"] or "").replace("Saint Louis Park", "town")
+                                                                 .replace("St Louis Park", "town") or None} for r in FG.REVIEWS]})
+same("no review names the city", ("reviews_no_place", "Low") in found(no_city), True)
+has("with the count", {f["id"]: f for f in gbp.build_findings(no_city)[0]}["reviews_no_place"]["affected"][0]["Evidence"],
+    "0 of 9 reviews with text mention St Louis Park")
+one_in_ten = audit_of(reviews__reviews={"items": [{**r, "review_text": "Nice visit."} for r in FG.REVIEWS[:9]]
+                                                 + [{**FG.REVIEWS[0], "review_text": "Best dentist in St Louis Park."}]})
+same("1 in 10 isn't under 1 in 10", {"reviews_no_place", "reviews_no_service"} & {f["id"] for f in gbp.build_findings(one_in_ten)[0]}, set())
+same("2 in 10 pass in the sample", {"reviews_no_place", "reviews_no_service"} <= {p["id"] for p in passed}, True)
+few = audit_of(reviews__reviews={"items": FG.REVIEWS[:4], "count": 512})
+same("under 5 reviews with text: not judged", {"reviews_no_place", "reviews_no_service"} & {f["id"] for f in sum(gbp.build_findings(few), [])}, set())
+
+# The top 4 competitors' categories, on four hand-made listings
+cat_maps = [{**maps_items[0], "rank_group": 1, "cid": FL.CLIENT["cid"], "title": "Client Dental"}] + [
+    {**maps_items[1], "rank_group": n, "cid": str(700 + n), "place_id": f"cat{n}", "title": title, "domain": f"cat{n}.com",
+     "category": primary, "additional_categories": extra}
+    for n, title, primary, extra in [(2, "A Dental", "Dentist", ["Cosmetic dentist", "Emergency dental service"]),
+                                     (3, "B Smiles", "Cosmetic dentist", ["Dentist"]),
+                                     (4, "C Dental", "Dentist", ["Emergency dental service"]),
+                                     (5, "D Ortho", "Orthodontist", None),
+                                     (6, "E Dental", "Dentist", ["Cosmetic dentist"])]]
+cat_rec = audit_of(maps__maps=cat_maps)
+rows, shared = gbp.competitor_categories(cat_rec)
+same("the top 4 competitors only, in map order", [r["Business"] for r in rows], ["A Dental", "B Smiles", "C Dental", "D Ortho"])
+same("categories each lists that this profile (Dentist) doesn't", [r["Not on this profile"] for r in rows],
+     [["Cosmetic dentist", "Emergency dental service"], ["Cosmetic dentist"], ["Emergency dental service"], ["Orthodontist"]])
+same("listed by 2 or more of them: Cosmetic (A, B), Emergency (A, C); Orthodontist only by D", shared,
+     [("Cosmetic dentist", 2), ("Emergency dental service", 2)])
+cat_finding = {f["id"]: f for f in gbp.build_findings(cat_rec)[0]}.get("missing_categories")
+same("flagged, Low", cat_finding and cat_finding["severity"], "Low")
+has("with each category and how many", cat_finding["affected"][0]["Evidence"],
+    "Cosmetic dentist (2 of the top 4); Emergency dental service (2 of the top 4)")
+has_both = audit_of(maps__maps=cat_maps, additional_categories=["Cosmetic dentist", "Emergency dental service"])
+same("not flagged once the profile lists them", ("missing_categories", "Low") in found(has_both), False)
+same("sample: only 1 of the top 4 lists Cosmetic dentist, so it passes", "missing_categories" in {p["id"] for p in passed}, True)
+
+# Name, address and phone: the pieces, then the sample (tests/fixtures_gbp.py)
+same("plain text for comparing", nap.plain("4930 Excelsior Boulevard, Saint Louis Park & Co."),
+     "4930 excelsior blvd st louis park and co")
+same("same phone, written differently", [nap.same_phone("+1 952-555-0100", x) for x in
+                                         ("(952) 555-0100", "952.555.0100", "+19525550100", "(952) 555-0199")],
+     [True, True, True, False])
+same("UK numbers with and without the country code", nap.same_phone("+44 20 3034 0421", "020 3034 0421"), True)
+same("street from the profile: number and first street word", nap.street_of(FG.PROFILE), ("4930", "excelsior"))
+same("suite and direction left out", nap.street_of({"address": "250 W Nyack Rd #200, West Nyack, NY 10994"}), ("250", "nyack"))
+same("street found however it's written", [nap.street_shown(("4930", "excelsior"), x) for x in
+                                          ("4930 Excelsior Boulevard", "4930 W. Excelsior Blvd", "5000 Excelsior Blvd")],
+     [True, True, False])
+same("number after the street name, as in Europe", nap.street_shown(("50", "vesivärava"), "Vesivärava tn 50-201, Tallinn"), True)
+same("directory names, subdomains included", [nap.directory_of(d) for d in ("m.yelp.com", "www.bbb.org", "clientdental.com")],
+     ["Yelp", "BBB", None])
+listings = nap.find_listings(FG.NAP_ITEMS, FG.PROFILE)
+same("listings found: Google's Find results on box first, one per site, own site, news, category pages left out, "
+     "6 at most", [(x["source"], x["url"]) for x in listings],
+     [("Yelp", FG.YELP), ("Facebook", FG.FACEBOOK), ("Yellow Pages", FG.YP), ("Healthgrades", FG.HEALTHGRADES),
+      ("BBB", FG.BBB), ("MapQuest", FG.MAPQUEST)])
+same("a directory page without the business name isn't its listing", [x["source"] for x in nap.find_listings(
+    [FG.NAP_ITEMS[-1], FG.NAP_ITEMS[-2]], FG.PROFILE)], ["Zocdoc"])
+same("the client's own site in Google's box isn't a listing", nap.find_listings([{"type": "find_results_on", "items": [
+    FG.found_on("Client Dental | Home", "clientdental.com", FG.SITE, "clientdental.com")]}], FG.PROFILE), [])
+facts = nap.page_facts(FG.PAGES[FG.SITE])
+same("contact page found from the home page links", nap.contact_page(FG.SITE, facts["links"]), FG.CONTACT)
+same("phones on a page: listed, linked and written, each once", facts["phones"], ["+19525550100"])
+same("one search: the business name and city, top 20", [c[1][0] for c in harness.CALLS if "organic/live" in c[0]],
+     [{"keyword": "Client Dental St Louis Park", "location_code": 2840, "language_code": "en", "depth": 20}])
+same("pages read: home, contact, then the 6 listings", sorted(c[1][0]["url"] for c in harness.CALLS if "content_parsing" in c[0]),
+     sorted([FG.SITE, FG.CONTACT, FG.YELP, FG.FACEBOOK, FG.YP, FG.HEALTHGRADES, FG.BBB, FG.MAPQUEST]))
+near("NAP cost: search 0.004 + 8 pages x 0.00015", nap_cost, 0.0052, 1e-9)
+same("each page compared with the profile: (source, address, phone)",
+     [(x["source"], x.get("address"), x.get("phone")) for x in nap_part["pages"]],
+     [("Website", "Matches", "Matches"), ("Website", "Matches", "Matches"), ("Yelp", "Matches", "Matches"),
+      ("Facebook", None, None), ("Yellow Pages", "Matches", "Differs"), ("Healthgrades", "Differs", "Matches"),
+      ("BBB", "Not found", "Not found"), ("MapQuest", "Matches", "Matches")])
+same("the page that blocked the reader, even though it sent an error page", (nap_part["pages"][3]["read"],
+     nap_part["pages"][3]["why"]), (False, "The site answered with HTTP 403"))
+same("an address in another city isn't taken for the business's", (nap_part["pages"][6]["address"],
+     nap_part["pages"][6]["address_seen"]), ("Not found", ""))
+same("listings with a different phone or address", [a["URL"] for a in by_id["nap_listings"]["affected"]], [FG.YP, FG.HEALTHGRADES])
+same("with what each shows and what the profile has", [a["Evidence"] for a in by_id["nap_listings"]["affected"]],
+     ["Yellow Pages: phone shown (952) 555-0199; the profile has +1 952-555-0100",
+      'Healthgrades: address shown "5000 Excelsior Blvd, St Louis Park, MN 55416"; the profile has 4930 Excelsior Blvd'])
+same("the website shows both, so it passes", "nap_website" in {p["id"] for p in passed}, True)
+tracked = copy.deepcopy(nap_part)
+for page_row in tracked["pages"][:2]:
+    page_row.update({"phone": "Differs", "phones": ["(952) 555-0177"]})
+site_finding = {f["id"]: f for f in gbp.build_findings(audit_of(nap__nap=tracked))[0]}.get("nap_website")
+same("website with another phone number: Medium", (site_finding["severity"], site_finding["title"]),
+     ("Medium", "The website doesn't show the profile's phone number"))
+same("pointing at the home page, with the number it shows", site_finding["affected"][0],
+     {"URL": FG.SITE, "Evidence": "Phone +1 952-555-0100 not found; numbers on the site: (952) 555-0177"})
+off = audit_of(nap__nap=None)
+off["extra"]["nap"] = False
+same("check switched off: no NAP findings, no NAP grade", ({f["id"] for f in sum(gbp.build_findings(off), [])} & {"nap_website", "nap_listings"},
+     "Name, address and phone" in [c["Category"] for c in gbp.category_scores(*gbp.build_findings(off))]), (set(), False))
+all_unread = copy.deepcopy(nap_part)
+for page_row in all_unread["pages"]:
+    page_row.update({"read": False})
+same("nothing read: left out, not passed", {f["id"] for f in sum(gbp.build_findings(audit_of(nap__nap=all_unread)), [])}
+     & {"nap_website", "nap_listings"}, set())
+
+for f in (sum(gbp.build_findings(audit_of(is_claimed=False, work_time=closed, url=None, phone=None, logo=None)), [])
+          + findings + gbp.build_findings(no_city)[0] + gbp.build_findings(cat_rec)[0]
+          + gbp.build_findings(audit_of(nap__nap=tracked))[0]):
     identifies_only(f["id"], " ".join((f["title"], f["what"], f["impact"])))
 print("Business Profile audit: OK")
 

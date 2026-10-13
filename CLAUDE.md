@@ -35,7 +35,7 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 - `keyword_lists.py`: named keyword lists in `keyword_lists.json` (not in Git). Keyword tables in `renderers.py` have tick boxes to add to a list or open one keyword in the SERP checker.
 - `localgrid.py` and `lg_report.py`: Local rank grid (Google Maps positions across a grid), Leaflet map.
 - `rank_tracker.py` and `rank_report.py`: Rank tracker (projects in `rank_projects.json`, not in Git; queued Google checks; movement and history).
-- `gbp_audit.py` and `gbp_report.py`: Business Profile audit (profile, reviews, posts, Maps competitors, findings). `business_picker.py`: the business card shared with the Local rank grid.
+- `gbp_audit.py` and `gbp_report.py`: Business Profile audit (profile, reviews, posts, Maps competitors and their categories, words in reviews, findings). `nap_check.py`: its name, address and phone check on the website and directory listings. `business_picker.py`: the business card shared with the Local rank grid.
 - `views/`: one file per page. `static/`: logo, Inter font, Leaflet.
 - `tests/`: `harness.py` patches `requests` to return fixtures; `test_*.py` drive the app with Streamlit's AppTest.
 
@@ -44,4 +44,4 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 - Status codes: 20000 ok, 20100 task created, 40100 login rejected, 40101 Google error, 40102 no results (treat as empty, not as an error), 40103 task failed, 40200/40210 low balance, 5xxxx DataForSEO's own temporary fault (not charged, retried once by `core.retry_once`).
 - Only creating a task costs money; collecting results (task_get, tasks_ready, On-Page summary and pages) is free.
 - Google Maps (local grid): Standard queue $0.0006 per point, Priority $0.0012, Live $0.002. `location_coordinate` is "lat,lng,zoomz" with up to 7 decimals. Set `search_places: false` for grid points. Depth up to 100 costs the same.
-- Labs filters accept up to 8 conditions; regex is RE2 (avoid backslashes). On-Page crawl from $0.00015 per page; Lighthouse $0.005 per page.
+- Labs filters accept up to 8 conditions; regex is RE2 (avoid backslashes). On-Page crawl from $0.00015 per page; content parser (one page, live) $0.00015; Lighthouse $0.005 per page.

@@ -67,6 +67,10 @@ def route(url, payload):
         if "/task_get/advanced/" in path:
             t = RANK["posted"][path.rsplit("/", 1)[1]]
             return Resp(FRK.serp(t["keyword"], t["check"]))
+    if path.endswith("/serp/google/organic/live/advanced") and payload and payload[0].get("keyword") == FG.NAP_QUERY:
+        return Resp(FG.NAP_SERP)
+    if path.endswith("/on_page/content_parsing/live"):
+        return Resp(FG.page_reply(payload[0]["url"]))
     if path.startswith("/v3/business_data/google/"):
         if path.endswith("/my_business_info/live"): return Resp(FG.INFO)
         if path.endswith("/reviews/task_post"): return Resp(FG.REVIEWS_POST)

@@ -72,8 +72,9 @@ def render_report(record, ctx, how=None):
 
     tabs_card = ui.card(f"gbp-tabs-{ctx}")
     tabs_card.__enter__()
+    nap_part = record["parts"].get("nap")
     tabs = st.tabs([f"Findings ({len(findings)})", f"What's working ({len(passed)})", f"Competitors ({len(rivals)})",
-                    "Reviews", "Posts", "Profile details", "Needs confirmation"])
+                    "Reviews", "Name, address, phone", "Posts", "Profile details", "Needs confirmation"])
     with tabs[0]:
         findings_tab(record, ctx, findings)
     with tabs[1]:
@@ -83,10 +84,12 @@ def render_report(record, ctx, how=None):
     with tabs[3]:
         reviews_tab(record, ctx, profile)
     with tabs[4]:
-        posts_tab(record, ctx)
+        nap_tab(record, ctx, profile, nap_part)
     with tabs[5]:
-        details_tab(profile)
+        posts_tab(record, ctx)
     with tabs[6]:
+        details_tab(profile)
+    with tabs[7]:
         for title, text in gbp.needs_confirmation(record):
             st.markdown(f"**{title}.** {text}")
     tabs_card.__exit__(None, None, None)
@@ -97,7 +100,8 @@ def findings_tab(record, ctx, findings):
         ui.empty_state("No findings", "Every check that ran passed. See What's working for the full list.", icon="storefront")
         return
     table = pd.DataFrame([{"Severity": [f["severity"]], "Finding": f["title"], "Category": f["category"],
-                           "Evidence": f["affected"][0]["Evidence"] if len(f["affected"]) == 1 else f"{len(f['affected'])} reviews"}
+                           "Evidence": f["affected"][0]["Evidence"] if len(f["affected"]) == 1 else
+                           f"{len(f['affected'])} {'listings' if f['category'] == 'Name, address and phone' else 'reviews'}"}
                           for f in findings])
     st.dataframe(table, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-gbpfind",
                  column_config={"Severity": st.column_config.MultiselectColumn(
@@ -167,8 +171,28 @@ def competitors_tab(record, ctx, profile, position, rivals):
     a.metric("Competitors' median rating", "n/a" if gbp.median_of(rivals, "Rating") is None else f"{gbp.median_of(rivals, 'Rating'):.1f}")
     b.metric("Competitors' median reviews", core.fmt_int(gbp.median_of(rivals, "Reviews")))
     c.metric("Competitors' median photos", core.fmt_int(gbp.median_of(rivals, "Photos")))
-    ui.download(df.drop(columns=["Yours"]), record, f"{ctx}-gbpcomp", f"profile-competitors-{profile.get('title') or ''}",
+    out = df.drop(columns=["Yours"])
+    out["Additional categories"] = out["Additional categories"].apply(lambda v: "; ".join(v) if isinstance(v, list) else "")
+    ui.download(out, record, f"{ctx}-gbpcomp", f"profile-competitors-{profile.get('title') or ''}",
                 label="Download comparison")
+    categories_section(record, ctx, profile)
+
+
+def categories_section(record, ctx, profile):
+    rows, shared = gbp.competitor_categories(record)
+    if not rows:
+        return
+    st.markdown(f"**The top {len(rows)} competitors' categories**")
+    mine = [profile.get("category")] + list(profile.get("additional_categories") or [])
+    st.caption("This profile lists: " + ", ".join(c for c in mine if c) + ". "
+               + ("Listed by at least 2 of them and not by this profile: "
+                  + ", ".join(f"{c} ({n} of {len(rows)})" for c, n in shared) + "." if shared else
+                  "No category is listed by 2 or more of them and missing here."))
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-gbpcats",
+                 column_config={"Position": st.column_config.NumberColumn("Pos.", format="%d", width="small"),
+                                "Primary category": st.column_config.TextColumn(width="medium"),
+                                "Additional categories": st.column_config.ListColumn(width="large"),
+                                "Not on this profile": st.column_config.ListColumn(width="medium")})
 
 
 def reviews_tab(record, ctx, profile):
@@ -177,13 +201,14 @@ def reviews_tab(record, ctx, profile):
         st.caption("The reviews didn't load for this audit. See Needs confirmation.")
         return
     with st.container(key=f"kpis-gbprev-{ctx}"):
-        a, b, c, d = st.columns(4)
+        a, b, c = st.columns(3)
         a.metric("Reply rate", "n/a" if rs["reply_rate"] is None else f"{rs['reply_rate']:.0f}%",
                  help=f"{rs['replied']} of the newest {rs['sampled']} reviews have a reply")
-        b.metric("Median reply time", "n/a" if rs["median_reply_days"] is None else f"{rs['median_reply_days']:.0f} days")
-        c.metric("Newest review", "n/a" if rs["newest_days"] is None else f"{rs['newest_days']} days ago")
-        d.metric("Reviews in the last 90 days", f"{rs['last_90']} of {rs['sampled']}",
+        b.metric("Newest review", "n/a" if rs["newest_days"] is None else f"{rs['newest_days']} days ago")
+        c.metric("Reviews in the last 90 days", f"{rs['last_90']} of {rs['sampled']}",
                  help="Among the newest reviews checked")
+    rm = gbp.review_mentions(record)
+    mentions_section(record, ctx, rm)
     dist = profile.get("rating_distribution") or {}
     if dist:
         bars = pd.DataFrame([{"Stars": f"{s} star{'s' if s != '1' else ''}", "Reviews": dist.get(s) or 0}
@@ -199,15 +224,76 @@ def reviews_tab(record, ctx, profile):
         return
     df = pd.DataFrame([{"Date": fmt_day(r.get("timestamp")), "Stars": gbp.stars(r),
                         "Replied": "Yes" if r.get("owner_answer") else "No", "Reviewer": r.get("profile_name"),
-                        "Review": (r.get("review_text") or "").strip(), "Link": r.get("review_url")} for r in reviews])
+                        "Mentions": found, "Review": (r.get("review_text") or "").strip(), "Link": r.get("review_url")}
+                       for r, found in zip(reviews, rm["found"])])
     st.markdown(f"**The newest {len(df)} reviews**")
     st.dataframe(df, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-gbprevs",
                  column_config={"Stars": st.column_config.NumberColumn(format="%d", width="small"),
                                 "Replied": st.column_config.TextColumn(width="small"),
+                                "Mentions": st.column_config.ListColumn(width="small",
+                                                                        help="The city or service words in the review"),
                                 "Review": st.column_config.TextColumn(width="large"),
                                 "Link": st.column_config.LinkColumn(display_text="Open", width="small")},
                  height=min(42 + 35 * len(df), 420))
-    ui.download(df, record, f"{ctx}-gbprevs", f"reviews-{profile.get('title') or ''}", label="Download reviews")
+    out = df.assign(Mentions=df["Mentions"].apply("; ".join))
+    ui.download(out, record, f"{ctx}-gbprevs", f"reviews-{profile.get('title') or ''}", label="Download reviews")
+
+
+def mentions_section(record, ctx, rm):
+    if not rm["written"]:
+        return
+    st.markdown("**The city and the service in reviews**")
+    with st.container(key=f"kpis-gbpwords-{ctx}"):
+        a, b = st.columns(2)
+        a.metric("Name the city", f"{rm['place']} of {rm['written']}" if rm["places"] else "n/a",
+                 help="Reviews with text that mention " + (" or ".join(rm["places"]) or "the city (not on the profile)"))
+        b.metric("Name the service", f"{rm['service']} of {rm['written']}" if rm["services"] else "n/a",
+                 help="Reviews with text that mention " + (" or ".join(rm["services"]) or "the service"))
+    terms = pd.DataFrame([{"Words": t, "Kind": kind, "Reviews": n} for t, kind, n in rm["terms"]])
+    if not terms.empty:
+        st.dataframe(terms, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-gbpwords",
+                     column_config={"Reviews": st.column_config.ProgressColumn(
+                         min_value=0, max_value=max(rm["written"], 1), format="%d")})
+
+
+NAP_COLORS = {"Matches": "#007C65", "Differs": "#D1002F", "Not found": "#8A8D99"}
+
+
+def nap_tab(record, ctx, profile, part):
+    if not (record.get("extra") or {}).get("nap"):
+        st.caption("This audit was run without the name, address and phone check.")
+        return
+    if not part:
+        st.caption("The name, address and phone check didn't run. See Needs confirmation.")
+        return
+    st.markdown(f"**The profile says:** {html.escape(profile.get('title') or '')}, "
+                f"{html.escape(profile.get('address') or 'no address')}, {html.escape(profile.get('phone') or 'no phone')}")
+    pages = part.get("pages") or []
+    if not pages:
+        st.caption("There was nothing to compare: no website on the profile, and no directory listing found.")
+        return
+    st.caption(f'The website and the directory listings Google showed for "{part["query"]}", compared with the profile.')
+    yes_no = {True: "Shown", False: "Not found"}
+    df = pd.DataFrame([{
+        "Source": p["source"], "Page": p["url"],
+        "Name": yes_no[p["name"]] if p["read"] else "",
+        "Address": (p.get("address") or "") if p["read"] else "Not read",
+        "Phone": (p.get("phone") or "") if p["read"] else "Not read",
+        "Numbers on the page": p.get("phones") or [],
+        "Note": f"Address shown: {p['address_seen']}" if p.get("address_seen") else p.get("why") or ""} for p in pages])
+    styled = df.style.map(lambda v: f"color: {NAP_COLORS[v]}; font-weight: 600" if v in NAP_COLORS else "",
+                          subset=["Address", "Phone"])
+    st.dataframe(styled, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-gbpnap",
+                 column_config={"Page": st.column_config.LinkColumn(width="medium"),
+                                "Name": st.column_config.TextColumn(width="small"),
+                                "Address": st.column_config.TextColumn(width="small"),
+                                "Phone": st.column_config.TextColumn(width="small"),
+                                "Numbers on the page": st.column_config.ListColumn(width="medium"),
+                                "Note": st.column_config.TextColumn(width="large")})
+    st.caption("Matches: the page shows the same street address or number. Differs: it shows another one. Not found: "
+               "it shows none. Not read: the site blocked or failed the automated read.")
+    out = df.assign(**{"Numbers on the page": df["Numbers on the page"].apply("; ".join)})
+    ui.download(out, record, f"{ctx}-gbpnap", f"nap-{profile.get('title') or ''}", label="Download comparison")
 
 
 def posts_tab(record, ctx):

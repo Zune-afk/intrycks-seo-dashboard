@@ -5,10 +5,12 @@ House rules (Intrycks): findings identify, they don't prescribe. The profile sco
 deducts by severity: Critical 15, High 8, Medium 3, Low 1. Category grades use the same rule.
 
 Cost on Live: the profile, one Google Maps search, and the reviews and posts on the Priority queue (results in
-about a minute). Collecting the reviews and posts afterwards is free.
+about a minute). Collecting the reviews and posts afterwards is free. The name, address and phone check (nap_check.py)
+adds one Google search and a few page reads.
 """
 
 import math
+import re
 import statistics
 import uuid
 from datetime import datetime, timezone
@@ -18,6 +20,7 @@ import streamlit as st
 
 import core
 import localgrid as lg
+import nap_check as nap
 import tech_audit as ta
 
 PATH_INFO = "/v3/business_data/google/my_business_info/live"
@@ -34,15 +37,20 @@ POSTS_PER_10 = 0.0015     # ...plus per 10 posts
 POSTS_DEPTH = 10
 REVIEW_DEPTHS = [20, 50, 100]
 COMPETITORS = 5
+CATEGORY_RIVALS = 4    # the top competitors whose categories are compared
+MENTION_SHARE = 0.1    # under 1 in 10 reviews naming the city or the service is flagged
 MAP_ZOOM = 13
 PENDING = (40601, 40602)
-CATEGORIES = ["Profile basics", "Reviews", "Photos and posts", "Local competition"]
+CATEGORIES = ["Profile basics", "Reviews", "Photos and posts", "Local competition", "Name, address and phone"]
+# Words left out when the main keyword is turned into the service reviewers might name
+NOT_SERVICE = {"near", "me", "in", "best", "top", "the", "a", "an", "of", "for", "and", "my", "nearby", "local",
+               "open", "now", "cheap", "affordable"}
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
 
-def estimate(depth):
+def estimate(depth, check_nap=True):
     return (INFO_PRICE + lg.LOOKUP_PRICE + REVIEWS_PER_10 * math.ceil(depth / 10)
-            + POSTS_TASK + POSTS_PER_10 * math.ceil(POSTS_DEPTH / 10))
+            + POSTS_TASK + POSTS_PER_10 * math.ceil(POSTS_DEPTH / 10) + (nap.ESTIMATE if check_nap else 0))
 
 
 def maps_url(cid):
@@ -72,11 +80,12 @@ def _charge(cost):
 # Running an audit
 # ---------------------------------------------------------------------------
 
-def start_audit(business, keyword, depth, m):
-    """Fetch the profile and the competitor search now, and queue the reviews and posts. Returns the record."""
+def start_audit(business, keyword, depth, m, check_nap=True):
+    """Fetch the profile and the competitor search now, queue the reviews and posts, and check the name, address and
+    phone on the website and directory listings. Returns the record."""
     live = core.is_live()
     host = core.LIVE_HOST if live else core.SANDBOX_HOST
-    core.require_funds(estimate(depth))
+    core.require_funds(estimate(depth, check_nap))
     loc = {"location_code": m["loc_code"], "language_code": m["lang_code"]}
     target = target_of(business)
     out = core.call_api(PATH_INFO, [{"keyword": target, **loc}], host=host)
@@ -115,6 +124,11 @@ def start_audit(business, keyword, depth, m):
             tasks[name] = out["task_id"]
         except core.DataForSEOError as err:
             notes.append(f"The {name} couldn't be requested: {err}")
+    nap_part = None
+    if check_nap and profile.get("title"):
+        nap_part, spent, nap_notes = nap.run(profile, m, host)
+        cost += spent
+        notes += nap_notes
     name = profile.get("title") or business.get("name") or "Business"
     record = {
         "key": f"gbp-{uuid.uuid4().hex[:12]}", "module": "gbp", "label": f"Business Profile audit: {name}",
@@ -122,8 +136,8 @@ def start_audit(business, keyword, depth, m):
         "created": datetime.now().isoformat(timespec="seconds"), "cost": round(cost, 6),
         "status": "collecting" if tasks else "finished",
         "extra": {"business": business, "keyword": keyword, "depth": int(depth), "country": m["country"],
-                  "language": m["language"], "estimate": estimate(depth)},
-        "parts": {"profile": profile, "maps": maps, "reviews": None, "posts": None},
+                  "language": m["language"], "estimate": estimate(depth, check_nap), "nap": bool(check_nap)},
+        "parts": {"profile": profile, "maps": maps, "reviews": None, "posts": None, "nap": nap_part},
         "tasks": tasks, "notes": notes,
     }
     _charge(cost)
@@ -190,22 +204,60 @@ def review_stats(record):
     reviews = part.get("items") or []
     dated = [(r, parse_ts(r.get("timestamp"))) for r in reviews]
     replied = [r for r in reviews if r.get("owner_answer")]
-    reply_days = []
-    for r in replied:
-        asked, answered = parse_ts(r.get("timestamp")), parse_ts(r.get("owner_timestamp"))
-        if asked and answered:
-            reply_days.append((answered - asked).total_seconds() / 86400)
     newest = max((when for _, when in dated if when), default=None)
     return {
         "collected": part.get("items") is not None and "error" not in part,
         "sampled": len(reviews),
         "replied": len(replied),
         "reply_rate": 100 * len(replied) / len(reviews) if reviews else None,
-        "median_reply_days": statistics.median(reply_days) if reply_days else None,
         "newest_days": days_since(newest),
         "last_90": len([1 for _, when in dated if when and days_since(when) <= 90]),
         "unanswered_negative": [r for r in reviews if stars(r) is not None and stars(r) <= 2 and not r.get("owner_answer")],
     }
+
+
+def unique(names):
+    """Names with repeats dropped, two names being the same when they compare the same (St and Saint, any case)."""
+    seen, out = set(), []
+    for name in names:
+        key = nap.plain(name)
+        if key and key not in seen:
+            seen.add(key)
+            out.append(name)
+    return out
+
+
+def mention_terms(record):
+    """(places, services): the city and the service names to look for in review text, as they read."""
+    profile = record["parts"]["profile"]
+    info = profile.get("address_info") or {}
+    places = unique(x for x in (info.get("city"), info.get("borough")) if x)
+    keyword = f" {nap.plain(record['extra'].get('keyword'))} "
+    for p in [nap.plain(x) for x in places + [info.get("region"), info.get("zip")] if x]:
+        keyword = keyword.replace(f" {p} ", " ")
+    words = [w for w in keyword.split() if w not in NOT_SERVICE]
+    if words and len(words[-1]) == 2:  # a trailing state code, like the mn in "dentist st louis park mn"
+        words.pop()
+    cats = [profile.get("category")] + list(profile.get("additional_categories") or [])
+    here = {nap.plain(p) for p in places}
+    return places, [s for s in unique([" ".join(words)] + [c for c in cats if c]) if nap.plain(s) not in here]
+
+
+def mentions(text, term):
+    """Whole words, either singular or plural: dentist matches dentists, not dentistry; Saint matches St."""
+    return bool(re.search(rf"\b{re.escape(nap.plain(term))}(s|es)?\b", nap.plain(text)))
+
+
+def review_mentions(record):
+    places, services = mention_terms(record)
+    reviews = (record["parts"].get("reviews") or {}).get("items") or []
+    texts = [(r.get("review_text") or "").strip() for r in reviews]
+    found = [[t for t in places + services if mentions(x, t)] for x in texts]
+    return {"places": places, "services": services, "written": len([x for x in texts if x]), "found": found,
+            "place": len([f for f in found if set(f) & set(places)]),
+            "service": len([f for f in found if set(f) & set(services)]),
+            "terms": [(t, "Place" if t in places else "Service", len([f for f in found if t in f]))
+                      for t in places + services]}
 
 
 def post_stats(record):
@@ -233,10 +285,34 @@ def comparison(record):
         rivals.append({"Position": item.get("rank_group"), "Business": item.get("title"), "Rating": listing["rating"],
                        "Reviews": listing["reviews"], "Photos": item.get("total_photos"),
                        "Categories": 1 + len(item.get("additional_categories") or []),
-                       "Primary category": item.get("category"), "Claimed": item.get("is_claimed"),
+                       "Primary category": item.get("category"),
+                       "Additional categories": [c for c in item.get("additional_categories") or [] if c],
+                       "Claimed": item.get("is_claimed"),
                        "Website": listing["domain"], "Hours listed": any(hours.values()) if hours else False,
                        "Maps": maps_url(listing["cid"])})
     return position, rivals[:COMPETITORS]
+
+
+def competitor_categories(record):
+    """(rows, shared): the top competitors' categories, and the categories at least 2 of them list that this profile
+    doesn't, as (category, how many) with the most used first."""
+    profile = record["parts"]["profile"]
+    have = {c.lower() for c in [profile.get("category")] + list(profile.get("additional_categories") or []) if c}
+    rows = []
+    for r in comparison(record)[1][:CATEGORY_RIVALS]:
+        cats = [c for c in [r.get("Primary category")] + r["Additional categories"] if c]
+        rows.append({"Position": r["Position"], "Business": r["Business"], "Primary category": r.get("Primary category"),
+                     "Additional categories": r["Additional categories"],
+                     "Not on this profile": list(dict.fromkeys(c for c in cats if c.lower() not in have))})
+    counts = {}
+    for row in rows:
+        for c in row["Not on this profile"]:
+            counts[c] = counts.get(c, 0) + 1
+    return rows, sorted([(c, n) for c, n in counts.items() if n >= 2], key=lambda x: (-x[1], x[0]))
+
+
+def street_line(profile):
+    return (profile.get("address_info") or {}).get("address") or (profile.get("address") or "").split(",")[0]
 
 
 def median_of(rows, field):
@@ -355,14 +431,24 @@ def build_findings(record):
           "Reviewers and searchers see little engagement from the business.",
           (rs["reply_rate"] < 50) if rs["collected"] and rs["sampled"] >= 5 else None,
           f"{rs['replied']} of the newest {rs['sampled']} reviews have a reply ({rs['reply_rate'] or 0:.0f}%)")
-    check("slow_replies", "Replies take more than a week", "Reviews", "Low",
-          "Half the replies came more than 7 days after the review.", "Reviewers wait a long time for an answer.",
-          (rs["median_reply_days"] > 7) if rs["median_reply_days"] is not None else None,
-          f"Median reply time {rs['median_reply_days'] or 0:.0f} days")
     check("no_recent_reviews", "No review in the last 90 days", "Reviews", "Medium",
           "The newest review is more than 90 days old.", "The profile looks less active, and its reviews less current.",
           (rs["newest_days"] > 90) if rs["collected"] and rs["newest_days"] is not None else None,
           f"Newest review {rs['newest_days']} days ago")
+    rm = review_mentions(record)
+    enough = rs["collected"] and rm["written"] >= 5
+    snippet = ("Google can show a line from a review that matches the search under a listing, and searchers skimming "
+               "reviews take these words in.")
+    check("reviews_no_place", "Few reviews mention the city", "Reviews", "Low",
+          "Under 1 in 10 of the newest reviews with text name the business's city.",
+          snippet + " With the city rarely named, there's little of that for local searches.",
+          (rm["place"] < MENTION_SHARE * rm["written"]) if enough and rm["places"] else None,
+          f"{rm['place']} of {rm['written']} reviews with text mention {' or '.join(rm['places'])}")
+    check("reviews_no_service", "Few reviews mention the service", "Reviews", "Low",
+          "Under 1 in 10 of the newest reviews with text name the main keyword or one of the profile's categories.",
+          snippet + " With the service rarely named, there's little of that for searches about it.",
+          (rm["service"] < MENTION_SHARE * rm["written"]) if enough and rm["services"] else None,
+          f"{rm['service']} of {rm['written']} reviews with text mention {' or '.join(rm['services'])}")
 
     # Local competition
     searched = record["parts"].get("maps") is not None and keyword
@@ -381,6 +467,47 @@ def build_findings(record):
           "Google may see this profile as a weaker match for the main keyword.",
           (common != profile.get("category")) if common and top.count(common) >= 2 else None,
           f"This profile: {profile.get('category')}; most of the top 3: {common}")
+    cat_rows, shared = competitor_categories(record)
+    check("missing_categories", "Categories the top competitors share aren't on this profile", "Local competition", "Low",
+          f"At least 2 of the top {len(cat_rows)} competitors in Maps list a category this profile doesn't have.",
+          "Categories are one of the main things Google goes by when deciding which searches a profile shows up for.",
+          bool(shared) if searched and len(cat_rows) >= 2 else None,
+          "; ".join(f"{c} ({n} of the top {len(cat_rows)})" for c, n in shared))
+
+    # Name, address and phone
+    pages = (record["parts"].get("nap") or {}).get("pages") or []
+    site = [p for p in pages if p["kind"] == "Website" and p["read"]]
+    street = street_line(profile)
+    gaps = []
+    if profile.get("phone") and not any(p.get("phone") == "Matches" for p in site):
+        others = list(dict.fromkeys(x for p in site for x in p.get("phones") or []))
+        gaps.append(("phone number", f"Phone {profile['phone']} not found"
+                     + (f"; numbers on the site: {', '.join(others)}" if others else "")))
+    if nap.street_of(profile) and not any(p.get("address") == "Matches" for p in site):
+        seen = next((p["address_seen"] for p in site if p.get("address_seen")), "")
+        gaps.append(("address", f"Address {street} not found" + (f"; the site shows: {seen}" if seen else "")))
+    check("nap_website", "The website doesn't show the profile's " + (" or ".join(g[0] for g in gaps) or "phone number or address"),
+          "Name, address and phone", "Medium",
+          "The website's home and contact pages don't show the phone number or street address that's on the profile.",
+          "Searchers who go from the listing to the site see different contact details, and the web carries mixed "
+          "details for the business.", bool(gaps) if site else None,
+          affected=[{"URL": site[0]["url"] if site else where, "Evidence": ". ".join(g[1] for g in gaps)}])
+    listed = [p for p in pages if p["kind"] == "Listing" and p["read"]]
+    differ = [p for p in listed if "Differs" in (p.get("phone"), p.get("address"))]
+
+    def listing_evidence(p):
+        out = []
+        if p.get("phone") == "Differs":
+            out.append(f"phone shown {', '.join(p['phones'])}; the profile has {profile.get('phone')}")
+        if p.get("address") == "Differs":
+            out.append(f"address shown \"{p['address_seen']}\"; the profile has {street}")
+        return f"{p['source']}: " + ". ".join(out)
+
+    check("nap_listings", "Directory listings show a different phone number or address", "Name, address and phone",
+          "High", "Directory listings Google shows for the business list a phone number or street address that isn't "
+          "the one on the profile.", "Searchers who find the business there may call an old number or go to the wrong "
+          "place, and the web carries mixed details for the business.", bool(differ) if listed else None,
+          affected=[{"URL": p["url"], "Evidence": listing_evidence(p)} for p in differ])
 
     findings.sort(key=lambda f: (ta.SEVERITY_ORDER.index(f["severity"]), -len(f["affected"])))
     return findings, passed
@@ -411,6 +538,28 @@ def needs_confirmation(record):
                                                 "location. The Local rank grid shows how it changes across the area."))
     if ps["collected"] and ps["count"] == 0:
         items.append(("Posts", "Google showed no posts. Posts older than about six months may no longer show."))
+    if rs["collected"]:
+        rm = review_mentions(record)
+        items.append(("Words in reviews", "Reviews were searched for "
+                      + " and ".join(", ".join(f'"{w}"' for w in words) for words in (rm["places"], rm["services"]) if words)
+                      + ", whole words, singular or plural. Other ways of naming the area or the service aren't counted."))
+    nap_part = record["parts"].get("nap")
+    if nap_part:
+        pages = nap_part.get("pages") or []
+        listed = [p for p in pages if p["kind"] == "Listing"]
+        unread = [p for p in pages if not p["read"]]
+        site = len(pages) - len(listed)
+        items.append(("Name, address and phone", "Checked on " + (
+                      "the website's home and contact pages" if site > 1 else "the website's home page" if site else
+                      "no website pages (the profile has no website)") + f" and "
+                      f"{len(listed)} directory listing{'s' if len(listed) != 1 else ''} Google showed for "
+                      f"\"{nap_part['query']}\". Pages are read automatically, and a directory page can also show "
+                      "other businesses' details, so open a flagged listing to confirm it."
+                      + (f" {len(unread)} page{'s' if len(unread) != 1 else ''} couldn't be read; sites like "
+                         "Facebook block automated reading." if unread else "")))
+        if nap_part.get("searched") and not listed:
+            items.append(("Directory listings", f"Google showed no directory listing with the business name in the "
+                                                f"top {nap.SEARCH_DEPTH} results for \"{nap_part['query']}\"."))
     for note in record.get("notes") or []:
         items.append(("Data that didn't load", note))
     return items
