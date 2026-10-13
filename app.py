@@ -62,6 +62,8 @@ pages = {
                 url_path="site-audit"),
         st.Page(str(views / "technical_audit.py"), title="Technical audit", icon=":material/construction:",
                 url_path="technical-audit"),
+        st.Page(str(views / "schema_checker.py"), title="Schema checker", icon=":material/data_object:",
+                url_path="schema-checker"),
     ],
     "Library": [
         st.Page(str(views / "saved.py"), title="Saved reports", icon=":material/bookmarks:", url_path="saved"),

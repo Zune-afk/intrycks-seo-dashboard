@@ -289,6 +289,12 @@ def status_line(record, how, extra_text=""):
     if how == "live":
         tag = '<span class="tag live">Live data</span>'
         text = f"Searched {core.format_date(record.get('created'))}. Cost ${float(record.get('cost') or 0):.4f}. Saved to your library."
+    elif how == "free" or (how == "saved" and record.get("mode") == "free"):
+        tag = '<span class="tag ok">Free check</span>'
+        pasted = (record.get("extra") or {}).get("source") == "code"
+        text = (f"Checked {core.format_date(record.get('created'))}. "
+                + ("Pasted code" if pasted else "Read straight from the page") + ", no credit used. "
+                + ("Saved to your library." if how == "free" else "Check the page again for an up to date result."))
     elif how == "saved":
         tag = '<span class="tag saved">Saved copy</span>'
         text = (f"From {core.format_date(record.get('created'))}. No credit used. "

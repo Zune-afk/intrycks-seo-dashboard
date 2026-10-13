@@ -6,6 +6,7 @@ import fixtures_audit as FA
 import fixtures_lg as FL
 import fixtures_gbp as FG
 import fixtures_rank as FRK
+import fixtures_schema as FS
 import math
 GBP = {'review_gets': 0}
 RANK = {'posted': {}, 'checks': 0}
@@ -29,6 +30,15 @@ class Resp:
         self._b = body; self.status_code = status
     def json(self): return self._b
 
+class PageResp:
+    """A web page as requests returns it, from tests/fixtures_schema.py (redirects followed)."""
+    def __init__(self, url):
+        self.url = FS.REDIRECTS.get(url, url)
+        self.status_code, kind, body = FS.PAGES[self.url]
+        self.headers = {"content-type": kind}
+        self.content = body.encode("utf-8")
+
+
 def route(url, payload):
     CALLS.append((url, payload))
     path = url.split(".com", 1)[1]
@@ -39,6 +49,8 @@ def route(url, payload):
         return reply
     if path in FAIL:
         return FAIL[path]
+    if url in FS.PAGES or url in FS.REDIRECTS:
+        return PageResp(url)
     if path.startswith("/projects/api/v3/"):
         if path.startswith("/projects/api/v3/me.json"): return Resp({"person": {"id": 1, "firstName": "Zun", "lastName": "Nurain"}})
         if path.startswith("/projects/api/v3/people.json"):
@@ -148,4 +160,4 @@ def route(url, payload):
     raise AssertionError("unexpected " + path)
 
 requests.post = lambda url, auth=None, json=None, timeout=None: route(url, json)
-requests.get = lambda url, auth=None, timeout=None: route(url, None)
+requests.get = lambda url, auth=None, timeout=None, **kw: route(url, None)

@@ -6,6 +6,7 @@ import renderers
 import gbp_report
 import lg_report
 import rank_report
+import schema_report
 import site_audit as sa
 import tech_report
 import ui
@@ -13,13 +14,15 @@ import ui
 TYPE_FILTERS = {"All": None, "Keywords": "keywords", "SERP": "serp", "Competitors": "competitors",
                 "Keyword gap": "gap", "Rank checks": "rank_check",
                 "Site audits": ("site_audit", "overview", "ranked", "backlinks"),
-                "Technical audits": "technical", "Local grids": "localgrid", "Profile audits": "gbp"}
+                "Technical audits": "technical", "Local grids": "localgrid", "Profile audits": "gbp",
+                "Schema checks": "schema"}
 RENDERERS = dict(renderers.RENDERERS)
 RENDERERS["site_audit"] = ("Site audit", sa.render_site_audit)
 RENDERERS["technical"] = ("Technical audit", tech_report.render_report)
 RENDERERS["localgrid"] = ("Local rank grid", lg_report.render_scan)
 RENDERERS["gbp"] = ("Business Profile audit", gbp_report.render_report)
 RENDERERS["rank_check"] = ("Rank check", rank_report.render_check)
+RENDERERS["schema"] = ("Schema check", schema_report.render_report)
 
 ui.page_header("Saved reports", section="Library",
                subtitle="Every Live search is saved here, and reopening one is free.", show_market=False)

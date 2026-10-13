@@ -10,6 +10,7 @@ A private SEO workbench that runs on your computer and pulls data from your Data
 - **Business Profile audit**: a client's Google Business Profile checked for gaps, with its newest reviews, latest posts, nearby competitors and their categories, and its name, address and phone across the web.
 - **Site audit**: an SEO health check of a whole domain, built from sections you choose.
 - **Technical audit**: a page-by-page crawl of a site, with a health score and a grade per category. Separate from the Site audit, so it only costs money when you start a crawl.
+- **Schema checker**: any page's structured data (schema), its types, and anything that doesn't follow schema.org's rules. Free.
 - **Saved reports**: every Live search, ready to reopen for free.
 - **Keyword lists**: keywords you pick from any report, kept by client or topic.
 
@@ -169,6 +170,24 @@ DataForSEO reserves the estimated cost when the crawl starts and refunds pages t
 - **Pages**: every crawled page with status, title, H1, word count, load time, size and issue count. Filter by any finding.
 - **Indexing and links**: broken links, redirect chains, and duplicate title and description groups.
 - **Performance**: Lighthouse scores and Core Web Vitals for the home page, plus load times across all pages.
+
+## Schema checker
+
+Checks the structured data (schema markup) on any page against schema.org's own rules. Free: the page is read straight from your computer, not through DataForSEO.
+
+1. Paste the page's address and press **Check page**. Or switch to **Pasted code** and paste a page's HTML or just its JSON-LD, to check markup before it goes live.
+2. The tiles show how many schema items the page has (in JSON-LD, Microdata and RDFa), how many types, and how many errors and warnings.
+
+**What's checked** (schema.org 30.1, kept in `static/schemaorg-vocab.json`)
+- **Errors**: a type or property schema.org doesn't have (with the right spelling when it's a typo, like postalcode for postalCode), a property used on a type it doesn't belong to (author on a Dentist), JSON-LD that isn't valid JSON, JSON-LD without an @context, and Microdata properties outside any item.
+- **Warnings**: values not written the way schema.org expects (dates like 2026-10-13, whole numbers, true or false, set values like Monday or InStock), a nested item of a type the property doesn't expect (a brand that's a Person), and pending, retired or replaced terms.
+- Schema.org accepts plain text or a number where it expects an item (an author written as a name), so those aren't flagged.
+
+**The report**: **Items** lists each item with its format, type, nested items and the line it starts on; open one for its errors, every property and value, and its JSON-LD code. **Errors and warnings** lists them all (**Download** exports them). **Types** counts each type and links to its schema.org definition.
+
+**Limits**: structured data added by JavaScript after the page loads isn't in the page's code, so it isn't seen. Some sites turn away automated visits; for those, open the page in your browser, view its source, and paste the code. Google's rich results ask for more than schema.org does, and those requirements aren't part of this check.
+
+Every check is saved under **Your schema checks** and in Saved reports. When schema.org publishes a new release, ask Claude Code to run `tools/build_schema_vocab.py` to update the rules.
 
 ## Sending findings to Teamwork
 

@@ -792,7 +792,162 @@ same("checked today", (rt.checked_today([{"created": date.today().isoformat() + 
 print("Rank tracker: OK")
 
 # ---------------------------------------------------------------------------
-# 12. House rules in every project file: no em dashes, no double slashes
+# 12. Schema checker, on the sample page in tests/fixtures_schema.py (expected findings listed at its top)
+# ---------------------------------------------------------------------------
+
+import fixtures_schema as FS
+import schema_check as sc
+
+SCHEMA_ORG = HTTPS + "schema.org"
+same("vocabulary: schema.org 30.1, built from schema.org's own files", sc.vocab()["version"], "30.1")
+same("a Dentist is a LocalBusiness, an Organization, a Place and a Thing",
+     {"LocalBusiness", "Organization", "Place", "Thing"} <= sc.lineage("Dentist"), True)
+same("names written any way schema.org allows", [sc.term(x) for x in (
+    SCHEMA_ORG + "/LocalBusiness", "http:" + "/" * 2 + "schema.org/LocalBusiness", "schema:LocalBusiness", "LocalBusiness")],
+     [("LocalBusiness", False)] * 4)
+same("another vocabulary's term is left alone", sc.term("http:" + "/" * 2 + "purl.org/dc/terms/title")[1], True)
+same("@context read", [sc.context_of(c) for c in (SCHEMA_ORG, "http:" + "/" * 2 + "schema.org/", {"@vocab": SCHEMA_ORG + "/"},
+                                                  [SCHEMA_ORG, {"x": "y"}], HTTPS + "example.org/terms/", None)],
+     ["schema", "schema", "schema", "schema", "other", None])
+same("misspelt and wrongly capitalised names found", (sc.known_as("postalcode", sc.vocab()["properties"]),
+                                                     sc.known_as("LocalBuisness", sc.vocab()["types"]),
+                                                     sc.known_as("phone", sc.vocab()["properties"])),
+     ("postalCode", "LocalBusiness", None))
+same("values that fit what schema.org expects", [sc.literal_problem(v, r) for v, r in [
+    ("2026-10-13", ["Date"]), ("2026-10", ["Date"]), ("2026-10-13T09:30:00+01:00", ["Date", "DateTime"]),
+    ("2026-10-13T09:30Z", ["DateTime"]), ("08:00", ["Time"]), ("Monday", ["DayOfWeek"]),
+    (SCHEMA_ORG + "/Monday", ["DayOfWeek"]), ("InStock", ["ItemAvailability"]), ("15", ["Integer"]),
+    ("4.5", ["Number"]), (12, ["Integer"]), ("true", ["Boolean"]), (False, ["Boolean"]),
+    ("Dr. Lee", ["Organization", "Person"]), (55416, ["Text"]), ("anything", ["Text", "Date"])]], [None] * 16)
+same("values that don't", [sc.literal_problem(v, r) for v, r in [
+    ("March 2010", ["Date"]), ("2026-02-30", ["Date"]), ("2026-10-13 09:30", ["DateTime"]), ("Mondays", ["DayOfWeek"]),
+    ("InStock", ["DayOfWeek"]), ("15 reviews", ["Integer"]), (4.5, ["Integer"]), ("yes", ["Boolean"]),
+    (2010, ["Date"]), (True, ["Number"])]],
+     ['"March 2010" isn\'t a date like 2026-10-13', '"2026-02-30" isn\'t a date like 2026-10-13',
+      '"2026-10-13 09:30" isn\'t a date and time like 2026-10-13T09:30',
+      '"Mondays" isn\'t one of schema.org\'s DayOfWeek values (like Friday, Monday, PublicHolidays)',
+      "InStock is one of schema.org's ItemAvailability values, not a DayOfWeek value",
+      '"15 reviews" isn\'t a whole number', "4.5 isn't a whole number, which schema.org expects (Integer)",
+      '"yes" isn\'t true or false', "a number where schema.org expects Date", "true or false where schema.org expects Number"])
+
+sample = sc.check_code(FS.PAGE, url=FS.SITE + "schema-sample")
+s = sc.summary(sample)
+same("items found: 5 JSON-LD (3 in one @graph, the broken block gives none), 1 Microdata, 1 RDFa",
+     (s["items"], s["formats"]), (7, {"JSON-LD": 5, "Microdata": 1, "RDFa": 1}))
+same("items in page order, with their types and lines",
+     [(i["format"], i["types"], i["line"]) for i in sample["items"]],
+     [("JSON-LD", ["Dentist"], 6), ("JSON-LD", ["WebSite"], 30), ("JSON-LD", ["BreadcrumbList"], 30),
+      ("JSON-LD", ["LocalBuisness"], 30), ("JSON-LD", ["Thing"], 43), ("Microdata", ["Product"], 48),
+      ("RDFa", ["Person"], 60)])
+same("the other vocabulary's item is listed, not checked", (sample["items"][4]["vocab"], sample["items"][4]["issues"]),
+     ("other", []))
+same("types on the page, and with nested items", (s["types"], s["all_types"]), (
+    ["BreadcrumbList", "Dentist", "LocalBuisness", "Person", "Product", "WebSite"],
+    ["AggregateRating", "BreadcrumbList", "City", "Dentist", "ListItem", "LocalBuisness", "Offer",
+     "OpeningHoursSpecification", "Person", "PostalAddress", "Product", "WebSite"]))
+found_issues = [(i["Severity"], i["Where"]) for it in sample["items"] for i in it["issues"]] + \
+               [(i["Severity"], i["Where"]) for i in sample["page_issues"]]
+same("every error and warning, and where", sorted(found_issues), sorted([
+    ("Error", "1. Dentist › phone"), ("Error", "1. Dentist › address › postalcode"), ("Error", "1. Dentist › author"),
+    ("Error", "4. LocalBuisness"), ("Error", "JSON-LD block on line 38"), ("Error", "6. Product › reviewCount"),
+    ("Error", "Microdata on line 59"),
+    ("Warning", "1. Dentist › foundingDate"), ("Warning", "1. Dentist › openingHoursSpecification (2) › dayOfWeek"),
+    ("Warning", "1. Dentist › serviceArea"), ("Warning", "6. Product › offers › priceValidUntil"),
+    ("Warning", "6. Product › brand"), ("Warning", "7. Person › birthDate")]))
+same("7 errors, 6 warnings", (s["errors"], s["warnings"]), (7, 6))
+msgs = {i["Where"]: i["Message"] for it in sample["items"] for i in it["issues"]}
+msgs.update({i["Where"]: i["Message"] for i in sample["page_issues"]})
+same("the messages", [msgs[w] for w in ("1. Dentist › address › postalcode", "1. Dentist › author", "4. LocalBuisness",
+                                        "6. Product › brand", "1. Dentist › serviceArea", "JSON-LD block on line 38")], [
+    "postalcode isn't a schema.org property. Schema.org has postalCode.",
+    "author isn't a property of Dentist in schema.org. It belongs to CreativeWork or Rating.",
+    "LocalBuisness isn't a schema.org type. Schema.org has LocalBusiness.",
+    "brand holds a Person, but schema.org expects Brand or Organization.",
+    "serviceArea has been replaced in schema.org by areaServed.",
+    "The block isn't valid JSON, so none of it can be read: Expecting ',' delimiter at line 41, character 20."])
+rows = {r["Property"]: r["Value"] for r in sample["items"][0]["rows"]}
+same("an item's properties, nested ones included", (rows["address"], rows["address › postalcode"],
+                                                    rows["openingHoursSpecification (1) › dayOfWeek"]),
+     ("(PostalAddress)", "55416", SCHEMA_ORG + "/Monday"))
+product = {r["Property"]: r["Value"] for r in sample["items"][5]["rows"]}
+same("Microdata values from the right attribute: meta content, link href, text",
+     (product["offers › price"], product["offers › availability"], product["name"], product["brand › name"]),
+     ("49.00", SCHEMA_ORG + "/InStock", "Teeth whitening kit", "Dr. Lee"))
+person = {r["Property"]: r["Value"] for r in sample["items"][6]["rows"]}
+same("RDFa values: text and link", (person["name"], person["url"]), ("Dr. Ann Lee", FS.SITE + "team/ann-lee"))
+same("the JSON-LD code is kept to show", '"@type": "Dentist"' in sample["items"][0]["code"], True)
+
+referenced = sc.check_code(f'<div itemscope itemtype="{SCHEMA_ORG}/LocalBusiness" itemref="contact">'
+                           '<span itemprop="name">Clean Co</span></div>'
+                           '<p id="contact"><span itemprop="telephone">555 0100</span></p>')
+same("itemref pulls properties in from elsewhere, and they aren't stray",
+     ([r["Property"] for r in referenced["items"][0]["rows"]], referenced["page_issues"]), (["name", "telephone"], []))
+pasted = sc.check_code('{"@context": "' + SCHEMA_ORG + '", "@type": "LocalBusiness", "telphone": "X"}', source="code")
+same("pasted JSON-LD on its own is read", (pasted["items"][0]["types"], [i["Message"] for i in pasted["items"][0]["issues"]]),
+     (["LocalBusiness"], ["telphone isn't a schema.org property. Schema.org has telephone."]))
+no_context = sc.check_code('{"@type": "LocalBusiness", "name": "X"}')
+same("no @context: not read as schema.org", [i["Message"] for i in no_context["items"][0]["issues"]],
+     ["No @context, so the types and properties can't be read as schema.org."])
+same("a plain value where an item is expected is accepted, as schema.org allows (Yoast writes image widths this way)",
+     [sc.literal_problem(v, ["Distance", "QuantitativeValue"]) for v in (1200, "1200 px", True)], [None, None, None])
+action = sc.check_code('{"@context": "' + SCHEMA_ORG + '", "@type": "WebSite", "potentialAction": {"@type": "SearchAction", '
+                       '"target": "x", "query-input": "required name=q", "nonsense-input": "y", "result-output": '
+                       '{"@type": "PropertyValueSpecification", "valueName": "r"}, "object-input": {"@type": "Place"}}}')
+same("action annotations like query-input follow their property; made-up ones don't",
+     [(i["Where"], i["Message"]) for i in action["items"][0]["issues"]],
+     [("1. WebSite › potentialAction › nonsense-input", "nonsense-input isn't a schema.org property."),
+      ("1. WebSite › potentialAction › object-input",
+       "object-input holds a Place, but schema.org expects PropertyValueSpecification.")])
+wiki_like = sc.check_code('<p><span typeof="mw:File"><a href="x">x</a></span><span typeof="mw:Extension/ref">1</span></p>'
+                         f'<div vocab="{SCHEMA_ORG}/" typeof="Person"><span property="name">A</span></div>')
+same("RDFa from other vocabularies is counted, not listed", ([i["types"] for i in wiki_like["items"]],
+     wiki_like["extra"]["other_rdfa"]), ([["Person"]], 2))
+same("decimal text where a whole number is expected", sc.literal_problem("4.5", ["Integer"]), '"4.5" isn\'t a whole number')
+same("capitalisation alone is matched", sc.known_as("localbusiness", sc.vocab()["types"]), "LocalBusiness")
+mixed = sc.check_code(f'<body><div itemscope itemtype="{SCHEMA_ORG}/Person"><span itemprop="name">A</span></div>\n'
+                      f'<script type="application/ld+json">{{"@context": "{SCHEMA_ORG}", "@type": "Thing"}}</script></body>')
+same("items listed in page order, whatever the format", [i["format"] for i in mixed["items"]], ["Microdata", "JSON-LD"])
+untyped = sc.check_code('{"@context": "' + SCHEMA_ORG + '", "name": "X"}')
+same("an item with no type", [i["Message"] for i in untyped["items"][0]["issues"]],
+     ["No type is given, so schema.org can't say what this item is."])
+same("a clean page has no issues", (sc.summary(sc.check_code(FS.CLEAN))["errors"], sc.summary(sc.check_code(FS.CLEAN))["warnings"]), (0, 0))
+same("a page without structured data", sc.summary(sc.check_code(FS.NONE))["items"], 0)
+same("pending and retired terms pointed out", sorted(i["Message"] for i in sc.check_code(
+    '{"@context": "' + SCHEMA_ORG + '", "@type": "ConferenceEvent", "name": "X", "stupidProperty": "y"}')["items"][0]["issues"]),
+     ["ConferenceEvent is a pending schema.org type: proposed, and may still change.",
+      "stupidProperty is a retired schema.org property.",
+      "stupidProperty isn't a property of ConferenceEvent in schema.org. It belongs to StupidType or Vehicle."])
+
+# Reading pages (simulated web in tests/harness.py)
+final, code = sc.fetch("clientdental.com/old-schema-page")
+same("https added, redirect followed", (final, "Dentist" in code), (FS.SITE + "schema-sample", True))
+page_record = sc.check_page(FS.SITE + "old-schema-page")
+same("the record keeps both addresses", (page_record["extra"]["url"], page_record["extra"]["requested"], page_record["cost"]),
+     (FS.SITE + "schema-sample", FS.SITE + "old-schema-page", 0.0))
+for address, why in ((FS.SITE + "blocked", "The site answered with HTTP 403. Some sites turn away automated visits"),
+                     (FS.SITE + "file.pdf", "That address isn't a web page (it's application/pdf)."),
+                     ("", "Paste the page's address first.")):
+    try:
+        sc.fetch(address)
+        same(f"{address} refused", "read", "refused")
+    except sc.FetchError as err:
+        has(f"refused: {address or 'empty'}", str(err), why)
+harness.QUEUE["/slow"] = [requests.exceptions.Timeout()]
+try:
+    sc.fetch(FS.SITE + "slow")
+    same("timeout refused", "read", "refused")
+except sc.FetchError as err:
+    has("a slow page", str(err), "The page took more than 30 seconds to answer.")
+same("text decoded in the page's character set", (sc.decode("café".encode("utf-8"), "text/html"),
+                                                  sc.decode("café".encode("latin-1"), "text/html; charset=ISO-8859-1"),
+                                                  sc.decode(b'<meta charset="windows-1252">caf\xe9', "")[-4:]),
+     ("café", "café", "café"))
+for i in [i for it in sample["items"] for i in it["issues"]] + sample["page_issues"]:
+    identifies_only("schema " + i["Where"], i["Message"])
+print("Schema checker: OK")
+
+# ---------------------------------------------------------------------------
+# 13. House rules in every project file: no em dashes, no double slashes
 # ---------------------------------------------------------------------------
 
 EM_DASH = chr(0x2014)

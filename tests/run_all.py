@@ -1,6 +1,6 @@
 """Run every dashboard test against simulated DataForSEO and Teamwork data. No credit is used.
 
-    python tests/run_all.py
+    py tests/run_all.py
 
 Each test runs in its own temporary data folder, so real saved reports are never touched.
 """
@@ -12,7 +12,7 @@ from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
 ORDER = ["test_rules.py", "test_v2_full.py", "test_audits.py", "test_teamwork.py", "test_tw_owner.py", "test_lg.py",
-         "test_lg2.py", "test_lists_and_credit.py", "test_gbp.py", "test_rank.py"]
+         "test_lg2.py", "test_lists_and_credit.py", "test_gbp.py", "test_rank.py", "test_schema.py"]
 
 
 def main():
