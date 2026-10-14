@@ -43,8 +43,8 @@ sandbox_pid = list(rt.load_projects())[0]
 same("new project picked", at.selectbox(key="rank_pid").value, sandbox_pid)
 has("Sandbox estimate: 2 keywords x 2 pages x $0.0006", estimate(at), "On Live this check would cost about $0.0024.")
 at.button(key="rank_go").click().run(); ok(at, "sandbox check")
-# The sample results page has www.client.com at #1
-same("Sandbox check results", metrics(at), [("Average position", "1.0", ""), ("In the top 3", "2 of 2", ""),
+# The sample results page has www.client.com as the first organic result, below another site's featured snippet: #2
+same("Sandbox check results", metrics(at), [("Average position", "2.0", ""), ("In the top 3", "2 of 2", ""),
                                             ("In the top 10", "2 of 2", ""), ("In the top 20", "2 of 2", "")])
 same("nothing was sent to the paid queue", posts(), [])
 
@@ -83,14 +83,15 @@ same("same day: the repeat guard is on", (any("already checked today" in i.value
                                           at.button(key="rank_go").disabled), (True, True))
 at.checkbox(key="rank_again").check().run()
 at.button(key="rank_go").click().run(); ok(at, "check 2")
-# Check 2 positions: 3, 9, 18, (lost), 2
-same("second check, with changes", metrics(at), [("Average position", "8.0", "+1.5"), ("In the top 3", "2 of 5", "+1"),
+# Check 2 positions: 3, 9, 18, (lost), 1 (the client holds the featured snippet); average 31 / 4 = 7.75, shown 7.8
+same("second check, with changes", metrics(at), [("Average position", "7.8", "+1.3"), ("In the top 3", "2 of 5", "+1"),
                                                  ("In the top 10", "3 of 5", "no change"),
                                                  ("In the top 20", "4 of 5", "no change")])
 kw = table(at, "Change")
 same("what moved per keyword", list(zip(kw["Keyword"], kw["Change"])), [
     ("dentist st louis park", "Up 2"), ("emergency dentist", "Up 3"), ("teeth whitening", "New"),
-    ("dental implants", "Lost"), ("invisalign", "Same")])
+    ("dental implants", "Lost"), ("invisalign", "Up 1")])
+same("the featured snippet is shown against its keyword", dict(zip(kw["Keyword"], kw["Snippet"]))["invisalign"], "Yes")
 same("history has both checks", len(table(at, "Top 10")), 2)
 same("most common competing domain", table(at, "Domain").iloc[0].tolist()[:2], ["rival1.com", 5])
 

@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -82,11 +83,16 @@ same("F Related searches endpoint used", "related_keywords" in [c[0] for c in ha
 at.switch_page("views/serp.py"); at.run(); ok(at, "serp page")
 at.text_input(key="serp_kw").input("emergency dentist"); at.text_input(key="serp_hl").input("client.com")
 at.button(key="FormSubmitter:serp_form-Check").click().run(); ok(at, "serp")
-# Sample page: 3 organic results, 123,000,000 results, 4 features besides organic, www.client.com at #1
+# Sample page: 3 organic results, 123,000,000 results, 5 features besides organic (one a featured snippet held by
+# healthinfo.org), so www.client.com, the first organic result, is position 2 as Google counts it
 same("G SERP numbers", [(m.label, m.value) for m in at.metric], [
-    ("Organic results checked", "3"), ("Google's result count", "123M"), ("Search features", "4"),
-    ("Best spot for client.com", "#1")])
+    ("Organic results checked", "3"), ("Google's result count", "123M"), ("Search features", "5"),
+    ("Best spot for client.com", "#2")])
 page = " ".join(m.value for m in at.markdown)
+same("G the featured snippet is listed first, labelled, then the organic results from 2",
+     re.findall(r'serp-rank">(\d+)</div><div><div class="serp-crumb">(<span class="tag saved">Featured snippet</span> )?([^<]+)', page),
+     [("1", '<span class="tag saved">Featured snippet</span> ', "healthinfo.org"), ("2", "", "client.com &gt; emergency"),
+      ("3", "", "other.com"), ("4", "", "other.com")])
 same("G a javascript: address is never turned into a link", 'href="javascript' in page, False)
 has("G result titles are shown as text, not run as HTML", page, "Emergency Dentist &lt;24/7&gt;")
 at.switch_page("views/keywords.py"); at.run(); ok(at, "back")

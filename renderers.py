@@ -263,12 +263,14 @@ def render_keywords(record, ctx, spec=None, how=None):
 # SERP
 # ---------------------------------------------------------------------------
 
-def serp_card(item, highlight):
+def serp_card(item, highlight, position):
     url = item.get("url") or ""
-    title = html.escape(item.get("title") or url or "(no title)")
+    title = html.escape(item.get("title") or item.get("featured_title") or url or "(no title)")
     crumb = html.escape(item.get("breadcrumb") or item.get("domain") or "")
+    if item.get("type") == "featured_snippet":
+        crumb = '<span class="tag saved">Featured snippet</span> ' + crumb
     desc = html.escape(item.get("description") or "")
-    rank = item.get("rank_group") or ""
+    rank = position or ""
     mine = " mine" if highlight and core.domain_matches(item.get("domain"), highlight) else ""
     if url.lower().startswith(("http:", "https:")):
         title_html = f'<a class="serp-title" href="{html.escape(url, quote=True)}" target="_blank" rel="noopener">{title}</a>'
@@ -287,6 +289,8 @@ def render_serp(record, ctx, highlight=None, how=None):
     if highlight is None:
         highlight = (record.get("extra") or {}).get("highlight", "")
     organic = [i for i in items if i.get("type") == "organic"]
+    listings = core.web_listings(items)  # featured snippet and organic results, numbered as Google counts them
+    snippet = any(i.get("type") == "featured_snippet" for _, i in listings)
     features = result.get("item_types") or sorted({i.get("type") for i in items if i.get("type")})
 
     with st.container(key=f"kpis-{ctx}"):
@@ -295,9 +299,12 @@ def render_serp(record, ctx, highlight=None, how=None):
         c2.metric("Google's result count", core.fmt_compact(result.get("se_results_count")))
         c3.metric("Search features", core.fmt_int(len([f for f in features if f != "organic"])))
         if highlight:
-            mine = [i for i in organic if core.domain_matches(i.get("domain"), highlight)]
+            mine = [(pos, i) for pos, i in listings if core.domain_matches(i.get("domain"), highlight)]
             c4.metric(f"Best spot for {core.clean_domain(highlight)}",
-                      f"#{mine[0].get('rank_group')}" if mine else "Not in results")
+                      (f"#{mine[0][0]}" + (" (featured snippet)" if mine[0][1].get("type") == "featured_snippet" else ""))
+                      if mine else "Not in results",
+                      help="Counted as Google counts it: a featured snippet is position 1 and the results below it "
+                           "move down one.")
         else:
             c4.metric("Your domain", "n/a", help="Add a domain under Highlight to see where it ranks")
 
@@ -308,8 +315,9 @@ def render_serp(record, ctx, highlight=None, how=None):
 
     left, right = st.columns([3, 2], gap="medium")
     with left, ui.card(f"serp-organic-{ctx}"):
-        ui.card_title("Organic results", f"{len(organic)} results, as Google showed them")
-        cards = "".join(serp_card(i, highlight) for i in organic)
+        ui.card_title("Organic results", f"{len(organic)} results, as Google showed them"
+                      + (". The featured snippet counts as position 1, as Google counts it." if snippet else ""))
+        cards = "".join(serp_card(i, highlight, pos) for pos, i in listings)
         st.markdown(f'<div class="serp-list">{cards}</div>', unsafe_allow_html=True)
     with right:
         local = [i for i in items if i.get("type") == "local_pack"]
@@ -332,7 +340,7 @@ def render_serp(record, ctx, highlight=None, how=None):
             with ui.card(f"serp-related-{ctx}"):
                 st.markdown("**Related searches**")
                 st.markdown("\n".join(f"- {r}" for r in related))
-        domains = pd.Series([i.get("domain") for i in organic if i.get("domain")]).value_counts().reset_index()
+        domains = pd.Series([i.get("domain") for _, i in listings if i.get("domain")]).value_counts().reset_index()
         if not domains.empty:
             domains.columns = ["Domain", "Results"]
             repeat = domains[domains["Results"] > 1]
@@ -342,9 +350,10 @@ def render_serp(record, ctx, highlight=None, how=None):
                     st.dataframe(repeat, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-repeat")
 
     table = pd.DataFrame([{
-        "Position": i.get("rank_group"), "Domain": i.get("domain"), "Title": i.get("title"),
+        "Position": pos, "Result": "Featured snippet" if i.get("type") == "featured_snippet" else "Organic",
+        "Domain": i.get("domain"), "Title": i.get("title") or i.get("featured_title"),
         "URL": i.get("url"), "Description": i.get("description"),
-    } for i in organic])
+    } for pos, i in listings])
     with ui.card(f"serp-table-{ctx}"), st.expander("Organic results as a table"):
         st.dataframe(table, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-serptable",
                      column_config={"URL": st.column_config.LinkColumn()})

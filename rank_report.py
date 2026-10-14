@@ -71,30 +71,34 @@ def render_report(project, checks, ctx):
 
 def keywords_tab(rows, depth, latest, ctx):
     df = pd.DataFrame(rows)
-    for col in ("Best", "URL", "Trend", "Local pack", "Features", "Error"):
+    for col in ("Best", "URL", "Trend", "Snippet", "Local pack", "Features", "Error"):
         if col not in df.columns:
             df[col] = None
     df["Change"] = [change_text(r, depth) for r in rows]
     # Blank cells, not the word None, where a keyword doesn't rank
     for col in ("Position", "Best"):
         df[col] = pd.to_numeric(df[col], errors="coerce")
-    for col in ("URL", "Local pack"):
+    for col in ("URL", "Snippet", "Local pack"):
         df[col] = df[col].fillna("")
     df["Features"] = df["Features"].apply(lambda v: v if isinstance(v, list) else [])
-    view = df[["Keyword", "Position", "Change", "Best", "Trend", "URL", "Local pack", "Features"]]
+    view = df[["Keyword", "Position", "Change", "Best", "Trend", "URL", "Snippet", "Local pack", "Features"]]
     styled = view.style.map(lambda v: f"color: {CHANGE_COLORS[v.split()[0]]}; font-weight: 600"
                             if isinstance(v, str) and v and v.split()[0] in CHANGE_COLORS else "", subset=["Change"])
     st.dataframe(styled, hide_index=True, width="stretch", key=f"{ctx}-{latest['key']}-rankkw",
                  height=min(42 + 35 * len(view), 560),
                  column_config={
                      "Keyword": st.column_config.TextColumn(width="medium"),
-                     "Position": st.column_config.NumberColumn("Pos.", format="%d", width="small",
-                                                               help=f"Empty: not in the top {depth} results"),
+                     "Position": st.column_config.NumberColumn(
+                         "Pos.", format="%d", width="small",
+                         help=f"Counted as Google counts it: a featured snippet is position 1 and the results below it "
+                              f"move down one. Empty: not in the top {depth} results"),
                      "Change": st.column_config.TextColumn(width="small", help="Since the check before"),
                      "Best": st.column_config.NumberColumn(format="%d", width="small", help="Best position in any check"),
                      "Trend": st.column_config.LineChartColumn(width="small", y_min=0, y_max=depth,
                                                                help="Position over the checks. Up is better."),
                      "URL": st.column_config.LinkColumn("Ranking page", width="medium"),
+                     "Snippet": st.column_config.TextColumn("Featured snippet", width="small",
+                                                            help="The site holds the featured snippet, counted as position 1"),
                      "Local pack": st.column_config.TextColumn(width="small", help="The site also shows in the map pack"),
                      "Features": st.column_config.ListColumn("On the results page", width="medium"),
                  })

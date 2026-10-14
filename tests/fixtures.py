@@ -15,9 +15,12 @@ KW_IDEAS = ok([{"total_count": 1200, "items_count": 3, "items": [kw("teeth white
 RELATED = ok([{"total_count": 80, "items": [{"keyword_data": kw("dental implants", 60500, 70), "depth": 0, "related_keywords": []},
                                              {"keyword_data": kw("implant cost", 12100, 40), "depth": 1}]}])
 SERP = ok([{"keyword": "emergency dentist", "se_results_count": 123000000,
-            "item_types": ["local_pack", "organic", "people_also_ask", "related_searches", "ai_overview"],
+            "item_types": ["local_pack", "featured_snippet", "organic", "people_also_ask", "related_searches", "ai_overview"],
             "items": [
                 {"type": "local_pack", "rank_group": 1, "title": "Smile Co", "domain": "smileco.com", "rating": {"value": 4.8, "votes_count": 210}},
+                # Another site holds the featured snippet: it's position 1, so www.client.com (organic #1) is position 2
+                {"type": "featured_snippet", "rank_group": 1, "domain": "healthinfo.org", "title": "When to see an emergency dentist",
+                 "url": "https:" + "/" * 2 + "healthinfo.org/emergency-dentist", "description": "See a dentist the same day if..."},
                 {"type": "organic", "rank_group": 1, "domain": "www.client.com", "title": "Emergency Dentist <24/7>", "url": "https:" + "/" * 2 + "www.client.com/emergency", "breadcrumb": "client.com > emergency", "description": "Same day & walk-in."},
                 {"type": "organic", "rank_group": 2, "domain": "other.com", "title": "Other", "url": "javascript:alert(1)", "description": "x"},
                 {"type": "organic", "rank_group": 3, "domain": "other.com", "title": "Other 2", "url": "https:" + "/" * 2 + "other.com/b", "description": "y"},

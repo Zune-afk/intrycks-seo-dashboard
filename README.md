@@ -69,6 +69,8 @@ Type a keyword and press **Check**. Optional extras:
 - **Device**: desktop or mobile.
 - **Highlight a domain**: that domain's results turn yellow and its best position shows at the top.
 
+Positions are counted the way Google counts them: when the page has a featured snippet (the answer box above the results), the snippet is position 1, listed first and labelled, and the results below it move down one. Google stopped repeating the snippet's page in the results below it in January 2020, and Search Console counts it as position 1.
+
 ## Competitors and gap
 
 1. Type the client's domain and press **Find**. The bar in each row shows how many keywords that competitor shares with the client.
@@ -85,7 +87,8 @@ Tracks where a client's site ranks in Google for its keywords, one check at a ti
 
 **Reading the results**
 - **Average position**, and how many keywords are in the **top 3**, **top 10** and anywhere in the results checked, each compared with the check before.
-- **Keywords**: each keyword's position, what changed (Up, Down, New, Lost), its best position so far, a small trend line (up is better), the ranking page, whether the site is also in the map pack, and what else is on the results page. **Download positions** exports it.
+- **Keywords**: each keyword's position, what changed (Up, Down, New, Lost), its best position so far, a small trend line (up is better), the ranking page, whether the site holds the featured snippet, whether it's also in the map pack, and what else is on the results page. **Download positions** exports it.
+- **Featured snippets**: a site holding the featured snippet ranks 1, and the results below it move down one, the way Google and Search Console count it (Google doesn't repeat the snippet's page below it, so counting organic results only would show the site as not ranking).
 - **History**: average position and top 3/top 10 counts over every check. **Movers**: the biggest gains and drops. **Competing domains**: the sites that show up most in the top 10 for these keywords.
 
 **Edit project** changes the keywords from the next check on, or deletes the project (its saved checks stay in Saved reports). Country, city, device and depth stay fixed so checks compare like with like; for different settings, create another project. In Sandbox, checks use sample results and disappear when the dashboard closes.

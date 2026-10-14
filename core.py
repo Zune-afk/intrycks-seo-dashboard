@@ -60,6 +60,26 @@ SERP_FEATURE_NAMES = {
     "answer_box": "Answer box",
 }
 
+def web_listings(items):
+    """(position, item) for each featured snippet and organic result on a results page, in page order, numbered the
+    way Google counts its web listings. Since January 2020 Google counts a featured snippet as one of the page's
+    listings and doesn't repeat that page below it, so the snippet is position 1 and the organic results after it
+    move down one, as in Search Console. DataForSEO numbers organic results without the snippet (rank_group)."""
+    out, snippets, organic = [], 0, 0
+    for item in items or []:
+        kind = (item or {}).get("type")
+        if kind == "featured_snippet":
+            snippets += 1
+            position = (out[-1][0] if out else 0) + 1
+        elif kind == "organic":
+            organic += 1
+            position = (item.get("rank_group") or organic) + snippets
+        else:
+            continue
+        out.append((position, item))
+    return out
+
+
 POSITION_BUCKETS = [
     ("1", "pos_1"), ("2-3", "pos_2_3"), ("4-10", "pos_4_10"), ("11-20", "pos_11_20"),
     ("21-30", "pos_21_30"), ("31-40", "pos_31_40"), ("41-50", "pos_41_50"), ("51-60", "pos_51_60"),

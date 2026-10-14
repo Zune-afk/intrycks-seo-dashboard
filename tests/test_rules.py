@@ -750,6 +750,23 @@ same("position, ranking page, map pack and page features (www. counts as the cli
      (3, HTTPS + "www.clientdental.com/dentist-st-louis-park/", True, ["local_pack"]))
 same("the top 10 skips nobody", [t["domain"] for t in res["top"]][:4], ["rival1.com", "rival2.com", "clientdental.com", "rival4.com"])
 same("not in the results", rt.parse_serp(result_of(FRK.serp("dental implants", 2)), "clientdental.com")["position"], None)
+same("listings numbered as Google counts them: the featured snippet is 1, organic results after it move down one",
+     [(pos, i["domain"]) for pos, i in core.web_listings([
+         {"type": "local_pack", "rank_group": 1, "domain": "map.com"},
+         {"type": "featured_snippet", "rank_group": 1, "domain": "a.com"},
+         {"type": "organic", "rank_group": 1, "domain": "b.com"}, {"type": "organic", "rank_group": 2, "domain": "c.com"},
+         {"type": "people_also_ask", "rank_group": 1},
+         {"type": "organic", "rank_group": 3, "domain": "d.com"}])],
+     [(1, "a.com"), (2, "b.com"), (3, "c.com"), (4, "d.com")])
+same("no featured snippet: DataForSEO's organic numbering as it is",
+     [pos for pos, _ in core.web_listings([{"type": "organic", "rank_group": n} for n in (1, 2, 3)])], [1, 2, 3])
+snip = rt.parse_serp(result_of(FRK.serp("invisalign", 2)), "clientdental.com")
+same("the client holds the featured snippet: position 1, marked as the snippet, its page as the URL",
+     (snip["position"], snip["snippet"], snip["url"], snip["features"]),
+     (1, True, HTTPS + "www.clientdental.com/invisalign/", ["featured_snippet"]))
+same("and the top 10 is the client, then rival1 to rival9", [(t["domain"], t["position"]) for t in snip["top"]],
+     [("clientdental.com", 1)] + [(f"rival{n}.com", n + 1) for n in range(1, 10)])
+same("a normal organic ranking isn't marked as the snippet", res["snippet"], False)
 same("no results at all (40102)", (rt.parse_serp([], "clientdental.com")["position"], rt.parse_serp([], "x.com")["top"]),
      (None, []))
 
@@ -766,22 +783,26 @@ rows = {r["Keyword"]: r for r in rt.keyword_rows(tracked, [first, second])}
 same("each keyword: now, movement, places gained, best", {k: (r["Position"], r["Status"], r["Change"], r.get("Best"))
                                                           for k, r in rows.items()}, {
     "dentist st louis park": (3, "Up", 2, 3), "emergency dentist": (9, "Up", 3, 9), "teeth whitening": (18, "New", None, 18),
-    "dental implants": (None, "Lost", None, 7), "invisalign": (2, "Same", 0, 2),
+    "dental implants": (None, "Lost", None, 7), "invisalign": (1, "Up", 1, 1),
     "dental crowns": (None, "Not checked yet", None, None)})
 same("trend: 21 minus the position, 0 when not found (up is better)",
      (rows["dentist st louis park"]["Trend"], rows["dental implants"]["Trend"]), ([16, 18], [14, 0]))
 same("map pack and page features", (rows["dentist st louis park"]["Local pack"], rows["teeth whitening"]["Features"]),
      ("Yes", ["AI overview"]))
+same("featured snippet held, and shown", (rows["invisalign"]["Snippet"], rows["invisalign"]["Features"],
+                                          rows["dentist st louis park"]["Snippet"]), ("Yes", ["Featured snippet"], ""))
 same("first check: 5, 12, 7, 2 found", rt.check_summary(first), {"checked": 5, "found": 4, "top3": 1, "top10": 3, "average": 6.5})
-same("second check: 3, 9, 18, 2 found", rt.check_summary(second), {"checked": 5, "found": 4, "top3": 2, "top10": 3, "average": 8.0})
-same("movement counts", rt.movement_counts(list(rows.values())), {"Up": 2, "Down": 0, "New": 1, "Lost": 1, "Same": 1})
+same("second check: 3, 9, 18 and 1 (the featured snippet) found; average 31 / 4 = 7.75",
+     rt.check_summary(second), {"checked": 5, "found": 4, "top3": 2, "top10": 3, "average": 7.8})
+same("movement counts", rt.movement_counts(list(rows.values())), {"Up": 3, "Down": 0, "New": 1, "Lost": 1, "Same": 0})
 same("only one check: no movement yet", {r["Status"] for r in rt.keyword_rows(tracked, [first])}, {"", "Not checked yet"})
-# In the second check the client holds positions 3, 9 and 2 within the top 10, so rival3, rival9 and rival2 each miss
-# one keyword; every other rivalN is at position N for all 5 keywords.
+# Second check: the client holds organic positions 3 and 9, so rival3 and rival9 each miss one keyword. For invisalign
+# the client holds the featured snippet (position 1), so every rivalN there is at N + 1 and rival10 falls to 11.
+# rival1: 1+1+1+1+2 = 6 / 5 = 1.2; rival3: 3+3+3+4 = 13 / 4 = 3.25, shown 3.2; rival9: 9+9+9+10 = 37 / 4 = 9.25, shown 9.2.
 same("competing domains in the top 10", [(r["Domain"], r["Keywords in top 10"], r["Average position"])
                                          for r in rt.competitors(second, "clientdental.com")],
-     [("rival1.com", 5, 1.0), ("rival4.com", 5, 4.0), ("rival5.com", 5, 5.0), ("rival6.com", 5, 6.0), ("rival7.com", 5, 7.0),
-      ("rival8.com", 5, 8.0), ("rival10.com", 5, 10.0), ("rival2.com", 4, 2.0), ("rival3.com", 4, 3.0), ("rival9.com", 4, 9.0)])
+     [("rival1.com", 5, 1.2), ("rival2.com", 5, 2.2), ("rival4.com", 5, 4.2), ("rival5.com", 5, 5.2), ("rival6.com", 5, 6.2),
+      ("rival7.com", 5, 7.2), ("rival8.com", 5, 8.2), ("rival3.com", 4, 3.2), ("rival9.com", 4, 9.2), ("rival10.com", 4, 10.0)])
 
 city = {"name": "Saint Louis Park,Minnesota,United States", "code": 1022762}
 pid = rt.create_project(" Client  Dental ", HTTPS + "www.ClientDental.com/", "Invisalign\ninvisalign\nteeth whitening",

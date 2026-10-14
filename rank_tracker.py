@@ -121,18 +121,22 @@ def request_location(project):
 # ---------------------------------------------------------------------------
 
 def parse_serp(result, domain):
-    """Where the domain sits in one Google results page (organic positions, as Semrush and Ahrefs count them)."""
+    """Where the domain sits in one Google results page. Positions count the web listings the way Google does
+    (core.web_listings): a featured snippet is position 1, so a site holding it ranks 1, and the results after it
+    move down one. The map pack is reported separately."""
     res = result[0] if result and result[0] else {}
     items = [i for i in res.get("items") or [] if i]
-    organic = [i for i in items if i.get("type") == "organic"]
-    mine = [i for i in organic if core.domain_matches(i.get("domain"), domain)]
+    listings = core.web_listings(items)
+    mine = [(pos, i) for pos, i in listings if core.domain_matches(i.get("domain"), domain)]
     local = [i for i in items if i.get("type") == "local_pack"]
-    return {"position": mine[0].get("rank_group") if mine else None,
-            "url": mine[0].get("url") if mine else None,
+    best = mine[0] if mine else (None, {})
+    return {"position": best[0],
+            "url": best[1].get("url"),
+            "snippet": best[1].get("type") == "featured_snippet",
             "pages_ranking": len(mine),
             "features": [t for t in res.get("item_types") or [] if t != "organic"],
             "in_local_pack": any(core.domain_matches(i.get("domain"), domain) for i in local),
-            "top": [{"domain": core.clean_domain(i.get("domain")), "position": i.get("rank_group")} for i in organic[:10]]}
+            "top": [{"domain": core.clean_domain(i.get("domain")), "position": pos} for pos, i in listings if pos <= 10]}
 
 
 def start_check(project):
@@ -285,6 +289,7 @@ def keyword_rows(project, checks):
         rows.append({"Keyword": kw, "Position": now, "Status": status, "Change": diff,
                      "Best": min(found) if found else None, "URL": res.get("url"),
                      "Trend": [(depth + 1 - p) if p else 0 for p in history],
+                     "Snippet": "Yes" if res.get("snippet") else "",
                      "Local pack": "Yes" if res.get("in_local_pack") else "",
                      "Features": [core.SERP_FEATURE_NAMES.get(f, f.replace("_", " ").capitalize()) for f in res.get("features") or []],
                      "Error": res.get("error")})
