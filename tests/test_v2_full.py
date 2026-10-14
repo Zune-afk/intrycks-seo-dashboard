@@ -99,14 +99,22 @@ at.switch_page("views/competitors.py"); at.run()
 at.text_input(key="comp_target").input("www.client.com")
 at.button(key="FormSubmitter:comp_form-Find").click().run(); ok(at, "comp")
 # One more than the 10 asked for, because the client's own domain comes back in the list and is hidden.
-same("I competitors request", last_task("competitors_domain"),
-     {"target": "client.com", "location_code": 2840, "language_code": "en", "limit": 11, "exclude_top_domains": True})
+same("I competitors request, Google's organic results only (DataForSEO counts ads too unless told)",
+     last_task("competitors_domain"),
+     {"target": "client.com", "location_code": 2840, "language_code": "en", "limit": 11, "exclude_top_domains": True,
+      "item_types": ["organic"]})
 comp = [d.value for d in at.dataframe if "Competitor" in d.value.columns][0]
 same("I competitors listed, without the client itself", list(comp["Competitor"]), ["rival.com", "rival2.com"])
+same("I a fresh search isn't marked as an older copy", any("saved before" in c.value for c in at.caption), False)
 at.text_input(key="gap_typed").input("rival.com")
 at.button(key="FormSubmitter:gap_form-Compare").click().run(); ok(at, "gap")
-same("I gap request", {k: v for k, v in last_task("domain_intersection").items() if k in ("target1", "target2", "intersections")},
-     {"target1": "rival.com", "target2": "client.com", "intersections": False})
+same("I gap request, organic results only",
+     {k: v for k, v in last_task("domain_intersection").items() if k in ("target1", "target2", "intersections", "item_types")},
+     {"target1": "rival.com", "target2": "client.com", "intersections": False, "item_types": ["organic"]})
+gap = [d.value for d in at.dataframe if "Their position" in d.value.columns][0]
+same("I gap keywords: the one where the competitor only had an ad is left out", list(gap["Keyword"]),
+     ["dentist open saturday"])
+has("I and the page says so", " ".join(c.value for c in at.caption), "Left out: 1 keyword where rival.com only had a Google ad.")
 
 # site audit replaces domain overview; live mode saves, then saved page lists it
 at.switch_page("views/site_audit.py"); at.run(); ok(at, "sa")

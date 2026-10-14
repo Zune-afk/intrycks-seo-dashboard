@@ -302,6 +302,23 @@ _, task, _, _ = ke.build_task("Matching terms", ["teeth whitening"], settings, {
 same("a SERP features filter loads SERP data", task.get("include_serp_info"), True)
 print("Keyword filters: OK")
 
+# Competitors and keyword gap: Google's organic results only. DataForSEO's default also counts Google Ads.
+import renderers
+
+rows_gap, ads = renderers.gap_rows({"result": result_of(F.GAP)})
+same("gap: the organic keyword kept, the ad-only one left out (tests/fixtures.py)",
+     ([(r["Keyword"], r["Their position"], r["Their traffic"]) for r in rows_gap], ads),
+     ([("dentist open saturday", 4, 88)], 1))
+same("which requests asked for organic results only", [renderers.organic_only(r) for r in (
+    {"payload": [{"target": "client.com", "item_types": ["organic"]}]},  # asked for organic only
+    {"payload": [{"target": "client.com"}]},                             # saved before the change
+    {"result": []})],                                                    # a site audit section: request not kept
+     [True, False, None])
+same("site audit competitors section, organic only",
+     sa.requests_for("competitors", "client.com", {"loc_code": 2840, "lang_code": "en"})["main"][1][0]["item_types"],
+     ["organic"])
+print("Competitors and gap: OK")
+
 # ---------------------------------------------------------------------------
 # 5. Local rank grid
 # ---------------------------------------------------------------------------

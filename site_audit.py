@@ -83,7 +83,8 @@ def requests_for(module, domain, m):
                            "order_by": ["ranked_serp_element.serp_item.etv,desc"]}])}
     if module == "competitors":
         return {"main": (f"{labs}/competitors_domain/live",
-                         [{"target": domain, **loc, "limit": 7, "exclude_top_domains": True}])}
+                         [{"target": domain, **loc, "limit": 7, "exclude_top_domains": True,
+                           "item_types": ["organic"]}])}
     if module == "backlinks":
         return {"main": ("/v3/backlinks/summary/live",
                          [{"target": domain, "include_subdomains": True, "rank_scale": "one_hundred"}])}

@@ -74,6 +74,8 @@ Type a keyword and press **Check**. Optional extras:
 1. Type the client's domain and press **Find**. The bar in each row shows how many keywords that competitor shares with the client.
 2. Tick the box next to a competitor to load it into step 2, or type one, then press **Compare**. You get the keywords the competitor ranks for and the client doesn't.
 
+Both use Google's organic results only, like Semrush's organic Keyword Gap and Ahrefs' Content Gap. Google Ads aren't counted (DataForSEO counts them unless told not to). Copies saved before 14 October 2026 may include ads; they say so, and a gap copy leaves out keywords where the competitor only had an ad.
+
 ## Rank tracker
 
 Tracks where a client's site ranks in Google for its keywords, one check at a time, so you can see what moved.

@@ -30,8 +30,10 @@ if searched:
         st.session_state.error_comp = "Type the client's domain first."
         st.session_state.pop("record_comp", None)
     else:
+        # Organic results only. Without item_types, DataForSEO also counts Google Ads (its default is organic and paid).
         task = {"target": target, "location_code": m["loc_code"], "language_code": m["lang_code"],
-                "limit": int(st.session_state.comp_rows) + 1, "exclude_top_domains": bool(st.session_state.comp_ex)}
+                "limit": int(st.session_state.comp_rows) + 1, "exclude_top_domains": bool(st.session_state.comp_ex),
+                "item_types": ["organic"]}
         core.execute("comp", "competitors", f"Competitors of {target} ({m['country']})",
                      "/v3/dataforseo_labs/google/competitors_domain/live", [task], extra={"target": target},
                      estimate=core.labs_estimate(task["limit"]))
@@ -66,7 +68,8 @@ with st.container(key="hero-gap"):
     g1, g2 = st.columns([2, 3], vertical_alignment="center")
     g1.slider("Gap keywords to load", 10, 200, step=10, key="gap_rows", persist_state="session")
     with g2:
-        ui.hint(f"Shows keywords the competitor ranks for and {target or 'the client'} doesn't rank for at all.")
+        ui.hint(f"Shows keywords the competitor ranks for in Google's organic results and {target or 'the client'} "
+                "doesn't rank for at all. Google Ads aren't counted.")
 
 gap_comp = core.clean_domain(st.session_state.get("gap_typed"))
 if gap_go:
@@ -76,7 +79,7 @@ if gap_go:
     else:
         task = {"target1": gap_comp, "target2": target, "intersections": False,
                 "location_code": m["loc_code"], "language_code": m["lang_code"],
-                "limit": int(st.session_state.gap_rows),
+                "limit": int(st.session_state.gap_rows), "item_types": ["organic"],
                 "order_by": ["keyword_data.keyword_info.search_volume,desc"]}
         core.execute("gap", "gap", f"Gap: {gap_comp} vs {target} ({m['country']})",
                      "/v3/dataforseo_labs/google/domain_intersection/live", [task],

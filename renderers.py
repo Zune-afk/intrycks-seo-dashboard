@@ -355,6 +355,38 @@ def render_serp(record, ctx, highlight=None, how=None):
 # Competitors and gap
 # ---------------------------------------------------------------------------
 
+OLD_COPY = ("This copy was saved before competitors and gaps were limited to Google's organic results, so its numbers "
+            "may also count Google Ads. Run it again for organic results only.")
+
+
+def organic_only(record):
+    """True when the request asked DataForSEO for organic results only, False for copies saved before that,
+    None when the request isn't kept with the record (as in a site audit section)."""
+    payload = record.get("payload") or []
+    if not payload or not isinstance(payload[0], dict):
+        return None
+    return payload[0].get("item_types") == ["organic"]
+
+
+def gap_rows(record):
+    """(rows, ads): the gap keywords, and how many were left out because the competitor only had a Google ad for
+    them. Requests ask for organic results only, so ads only turn up in copies saved before that."""
+    rows, ads = [], 0
+    for item in core.first_result(record).get("items") or []:
+        if not item:
+            continue
+        theirs = item.get("first_domain_serp_element") or {}
+        if theirs.get("type") not in (None, "organic"):
+            ads += 1
+            continue
+        row = ke.keyword_row(item)
+        row["Their position"] = theirs.get("rank_group")
+        row["Their traffic"] = round(theirs.get("etv") or 0)
+        row["Their URL"] = theirs.get("url")
+        rows.append(row)
+    return rows, ads
+
+
 def competitor_frame(record):
     result = core.first_result(record)
     target = core.clean_domain(result.get("target") or (record.get("extra") or {}).get("target"))
@@ -384,11 +416,13 @@ def render_competitors(record, ctx, how=None, selectable=False):
     config = {
         "Competitor": st.column_config.TextColumn(width="medium"),
         "Shared keywords": st.column_config.ProgressColumn(
-            min_value=0, max_value=top, format="%d", help="Keywords both domains rank for"),
+            min_value=0, max_value=top, format="%d", help="Keywords both domains rank for in Google's organic results"),
         "Avg position on shared": st.column_config.NumberColumn(format="%.1f"),
         "Their keywords": st.column_config.NumberColumn(format="localized"),
         "Their est. traffic": st.column_config.NumberColumn(format="localized", help="Estimated monthly organic visits"),
     }
+    if organic_only(record) is False:
+        st.caption(OLD_COPY)
     event = st.dataframe(df, hide_index=True, width="stretch", column_config=config,
                          key=f"{ctx}-{record['key']}-comp",
                          on_select="rerun" if selectable else "ignore",
@@ -402,21 +436,17 @@ def render_competitors(record, ctx, how=None, selectable=False):
 def render_gap(record, ctx, how=None):
     result = core.first_result(record)
     extra = record.get("extra") or {}
-    rows = []
-    for item in result.get("items") or []:
-        if not item:
-            continue
-        row = ke.keyword_row(item)
-        theirs = item.get("first_domain_serp_element") or {}
-        row["Their position"] = theirs.get("rank_group")
-        row["Their traffic"] = round(theirs.get("etv") or 0)
-        row["Their URL"] = theirs.get("url")
-        rows.append(row)
+    rows, ads = gap_rows(record)
+    competitor = extra.get("competitor", "the competitor")
+    if organic_only(record) is False:
+        st.caption(OLD_COPY)
+    if ads:
+        st.caption(f"Left out: {ads} keyword{'s' if ads != 1 else ''} where {competitor} only had a Google ad.")
     if not rows:
         ui.empty_state("No gap keywords", "This competitor doesn't rank for anything the client is missing in this market.")
         return
     df = pd.DataFrame(rows)
-    st.caption(f"Keywords {extra.get('competitor', 'the competitor')} ranks for and "
+    st.caption(f"Keywords {competitor} ranks for in Google's organic results and "
                f"{extra.get('client', 'your client')} doesn't. {core.fmt_int(result.get('total_count'))} in total.")
     view = keyword_table(df, record, ctx, record.get("label", "gap"),
                          extra_columns=["Their position", "Their traffic", "Their URL"],

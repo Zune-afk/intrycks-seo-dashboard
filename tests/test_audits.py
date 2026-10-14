@@ -60,6 +60,8 @@ same("SA requests for a full audit", sorted({c[0].split(".com", 1)[1] for c in h
     "/v3/domain_analytics/technologies/domain_technologies/live", "/v3/domain_analytics/whois/overview/live"])
 same("SA every request asked about client.com", {(c[1] or [{}])[0].get("target") for c in harness.CALLS[n0:] if c[1]
                                                  and "whois" not in c[0]}, {"client.com"})
+same("SA competitors from Google's organic results only",
+     [c[1][0].get("item_types") for c in harness.CALLS[n0:] if "competitors_domain" in c[0]], [["organic"]])
 sigs = [m.value for m in at.markdown if 'class="sig"' in m.value]
 import re
 titles = re.findall(r'sig-title">([^<]+)', " ".join(sigs))

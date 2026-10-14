@@ -33,7 +33,9 @@ COMP = ok([{"target": "client.com", "total_count": 3, "items": [
     {"domain": "rival.com", "avg_position": 8.333, "sum_position": 100, "intersections": 210, "full_domain_metrics": metrics(900), "metrics": metrics(210)},
     {"domain": "rival2.com", "avg_position": 14.1, "sum_position": 100, "intersections": 90, "full_domain_metrics": metrics(300), "metrics": metrics(90)}]}])
 GAP = ok([{"target1": "rival.com", "target2": "client.com", "total_count": 400, "items": [
-    {"keyword_data": kw("dentist open saturday", 1300, 25), "first_domain_serp_element": {"type": "organic", "rank_group": 4, "url": "https:" + "/" * 2 + "rival.com/sat", "etv": 88.2}, "second_domain_serp_element": None}]}])
+    {"keyword_data": kw("dentist open saturday", 1300, 25), "first_domain_serp_element": {"type": "organic", "rank_group": 4, "url": "https:" + "/" * 2 + "rival.com/sat", "etv": 88.2}, "second_domain_serp_element": None},
+    # Only a Google ad: comes back in copies saved before gaps were limited to organic results, and is left out
+    {"keyword_data": kw("dentist coupons", 880, 30), "first_domain_serp_element": {"type": "paid", "rank_group": 1, "url": "https:" + "/" * 2 + "rival.com/offer", "etv": 40.0}, "second_domain_serp_element": None}]}])
 OVERVIEW = ok([{"target": "client.com", "items": [{"se_type": "google", "location_code": 2840, "language_code": "en", "metrics": metrics(189)}]}])
 OVERVIEW_EMPTY = ok([{"target": "nothing.com", "items": []}])
 RANKED = ok([{"target": "client.com", "total_count": 189, "items": [
