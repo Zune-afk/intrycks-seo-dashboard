@@ -36,7 +36,7 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 - `localgrid.py` and `lg_report.py`: Local rank grid (Google Maps positions across a grid), Leaflet map.
 - `rank_tracker.py` and `rank_report.py`: Rank tracker (projects in `rank_projects.json`, not in Git; queued Google checks; movement and history).
 - `gbp_audit.py` and `gbp_report.py`: Business Profile audit (profile, reviews, posts, Maps competitors and their categories, words in reviews, findings). `nap_check.py`: its name, address and phone check on the website and directory listings. `business_picker.py`: the business card shared with the Local rank grid.
-- `schema_check.py` and `schema_report.py`: Schema checker (reads a page with `requests`, parses JSON-LD, Microdata and RDFa with the standard library, validates against `static/schemaorg-vocab.json`). `tools/build_schema_vocab.py` rebuilds that file from a new schema.org release.
+- `schema_check.py` and `schema_report.py`: Schema checker (reads a page with `requests`, parses JSON-LD, Microdata and RDFa with the standard library, validates against `static/schemaorg-vocab.json`). The report is laid out like validator.schema.org: JSON-LD @id links are followed, linked nodes show inside the item that links to them, and the page's code is saved in `saved_results/page_code` in the data folder. `tools/build_schema_vocab.py` rebuilds that file from a new schema.org release.
 - `views/`: one file per page. `static/`: logo, Inter font, Leaflet.
 - `tests/`: `harness.py` patches `requests` to return fixtures; `test_*.py` drive the app with Streamlit's AppTest.
 

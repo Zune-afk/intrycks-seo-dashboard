@@ -40,6 +40,9 @@ TIME = re.compile(r"^\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$")
 NUMBER = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
 INTEGER = re.compile(r"^[+-]?\d+$")
 FORMATS = ["JSON-LD", "Microdata", "RDFa"]
+CODE_DIR = core.SAVE_DIR / "page_code"
+CODE_LIMIT = 1_500_000  # characters of page code kept for the code panel
+TREE_LIMIT = 3000  # rows in one item's tree before a node already shown is listed by its @id only
 ERROR, WARNING = "Error", "Warning"
 
 
@@ -144,10 +147,10 @@ def fetch(url):
 
 
 class Node:
-    __slots__ = ("tag", "attrs", "children", "line")
+    __slots__ = ("tag", "attrs", "children", "line", "end")
 
     def __init__(self, tag, attrs, line):
-        self.tag, self.attrs, self.children, self.line = tag, attrs, [], line
+        self.tag, self.attrs, self.children, self.line, self.end = tag, attrs, [], line, line
 
 
 class TreeBuilder(HTMLParser):
@@ -174,6 +177,8 @@ class TreeBuilder(HTMLParser):
     def handle_endtag(self, tag):
         for i in range(len(self.stack) - 1, 0, -1):
             if self.stack[i].tag == tag:
+                for node in self.stack[i:]:  # unclosed tags inside end where their parent ends
+                    node.end = self.getpos()[0]
                 del self.stack[i:]
                 return
 
@@ -185,6 +190,8 @@ def parse_html(code):
     builder = TreeBuilder()
     builder.feed(code)
     builder.close()
+    for node in builder.stack[1:]:  # never closed: they run to the end of the page
+        node.end = builder.getpos()[0]
     return builder.root
 
 
@@ -285,7 +292,7 @@ def jsonld_items(root, problems):
             for obj in nodes:
                 if isinstance(obj, dict):
                     item = from_jsonld(obj, context_of(obj["@context"]) if "@context" in obj else kind, node.line)
-                    item["code"] = json.dumps(obj, indent=2, ensure_ascii=False)[:20000]
+                    item["end"] = node.end
                     items.append(item)
     return items
 
@@ -323,7 +330,8 @@ def microdata_props(node, include_self):
 def microdata_item(node, by_id):
     types = node.attrs.get("itemtype", "").split()
     kind = None if not types else "schema" if all(SCHEMA_IRI.match(t) for t in types) else "other"
-    item = {"types": types, "props": {}, "id": node.attrs.get("itemid"), "line": node.line, "vocab": kind}
+    item = {"types": types, "props": {}, "id": node.attrs.get("itemid"), "line": node.line, "end": node.end,
+            "vocab": kind}
     owners = [(node, False)] + [(by_id[r], True) for r in node.attrs.get("itemref", "").split() if r in by_id]
     for owner, include_self in owners:
         for el in microdata_props(owner, include_self):
@@ -363,7 +371,7 @@ def rdfa_items(root):
             kind = "schema" if types and all(SCHEMA_IRI.match(t) or t.lower().startswith("schema:") for t in types) \
                 else "other" if types else None
             item = {"types": types, "props": {}, "id": a.get("resource") or a.get("about"), "line": node.line,
-                    "vocab": kind}
+                    "end": node.end, "vocab": kind}
             if prop and current is not None:
                 for name in prop.split():
                     current["props"].setdefault(name, []).append(item)
@@ -389,11 +397,120 @@ def rdfa_items(root):
 
 
 # ---------------------------------------------------------------------------
-# Checking against schema.org
+# One graph: JSON-LD nodes linked by @id, read the way JSON-LD and schema.org's validator read them
 # ---------------------------------------------------------------------------
 
 def is_item(value):
     return isinstance(value, dict) and "props" in value
+
+
+def node_id(item):
+    nid = item.get("id") if isinstance(item, dict) else None
+    return nid.strip() if isinstance(nid, str) and nid.strip() else None
+
+
+def same_value(a, b):
+    return json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
+
+
+def merge(into, other):
+    """Two JSON-LD nodes with the same @id describe one thing: their types and properties are combined."""
+    for t in other["types"]:
+        if t not in into["types"]:
+            into["types"].append(t)
+    for name, values in other["props"].items():
+        kept = into["props"].setdefault(name, [])
+        for v in values:
+            if not any(same_value(v, k) for k in kept):
+                kept.append(v)
+    if into.get("vocab") != "schema" and other.get("vocab") == "schema":
+        into["vocab"] = "schema"
+
+
+def link_nodes(items):
+    """Every JSON-LD node with an @id, nested ones included, by its @id. Nodes sharing an @id are merged into the
+    first one found."""
+    index = {}
+
+    def visit(item):
+        nid = node_id(item)
+        if nid and nid in index:
+            if index[nid] is not item:
+                merge(index[nid], item)
+        elif nid:
+            index[nid] = item
+        for values in list(item["props"].values()):
+            for v in values:
+                if is_item(v):
+                    visit(v)
+
+    for item in items:
+        visit(item)
+    return index
+
+
+def resolve(value, index):
+    """What a value stands for: a link to another node by @id becomes that node, and a node seen more than once is
+    the merged one. A link to a node the page doesn't describe stays a link."""
+    if isinstance(value, dict) and "ref" in value and not is_item(value):
+        return index.get(str(value.get("ref") or "").strip(), value)
+    if is_item(value) and node_id(value):
+        return index.get(node_id(value), value)
+    return value
+
+
+def links_from(node, index):
+    """The @ids of the nodes this node links to, directly or through the items nested in it."""
+    out, todo = set(), [node]
+    while todo:
+        cur = todo.pop()
+        for values in cur["props"].values():
+            for v in values:
+                target = resolve(v, index)
+                if not is_item(target):
+                    continue
+                tid = node_id(target)
+                if tid and tid in index:
+                    out.add(tid)
+                elif target is not node:
+                    todo.append(target)
+    return out - {node_id(node)}
+
+
+def jsonld_roots(items, index):
+    """The JSON-LD items to list: nodes no other node links to, in page order. A node another one links to is shown
+    inside it, as schema.org's validator does. Nodes that only link to each other in a loop start from the first."""
+    tops = []
+    for item in items:
+        node = resolve(item, index)
+        if not any(node is t for t in tops):
+            tops.append(node)
+    nodes = tops + [n for n in index.values() if not any(n is t for t in tops)]
+    linked = set().union(*(links_from(n, index) for n in nodes)) if nodes else set()
+    roots = [t for t in tops if not node_id(t) or node_id(t) not in linked]
+    reached = set()
+
+    def reach(node):
+        todo = [node]
+        while todo:
+            for tid in links_from(todo.pop(), index):
+                if tid not in reached:
+                    reached.add(tid)
+                    todo.append(index[tid])
+
+    for r in roots:
+        reach(r)
+    for t in tops:
+        if node_id(t) not in reached and not any(t is r for r in roots):
+            roots.append(t)
+            reached.add(node_id(t))
+            reach(t)
+    return roots
+
+
+# ---------------------------------------------------------------------------
+# Checking against schema.org
+# ---------------------------------------------------------------------------
 
 
 def say(names):
@@ -466,13 +583,19 @@ def valid_datetime(text):
         return False
 
 
-def check_item(item, where, issues, top=False):
-    """Check one item and everything nested in it. Adds issues as {Severity, Where, Message}."""
+def check_item(item, where, issues, top=False, index=None, seen=None):
+    """Check one item and everything nested in it, following links to other nodes. Adds issues as
+    {Severity, Path, Message}; Path is the property path inside the item ("" for the item itself). A node linked
+    from more than one place is checked once, where it first appears, so its mistakes aren't counted twice."""
     def flag(level, path, message):
-        issues.append({"Severity": level, "Where": path, "Message": message})
+        issues.append({"Severity": level, "Path": path, "Message": message})
 
     if item["vocab"] != "schema":
         return
+    index = index or {}
+    seen = set() if seen is None else seen
+    if node_id(item):
+        seen.add(node_id(item))
     v = vocab()
     known = []
     if not item["types"] and top:
@@ -498,7 +621,7 @@ def check_item(item, where, issues, top=False):
     allowed = set().union(*(lineage(t) for t in known)) if known else None
     for raw, values in item["props"].items():
         name, foreign = term(raw)
-        path = f"{where} › {name}"
+        path = f"{where} › {name}" if where else name
         # Actions may annotate a property as name-input or name-output (schema.org/docs/actions.html), as in a
         # SearchAction's query-input; the annotation follows the property's own rules for where it's used.
         base = re.sub(r"-(input|output)$", "", name)
@@ -519,13 +642,15 @@ def check_item(item, where, issues, top=False):
                                   f"{say(spec['domains'][:4])}" + (" and others." if len(spec["domains"]) > 4 else "."))
         for i, value in enumerate(values):
             spot = f"{path} ({i + 1})" if len(values) > 1 else path
+            value = resolve(value, index)
             if is_item(value):
                 expects = ["PropertyValueSpecification"] if annotation else spec["ranges"] if spec else []
                 if expects:
                     kinds = [term(t)[0] for t in value["types"] if not term(t)[1] and term(t)[0] in v["types"]]
                     if kinds and not any(r in lineage(k) for k in kinds for r in expects):
                         flag(WARNING, spot, f"{name} holds a {say(kinds)}, but schema.org expects {say(expects)}.")
-                check_item(value, spot, issues)
+                if not node_id(value) or node_id(value) not in seen:
+                    check_item(value, spot, issues, index=index, seen=seen)
             elif isinstance(value, dict):
                 continue  # a reference to another item by its @id
             elif value is None or (isinstance(value, str) and not value.strip()):
@@ -540,30 +665,45 @@ def type_names(item):
     return [term(t)[0] if not term(t)[1] else t for t in item["types"]] or ["No type"]
 
 
-def flatten(item, prefix=""):
-    """Rows of (property path, value) for showing an item as a table."""
-    rows = []
+def tree(item, index, path="", depth=0, stack=(), rows=None, shown=None):
+    """The item as schema.org's validator lays it out: @type and @id, then each property, with the items nested in
+    a property indented under it, linked nodes included. A row's path matches the Path of the issues found there.
+    A node linked from several places is shown in full each time, unless the tree has grown past TREE_LIMIT rows."""
+    nid = node_id(item)
+    rows = [] if rows is None else rows
+    shown = set() if shown is None else shown
+    if nid:
+        shown.add(nid)
+    if item["types"] or depth == 0:
+        rows.append({"depth": depth, "name": "@type", "value": ", ".join(type_names(item)) if item["types"] else "(not given)",
+                     "path": path if depth == 0 else None})
+    if nid:
+        rows.append({"depth": depth, "name": "@id", "value": nid, "path": None})
+    stack = stack + ((nid,) if nid else ())
     for raw, values in item["props"].items():
         name = term(raw)[0]
         for i, value in enumerate(values):
-            path = f"{prefix}{name}" + (f" ({i + 1})" if len(values) > 1 else "")
+            spot = (f"{path} › {name}" if path else name) + (f" ({i + 1})" if len(values) > 1 else "")
+            value = resolve(value, index)
             if is_item(value):
-                rows.append({"Property": path, "Value": "(" + ", ".join(type_names(value)) + ")"})
-                rows += flatten(value, path + " › ")
-            elif isinstance(value, dict):
-                rows.append({"Property": path, "Value": f"(link to {value.get('ref')})"})
+                rows.append({"depth": depth, "name": name, "value": "", "path": spot})
+                vid = node_id(value)
+                # A node it sits in (a loop), or one already shown once the tree is long: listed by its @id
+                if vid and (vid in stack or (vid in shown and len(rows) > TREE_LIMIT)):
+                    rows.append({"depth": depth + 1, "name": "@id", "value": vid, "path": None})
+                else:
+                    tree(value, index, spot, depth + 1, stack, rows, shown)
+            elif isinstance(value, dict):  # a link to something the page doesn't describe
+                rows.append({"depth": depth, "name": name, "value": "", "path": spot})
+                rows.append({"depth": depth + 1, "name": "@id", "value": str(value.get("ref") or ""), "path": None})
             else:
-                rows.append({"Property": path, "Value": str(value)[:300]})
+                text = "" if value is None else ("true" if value is True else "false" if value is False else str(value))
+                rows.append({"depth": depth, "name": name, "value": text[:1000], "path": spot})
     return rows
 
 
-def nested_types(item):
-    out = []
-    for values in item["props"].values():
-        for value in values:
-            if is_item(value):
-                out += type_names(value) + nested_types(value)
-    return out
+def nested_types(rows):
+    return [t for r in rows if r["name"] == "@type" and r["depth"] > 0 for t in r["value"].split(", ")]
 
 
 def check_code(code, url=None, requested=None, source="page"):
@@ -573,31 +713,37 @@ def check_code(code, url=None, requested=None, source="page"):
     if text[:1] in ("{", "["):
         text = f'<script type="application/ld+json">{text}</script>'
     root = parse_html(text)
+    jsonld = jsonld_items(root, problems)
+    index = link_nodes(jsonld)
     # RDFa is also used for other vocabularies (Wikipedia tags its own markup this way), so only schema.org RDFa is
     # listed; the rest is counted.
     rdfa = rdfa_items(root)
-    found = ([("JSON-LD", i) for i in jsonld_items(root, problems)] + [("Microdata", i) for i in microdata_items(root, problems)]
+    found = ([("JSON-LD", i) for i in jsonld_roots(jsonld, index)] + [("Microdata", i) for i in microdata_items(root, problems)]
              + [("RDFa", i) for i in rdfa if i["vocab"] == "schema"])
     found.sort(key=lambda x: x[1]["line"])
     items = []
     for n, (fmt, item) in enumerate(found, 1):
         issues = []
-        label = f"{n}. {', '.join(type_names(item))}"
+        label = f"{', '.join(type_names(item))} on line {item['line']}"
         if item["vocab"] is None and fmt == "JSON-LD":
-            issues.append({"Severity": ERROR, "Where": label, "Message": "No @context, so the types and properties "
-                                                                          "can't be read as schema.org."})
+            issues.append({"Severity": ERROR, "Path": "", "Message": "No @context, so the types and properties can't "
+                                                                      "be read as schema.org."})
         else:
-            check_item(item, label, issues, top=True)
-        items.append({"n": n, "format": fmt, "types": type_names(item), "nested": nested_types(item),
-                      "line": item["line"], "vocab": item["vocab"], "rows": flatten(item), "issues": issues,
-                      "code": item.get("code")})
+            check_item(item, "", issues, top=True, index=index)
+        for issue in issues:
+            issue["Where"] = label + (f" › {issue['Path']}" if issue["Path"] else "")
+        rows = tree(item, index)
+        items.append({"n": n, "format": fmt, "types": type_names(item), "id": node_id(item), "nested": nested_types(rows),
+                      "line": item["line"], "end": item.get("end") or item["line"], "vocab": item["vocab"],
+                      "tree": rows, "issues": issues})
     return {"key": f"schema-{uuid.uuid4().hex[:12]}", "module": "schema", "mode": "free", "status": "finished",
             "label": f"Schema check: {url or 'pasted code'}",
             # To the microsecond, so two checks in the same second still list in the order they ran
             "created": datetime.now().isoformat(timespec="microseconds"), "cost": 0.0,
             "extra": {"url": url, "requested": requested, "source": source, "vocab": vocab()["version"],
                       "other_rdfa": len([i for i in rdfa if i["vocab"] != "schema"])},
-            "items": items, "page_issues": problems}
+            "items": items, "page_issues": problems,
+            "code": (code or "")[:CODE_LIMIT]}  # moved to its own file by save(), so the library stays quick to open
 
 
 def check_page(url):
@@ -618,5 +764,20 @@ def summary(record):
 
 
 def save(record):
+    """Save the check to the library. The page's code goes in a file of its own next to it."""
+    code = record.pop("code", None)
+    if code:
+        CODE_DIR.mkdir(parents=True, exist_ok=True)
+        (CODE_DIR / f"{record['key']}.txt").write_text(code, encoding="utf-8")
     core.save_record(record)
     return record
+
+
+def page_code(record):
+    """The checked page's code, for the code panel, or None for checks saved before it was kept."""
+    if record.get("code"):
+        return record["code"]
+    try:
+        return (CODE_DIR / f"{record['key']}.txt").read_text(encoding="utf-8")
+    except OSError:
+        return None

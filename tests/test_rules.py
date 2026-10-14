@@ -2,7 +2,9 @@
 
 No app screens here: each piece of logic is called directly, so a wrong number fails with a clear message.
 """
+import json
 import os
+import re
 import sys
 import tempfile
 from datetime import date, timedelta
@@ -885,41 +887,146 @@ same("types on the page, and with nested items", (s["types"], s["all_types"]), (
      "OpeningHoursSpecification", "Person", "PostalAddress", "Product", "WebSite"]))
 found_issues = [(i["Severity"], i["Where"]) for it in sample["items"] for i in it["issues"]] + \
                [(i["Severity"], i["Where"]) for i in sample["page_issues"]]
-same("every error and warning, and where", sorted(found_issues), sorted([
-    ("Error", "1. Dentist › phone"), ("Error", "1. Dentist › address › postalcode"), ("Error", "1. Dentist › author"),
-    ("Error", "4. LocalBuisness"), ("Error", "JSON-LD block on line 38"), ("Error", "6. Product › reviewCount"),
-    ("Error", "Microdata on line 59"),
-    ("Warning", "1. Dentist › foundingDate"), ("Warning", "1. Dentist › openingHoursSpecification (2) › dayOfWeek"),
-    ("Warning", "1. Dentist › serviceArea"), ("Warning", "6. Product › offers › priceValidUntil"),
-    ("Warning", "6. Product › brand"), ("Warning", "7. Person › birthDate")]))
+same("every error and warning, and where: the item's type and the line it starts on, as the code panel numbers them",
+     sorted(found_issues), sorted([
+    ("Error", "Dentist on line 6 › phone"), ("Error", "Dentist on line 6 › address › postalcode"),
+    ("Error", "Dentist on line 6 › author"), ("Error", "LocalBuisness on line 30"), ("Error", "JSON-LD block on line 38"),
+    ("Error", "Product on line 48 › reviewCount"), ("Error", "Microdata on line 59"),
+    ("Warning", "Dentist on line 6 › foundingDate"),
+    ("Warning", "Dentist on line 6 › openingHoursSpecification (2) › dayOfWeek"),
+    ("Warning", "Dentist on line 6 › serviceArea"), ("Warning", "Product on line 48 › offers › priceValidUntil"),
+    ("Warning", "Product on line 48 › brand"), ("Warning", "Person on line 60 › birthDate")]))
 same("7 errors, 6 warnings", (s["errors"], s["warnings"]), (7, 6))
 msgs = {i["Where"]: i["Message"] for it in sample["items"] for i in it["issues"]}
 msgs.update({i["Where"]: i["Message"] for i in sample["page_issues"]})
-same("the messages", [msgs[w] for w in ("1. Dentist › address › postalcode", "1. Dentist › author", "4. LocalBuisness",
-                                        "6. Product › brand", "1. Dentist › serviceArea", "JSON-LD block on line 38")], [
+same("the messages", [msgs[w] for w in ("Dentist on line 6 › address › postalcode", "Dentist on line 6 › author",
+                                        "LocalBuisness on line 30", "Product on line 48 › brand",
+                                        "Dentist on line 6 › serviceArea", "JSON-LD block on line 38")], [
     "postalcode isn't a schema.org property. Schema.org has postalCode.",
     "author isn't a property of Dentist in schema.org. It belongs to CreativeWork or Rating.",
     "LocalBuisness isn't a schema.org type. Schema.org has LocalBusiness.",
     "brand holds a Person, but schema.org expects Brand or Organization.",
     "serviceArea has been replaced in schema.org by areaServed.",
     "The block isn't valid JSON, so none of it can be read: Expecting ',' delimiter at line 41, character 20."])
-rows = {r["Property"]: r["Value"] for r in sample["items"][0]["rows"]}
-same("an item's properties, nested ones included", (rows["address"], rows["address › postalcode"],
-                                                    rows["openingHoursSpecification (1) › dayOfWeek"]),
-     ("(PostalAddress)", "55416", SCHEMA_ORG + "/Monday"))
-product = {r["Property"]: r["Value"] for r in sample["items"][5]["rows"]}
+def tree_values(item): return {r["path"]: r["value"] for r in item["tree"] if r["path"]}
+def tree_shape(item): return [(r["depth"], r["name"], r["value"]) for r in item["tree"]]
+
+
+dentist = sample["items"][0]
+same("an item laid out as schema.org's validator does: a nested item's @type one step in, under its property",
+     tree_shape(dentist)[:10], [
+         (0, "@type", "Dentist"), (0, "name", "Client Dental"), (0, "telephone", "+1 952-555-0100"),
+         (0, "phone", "+1 952-555-0100"), (0, "address", ""), (1, "@type", "PostalAddress"),
+         (1, "streetAddress", "4930 Excelsior Blvd"), (1, "addressLocality", "St Louis Park"), (1, "postalcode", "55416"),
+         (0, "foundingDate", "March 2010")])
+same("repeated properties numbered, nested values reached by their path",
+     (tree_values(dentist)["openingHoursSpecification (1) › dayOfWeek"], tree_values(dentist)["address › postalcode"]),
+     (SCHEMA_ORG + "/Monday", "55416"))
+same("every issue sits on a row of its item's tree, so it can be shown there",
+     [i["Where"] for it in sample["items"] for i in it["issues"] if i["Path"] not in {r["path"] for r in it["tree"]}], [])
+product = tree_values(sample["items"][5])
 same("Microdata values from the right attribute: meta content, link href, text",
      (product["offers › price"], product["offers › availability"], product["name"], product["brand › name"]),
      ("49.00", SCHEMA_ORG + "/InStock", "Teeth whitening kit", "Dr. Lee"))
-person = {r["Property"]: r["Value"] for r in sample["items"][6]["rows"]}
+person = tree_values(sample["items"][6])
 same("RDFa values: text and link", (person["name"], person["url"]), ("Dr. Ann Lee", FS.SITE + "team/ann-lee"))
-same("the JSON-LD code is kept to show", '"@type": "Dentist"' in sample["items"][0]["code"], True)
+same("each item's first and last line in the page's code (the Dentist's script runs from 6 to 29, the Product's "
+     "Microdata from 48 to 58)", [(i["line"], i["end"]) for i in sample["items"]],
+     [(6, 29), (30, 37), (30, 37), (30, 37), (43, 45), (48, 58), (60, 65)])
+same("the page's code is kept for the code panel", sample["code"], FS.PAGE)
 
 referenced = sc.check_code(f'<div itemscope itemtype="{SCHEMA_ORG}/LocalBusiness" itemref="contact">'
                            '<span itemprop="name">Clean Co</span></div>'
                            '<p id="contact"><span itemprop="telephone">555 0100</span></p>')
 same("itemref pulls properties in from elsewhere, and they aren't stray",
-     ([r["Property"] for r in referenced["items"][0]["rows"]], referenced["page_issues"]), (["name", "telephone"], []))
+     ([r["name"] for r in referenced["items"][0]["tree"]], referenced["page_issues"]), (["@type", "name", "telephone"], []))
+
+# Linked items (tests/fixtures_schema.py GRAPH, expected results worked out at its top)
+graph = sc.check_code(FS.GRAPH, url=FS.SITE + "whitening/")
+W = FS.SITE + "whitening/"
+same("nodes another node links to show inside it: 3 items, as validator.schema.org lists them",
+     [(i["types"], i["id"], i["line"], i["end"]) for i in graph["items"]],
+     [(["Product"], W + "#schema-1", 3, 6), (["Product"], W + "#product", 7, 21), (["BreadcrumbList"], W + "#breadcrumb", 7, 21)])
+ORG = [(3, "@type", "Organization"), (3, "@id", FS.SITE + "#organization"), (3, "name", "Client Dental"),
+       (3, "telphone", "+1 952-555-0100"), (3, "logo", ""), (4, "@type", "ImageObject"), (4, "@id", FS.SITE + "#logo"),
+       (4, "url", FS.SITE + "logo.png")]
+same("the chain of links as a tree: Product, its page, the website, its publisher and logo; a link to something the "
+     "page doesn't describe stays a link; the block that adds a sku is merged in", tree_shape(graph["items"][1]), [
+         (0, "@type", "Product"), (0, "@id", W + "#product"), (0, "name", "Whitening kit"), (0, "mainEntityOfPage", ""),
+         (1, "@type", "ItemPage"), (1, "@id", W + "#webpage"), (1, "name", "Whitening kit"), (1, "isPartOf", ""),
+         (2, "@type", "WebSite"), (2, "@id", FS.SITE + "#website"), (2, "url", FS.SITE), (2, "publisher", "")] + ORG + [
+         (1, "primaryImageOfPage", ""), (2, "@id", W + "#image"),
+         (0, "offers", ""), (1, "@type", "Offer"), (1, "price", "49.00"), (1, "priceCurrency", "USD"), (1, "seller", "")]
+     + [(d - 1, n, v) for d, n, v in ORG] + [(0, "sku", "WK-1")])
+same("a mistake in a node linked from two places is found once, on the first",
+     [(i["Severity"], i["Where"], i["Message"]) for it in graph["items"] for i in it["issues"]],
+     [("Error", "Product on line 7 › mainEntityOfPage › isPartOf › publisher › telphone",
+       "telphone isn't a schema.org property. Schema.org has telephone.")])
+same("nested types counted through links", sc.summary(graph)["all_types"],
+     ["BreadcrumbList", "ImageObject", "ItemPage", "ListItem", "Offer", "Organization", "Product", "WebSite"])
+loop = sc.check_code('{"@context": "' + SCHEMA_ORG + '", "@graph": [{"@type": "WebPage", "@id": "#a", "about": {"@id": "#b"}}, '
+                     '{"@type": "Organization", "@id": "#b", "subjectOf": {"@id": "#a"}}]}')
+same("two nodes linking to each other: listed once, from the first, and the loop stops at the @id",
+     ([i["types"] for i in loop["items"]], tree_shape(loop["items"][0]), loop["items"][0]["issues"]),
+     ([["WebPage"]], [(0, "@type", "WebPage"), (0, "@id", "#a"), (0, "about", ""), (1, "@type", "Organization"),
+                      (1, "@id", "#b"), (1, "subjectOf", ""), (2, "@id", "#a")], []))
+twice = sc.check_code(f'<script type="application/ld+json">{{"@context": "{SCHEMA_ORG}", "@type": "Organization", '
+                      '"@id": "#o", "name": "A"}</script>\n<script type="application/ld+json">{"@context": '
+                      f'"{SCHEMA_ORG}", "@type": "LocalBusiness", "@id": "#o", "name": "A", "telephone": "1"}}</script>')
+same("the same @id twice is one item: types and properties combined, repeated values once",
+     [(i["types"], tree_shape(i)) for i in twice["items"]],
+     [(["Organization", "LocalBusiness"], [(0, "@type", "Organization, LocalBusiness"), (0, "@id", "#o"),
+                                           (0, "name", "A"), (0, "telephone", "1")])])
+chain = [{"@type": "Person", "@id": f"#p{k}", "knows": [{"@id": f"#p{k + 1}"}, {"@id": f"#p{k + 1}"}]} for k in range(40)]
+chain = sc.check_code(json.dumps({"@context": SCHEMA_ORG, "@graph": chain + [{"@type": "Person", "@id": "#p40", "name": "End"}]}))
+rows = chain["items"][0]["tree"]
+same("nodes linked twice over, 40 deep (2 to the 40th paths): the tree stops repeating them, every node still shown, "
+     "nothing flagged", ([i["id"] for i in chain["items"]], len(rows) < sc.TREE_LIMIT + 200,
+                         {r["value"] for r in rows if r["name"] == "@id"} >= {f"#p{k}" for k in range(41)},
+                         ("name", "End") in [(r["name"], r["value"]) for r in rows], chain["items"][0]["issues"]),
+     (["#p0"], True, True, True, []))
+
+# The screens' pieces (schema_report.py)
+import schema_report as sr
+
+marked = re.findall(r'<tr class="sv-(error|warning)"><td class="sv-k"[^>]*>([^<]+)</td>', sr.tree_html(dentist))
+same("issues shown on their rows, in the tree's order", marked, [
+    ("error", "phone"), ("error", "postalcode"), ("warning", "foundingDate"), ("warning", "dayOfWeek"),
+    ("error", "author"), ("warning", "serviceArea")])
+same("no issue left over without a row", '<td class="sv-k">' in sr.tree_html(dentist), False)
+multi = sr.tree_html(sc.check_code('{"@context": "' + SCHEMA_ORG + '", "@type": "Product", '
+                                   '"description": "Kit\\n\\n    13 inch   arm <b>"}')["items"][0])
+same("a value with blank lines and indents (Rank Math writes descriptions this way) shown on one line, as text, so "
+     "Streamlit doesn't read the rest as Markdown", ("\n" in multi, "Kit 13 inch arm &lt;b&gt;" in multi), (False, True))
+same("the linked node's mistake shown once, four steps in (12 + 22 x 3 = 78px)",
+     re.findall(r'<tr class="sv-error"><td class="sv-k" style="padding-left:(\d+)px">([^<]+)', sr.tree_html(graph["items"][1])),
+     [("78", "telphone")])
+code_page = sr.code_html('a\n<b class="x">\nc', {2})
+same("code panel: every line numbered, the item's lines marked and scrolled to, the code shown as text",
+     (re.findall(r'<tr id="L(\d)"( class=hl)?>', code_page), "&lt;b class=&quot;x&quot;&gt;" in code_page,
+      "getElementById('L2')" in code_page, "<b class" in code_page), ([("1", ""), ("2", " class=hl"), ("3", "")], True, True, False))
+same("nothing marked, nothing scrolled", "getElementById" in sr.code_html("a", set()), False)
+same("Windows line ends: one row per line, as the checker counts them, and no extra row after the last",
+     re.findall(r'<td class="c">([^<]*)</td>', sr.code_html("<a>\r\n<b>\r\n", set())), ["&lt;a&gt;", "&lt;b&gt;"])
+same("and the checker numbers those lines the same way", [(i["line"], i["end"]) for i in sc.check_code(
+    '<p>x</p>\r\n<script type="application/ld+json">\r\n{"@context": "' + SCHEMA_ORG + '", "@type": "Thing"}\r\n</script>\r\n')["items"]],
+     [(2, 4)])
+same("an item's lines, first to last", sr.item_lines(graph["items"][:1] + [{"line": 30, "end": 30}]), {3, 4, 5, 6, 30})
+same("short handles for @ids", [sr.short_id(x) for x in (W + "#product", FS.SITE + "team/ann-lee/", "#a", "urn:x")],
+     ["#product", "ann-lee", "#a", "urn:x"])
+old = {"types": ["Dentist"], "vocab": "schema",
+       "rows": [{"Property": "name", "Value": "Client Dental"}, {"Property": "address", "Value": "(PostalAddress)"},
+                {"Property": "address › postalcode", "Value": "55416"}],
+       "issues": [{"Severity": "Error", "Where": "1. Dentist › address › postalcode", "Message": "x"}]}
+same("checks saved before the tree layout still show, indented, with their issues on the right row",
+     ([(r["depth"], r["name"], r["value"]) for r in sr.tree_rows(old)],
+      re.findall(r'<tr class="sv-error"><td class="sv-k"[^>]*>([^<]+)', sr.tree_html(old))),
+     ([(0, "@type", "Dentist"), (0, "name", "Client Dental"), (0, "address", "(PostalAddress)"), (1, "postalcode", "55416")],
+      ["postalcode"]))
+saved = sc.save(sc.check_code(FS.CLEAN, source="code"))
+same("saving moves the code to a file of its own, and the panel reads it back",
+     ("code" in saved, sc.page_code(saved), "code" in core.load_saved(saved["key"])), (False, FS.CLEAN, False))
+same("checks saved before the code panel have no code to show", sc.page_code({"key": "schema-none"}), None)
 pasted = sc.check_code('{"@context": "' + SCHEMA_ORG + '", "@type": "LocalBusiness", "telphone": "X"}', source="code")
 same("pasted JSON-LD on its own is read", (pasted["items"][0]["types"], [i["Message"] for i in pasted["items"][0]["issues"]]),
      (["LocalBusiness"], ["telphone isn't a schema.org property. Schema.org has telephone."]))
@@ -933,8 +1040,8 @@ action = sc.check_code('{"@context": "' + SCHEMA_ORG + '", "@type": "WebSite", "
                        '{"@type": "PropertyValueSpecification", "valueName": "r"}, "object-input": {"@type": "Place"}}}')
 same("action annotations like query-input follow their property; made-up ones don't",
      [(i["Where"], i["Message"]) for i in action["items"][0]["issues"]],
-     [("1. WebSite › potentialAction › nonsense-input", "nonsense-input isn't a schema.org property."),
-      ("1. WebSite › potentialAction › object-input",
+     [("WebSite on line 1 › potentialAction › nonsense-input", "nonsense-input isn't a schema.org property."),
+      ("WebSite on line 1 › potentialAction › object-input",
        "object-input holds a Place, but schema.org expects PropertyValueSpecification.")])
 wiki_like = sc.check_code('<p><span typeof="mw:File"><a href="x">x</a></span><span typeof="mw:Extension/ref">1</span></p>'
                          f'<div vocab="{SCHEMA_ORG}/" typeof="Person"><span property="name">A</span></div>')

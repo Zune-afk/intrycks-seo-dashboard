@@ -1,4 +1,7 @@
-"""Screens for a Schema check. Used by the Schema checker page and the Saved reports library."""
+"""Screens for a Schema check, laid out like schema.org's validator: the page's code on the left, and on the right
+"Detected", the types found with their errors, warnings and items. Picking a type lists its items; opening one shows
+its properties as a tree, with any error or warning on the row it belongs to.
+Used by the Schema checker page and the Saved reports library."""
 
 import html
 
@@ -8,14 +11,116 @@ import streamlit as st
 import schema_check as sc
 import tech_audit as ta
 import ui
-from tech_report import tile
 
-LEVEL_COLOR = {sc.ERROR: ta.SEVERITY_COLOR["High"], sc.WARNING: ta.SEVERITY_COLOR["Medium"]}
-LEVEL_BADGE = {sc.ERROR: "red", sc.WARNING: "orange"}
+LEVEL_COLOR = {sc.ERROR: ta.SEVERITY_COLOR["Critical"], sc.WARNING: "#C33909"}
+CODE_HEIGHT = 720
 
 
 def schema_page(name):
     return "https:" + "/" * 2 + "schema.org/" + name
+
+
+def plural(n, word):
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def counts(items):
+    issues = [i for it in items for i in it["issues"]]
+    return (len([i for i in issues if i["Severity"] == sc.ERROR]),
+            len([i for i in issues if i["Severity"] == sc.WARNING]))
+
+
+def counts_html(errors, warnings, items=None):
+    parts = [(plural(errors, "error"), "bad" if errors else ""), (plural(warnings, "warning"), "warn" if warnings else "")]
+    if items is not None:
+        parts.append((plural(items, "item"), ""))
+    return "".join(f'<span class="sv-count {cls}">{html.escape(label)}</span>' for label, cls in parts)
+
+
+def group_of(item):
+    name = item["types"][0] if item["types"] else "No type"
+    return name if item["vocab"] == "schema" else f"{name} (another vocabulary)"
+
+
+def issue_path(issue):
+    """Where an issue sits inside its item. Checks saved before the tree layout only kept the full label."""
+    if "Path" in issue:
+        return issue["Path"]
+    where = issue.get("Where") or ""
+    return where.split(" › ", 1)[1] if " › " in where else ""
+
+
+def tree_rows(item):
+    """The item's property tree. Checks saved before the tree layout kept flat rows; they're shown indented too."""
+    if item.get("tree"):
+        return item["tree"]
+    rows = [{"depth": 0, "name": "@type", "value": ", ".join(item.get("types") or []), "path": ""}]
+    for r in item.get("rows") or []:
+        path = r.get("Property") or ""
+        rows.append({"depth": path.count(" › "), "name": path.split(" › ")[-1], "value": r.get("Value") or "",
+                     "path": path})
+    return rows
+
+
+def text(value):
+    """Text for the screens' HTML, escaped and on one line. A line break or a blank line inside the HTML would
+    end it early, and Streamlit would show the rest as Markdown (indented text becomes a code block)."""
+    return html.escape(" ".join(str(value).split()))
+
+
+def tree_html(item):
+    """The property tree as a table: names indented by depth, values beside them, issues on their rows."""
+    by_path = {}
+    for issue in item["issues"]:
+        by_path.setdefault(issue_path(issue), []).append(issue)
+    out = []
+    for row in tree_rows(item):
+        found = by_path.pop(row["path"], []) if row.get("path") is not None else []
+        level = sc.ERROR if any(i["Severity"] == sc.ERROR for i in found) else sc.WARNING if found else None
+        notes = "".join(f'<div class="sv-msg {i["Severity"].lower()}">{text(i["Severity"])}: '
+                        f'{text(i["Message"])}</div>' for i in found)
+        cls = f' class="sv-{level.lower()}"' if level else ""
+        out.append(f'<tr{cls}><td class="sv-k" style="padding-left:{12 + 22 * row["depth"]}px">{text(row["name"])}'
+                   f'</td><td class="sv-v">{text(row["value"])}{notes}</td></tr>')
+    for leftover in by_path.values():  # an issue whose row isn't in the tree (shouldn't happen): still shown
+        for i in leftover:
+            out.append(f'<tr class="sv-{i["Severity"].lower()}"><td class="sv-k">{text(issue_path(i) or "@type")}</td>'
+                       f'<td class="sv-v"><div class="sv-msg {i["Severity"].lower()}">{text(i["Severity"])}: '
+                       f'{text(i["Message"])}</div></td></tr>')
+    return f'<table class="sv-tree">{"".join(out)}</table>'
+
+
+def code_html(code, marked):
+    """The page's code with line numbers, the marked lines highlighted and scrolled into view. Lines are counted
+    the way the checker counts them, at each line break, whether the page ends its lines Windows style or not."""
+    lines = code.replace("\r\n", "\n").replace("\r", " ").split("\n")
+    if len(lines) > 1 and not lines[-1]:
+        lines.pop()  # the line break that ends the last line doesn't start another
+    first = min(marked) if marked else None
+    rows = "".join(f'<tr id="L{n}"{" class=hl" if n in marked else ""}><td class="n">{n}</td>'
+                   f'<td class="c">{html.escape(line) or " "}</td></tr>' for n, line in enumerate(lines, 1))
+    scroll = (f"var el = document.getElementById('L{first}'); if (el) {{ el.scrollIntoView({{block: 'center'}}); }}"
+              if first else "")
+    return ("<!DOCTYPE html><html><head><meta charset='utf-8'><style>"
+            "html, body {margin: 0; height: 100%; background: #FFFFFF;}"
+            "#wrap {height: 100%; overflow: auto; font: 12px/1.55 Consolas, Menlo, monospace; color: #191B23;}"
+            "table {border-collapse: collapse;} td {white-space: pre; vertical-align: top;}"
+            "td.n {color: #A9ABB6; text-align: right; padding: 0 10px 0 8px; user-select: none; position: sticky;"
+            " left: 0; background: #F4F5F9;}"
+            "td.c {padding: 0 12px 0 8px;} tr.hl td.c {background: #FFF3D9;} tr.hl td.n {background: #FDC23C; color: #191B23;}"
+            f"</style></head><body><div id='wrap'><table>{rows}</table></div><script>{scroll}</script></body></html>")
+
+
+def item_lines(items):
+    return {n for it in items for n in range(it.get("line") or 0, (it.get("end") or it.get("line") or 0) + 1) if n}
+
+
+def short_id(nid):
+    """A short handle for an item's @id, like #schema-371799, to tell items of one type apart at a glance."""
+    if "#" in nid and nid.split("#", 1)[1]:
+        return "#" + nid.split("#", 1)[1]
+    tail = nid.rstrip("/").rsplit("/", 1)[-1]
+    return tail[:60] or nid[:60]
 
 
 def render_report(record, ctx, how=None):
@@ -33,125 +138,115 @@ def render_report(record, ctx, how=None):
                     f'<span>Checked against schema.org {html.escape(str(extra.get("vocab") or ""))}</span></div>',
                     unsafe_allow_html=True)
 
-    tiles = [tile("Schema items", s["items"], ", ".join(f"{n} {f}" for f, n in s["formats"].items() if n) or "none found"),
-             tile("Types", len(s["types"]), f"{len(s['all_types'])} counting nested items"),
-             tile("Errors", s["errors"], "don't follow schema.org", LEVEL_COLOR[sc.ERROR] if s["errors"] else None),
-             tile("Warnings", s["warnings"], "worth a look", LEVEL_COLOR[sc.WARNING] if s["warnings"] else None)]
-    st.markdown(f'<div class="tiles">{"".join(tiles)}</div>', unsafe_allow_html=True)
+    groups = {}
+    for it in items:
+        groups.setdefault(group_of(it), []).append(it)
+    groups = dict(sorted(groups.items(), key=lambda kv: kv[0].lower()))
+    view_key, pick_key = f"schema-view-{ctx}-{record['key']}", f"schema-pick-{ctx}-{record['key']}"
+    view = st.session_state.get(view_key)
+    if view not in groups:
+        view = None
+    shown = groups.get(view) or []
+    pick = st.session_state.get(pick_key)
+    picked = [it for it in shown if f"item-{it['n']}" == pick] or shown
 
-    if not items and not record.get("page_issues"):
+    code = sc.page_code(record)
+    if code:
+        left, right = st.columns([1, 1.12], gap="medium")
+    else:
+        left, right = None, st.container()
+    with right:
+        if view is None:
+            detected(record, ctx, s, groups, view_key, pick_key)
+        else:
+            type_view(record, ctx, view, shown, picked, view_key, pick_key)
+    if left is not None:
+        with left:
+            st.markdown('<p class="sv-label">Page code</p>', unsafe_allow_html=True)
+            st.iframe(code_html(code, item_lines(picked) if view else set()), height=CODE_HEIGHT)
+
+    issues = [{**i, "Where": i.get("Where") or ""} for it in items for i in it["issues"]] + (record.get("page_issues") or [])
+    if issues:
+        with st.expander(f"All errors and warnings ({len(issues)})"):
+            order = {sc.ERROR: 0, sc.WARNING: 1}
+            df = pd.DataFrame([{"Severity": i["Severity"], "Where": i["Where"], "Message": i["Message"]}
+                               for i in sorted(issues, key=lambda i: order[i["Severity"]])])
+            styled = df.style.map(lambda v: f"color: {LEVEL_COLOR[v]}; font-weight: 600" if v in LEVEL_COLOR else "",
+                                  subset=["Severity"])
+            st.dataframe(styled, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-schemaissues",
+                         height=min(42 + 35 * len(df), 640),
+                         column_config={"Severity": st.column_config.TextColumn(width="small"),
+                                        "Where": st.column_config.TextColumn(width="medium"),
+                                        "Message": st.column_config.TextColumn(width="large")})
+            ui.download(df, record, f"{ctx}-schemaissues",
+                        f"schema-issues-{extra.get('url') or 'code'}", label="Download errors and warnings")
+    with st.expander("About this check"):
+        about(record)
+
+
+def set_view(view_key, pick_key, value):
+    st.session_state[view_key] = value
+    st.session_state.pop(pick_key, None)
+
+
+def detected(record, ctx, s, groups, view_key, pick_key):
+    st.markdown(f'<div class="sv-head"><span class="sv-title">Detected</span>'
+                f'<span>{counts_html(s["errors"], s["warnings"], s["items"])}</span></div>', unsafe_allow_html=True)
+    problems = record.get("page_issues") or []
+    if problems:
+        st.markdown('<div class="sv-problems"><b>Couldn\'t be read</b>' + "".join(
+            f'<div class="sv-msg {p["Severity"].lower()}">{text(p["Where"])}: {text(p["Message"])}</div>'
+            for p in problems) + "</div>", unsafe_allow_html=True)
+    if not groups:
         ui.empty_state("No structured data found", "The page's code has no JSON-LD, Microdata or RDFa. Structured data "
                        "added by JavaScript after the page loads isn't in the code, so it can't be seen here.",
                        icon="data_object")
         return
-    issues = [i for it in items for i in it["issues"]] + (record.get("page_issues") or [])
-    tabs_card = ui.card(f"schema-tabs-{ctx}")
-    tabs_card.__enter__()
-    tabs = st.tabs([f"Items ({len(items)})", f"Errors and warnings ({len(issues)})", f"Types ({len(s['all_types'])})",
-                    "About this check"])
-    with tabs[0]:
-        items_tab(record, ctx, items)
-    with tabs[1]:
-        issues_tab(record, ctx, issues)
-    with tabs[2]:
-        types_tab(record, ctx, items)
-    with tabs[3]:
-        about_tab(record)
-    tabs_card.__exit__(None, None, None)
+    for i, (name, members) in enumerate(groups.items()):
+        errors, warnings = counts(members)
+        with st.container(key=f"card-schemarow-{ctx}-{i}", horizontal=True, vertical_alignment="center",
+                          horizontal_alignment="distribute"):
+            st.button(name, key=f"{ctx}-{record['key']}-group-{i}", type="tertiary", icon=":material/chevron_right:",
+                      on_click=set_view, args=(view_key, pick_key, name))
+            st.markdown(counts_html(errors, warnings, len(members)), unsafe_allow_html=True, width="content")
+    st.caption("Open a type to see its items. Items linked from another item, like the website a page belongs to, "
+               "are shown inside it, as schema.org's validator does.")
 
 
-def counts(item):
-    return (len([i for i in item["issues"] if i["Severity"] == sc.ERROR]),
-            len([i for i in item["issues"] if i["Severity"] == sc.WARNING]))
+def type_view(record, ctx, name, shown, picked, view_key, pick_key):
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.button("Detected", key=f"{ctx}-{record['key']}-back", type="tertiary", icon=":material/arrow_back:",
+                  on_click=set_view, args=(view_key, pick_key, None))
+    known = name in sc.vocab()["types"]
+    link = (f' <a class="sv-def" href="{schema_page(name)}" target="_blank" rel="noopener">Definition on schema.org</a>'
+            if known else "")
+    st.markdown(f'<div class="sv-head"><span class="sv-title">{text(name)}</span>{link}</div>', unsafe_allow_html=True)
+    if len(shown) > 1:
+        options = ["all"] + [f"item-{it['n']}" for it in shown]
+        labels = {"all": f"All ({len(shown)})", **{f"item-{it['n']}": f"{name} {k}" + (f": {short_id(it['id'])}" if it.get("id") else "")
+                                                   for k, it in enumerate(shown, 1)}}
+        st.selectbox("Items", options, key=pick_key, format_func=labels.get, label_visibility="collapsed")
+    for it in picked:
+        errors, warnings = counts([it])
+        badges = (f":red-badge[{plural(errors, 'error')}] " if errors else ":green-badge[0 errors] ") + (
+            f":orange-badge[{plural(warnings, 'warning')}]" if warnings else ":green-badge[0 warnings]")
+        title = f"**{name}**" + (f" · {short_id(it['id'])}" if it.get("id") else "") + f"  {badges}"
+        with st.expander(title, expanded=len(picked) == 1):
+            st.caption(f"{it['format']}, line {it['line']} of the page's code"
+                       + (f". ID: {it['id']}" if it.get("id") else "")
+                       + (". Another vocabulary, so it isn't checked against schema.org." if it["vocab"] != "schema" else ""))
+            st.markdown(tree_html(it), unsafe_allow_html=True)
 
 
-def items_tab(record, ctx, items):
-    if not items:
-        st.caption("No item could be read. See Errors and warnings.")
-        return
-    table = pd.DataFrame([{"#": it["n"], "Format": it["format"], "Type": ", ".join(it["types"]),
-                           "Nested items": sorted(set(it["nested"])), "Line": it["line"],
-                           "Errors": counts(it)[0], "Warnings": counts(it)[1],
-                           "Checked": "Yes" if it["vocab"] == "schema" else "Not schema.org"} for it in items])
-    st.dataframe(table, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-schemaitems",
-                 height=min(42 + 35 * len(table), 420),
-                 column_config={"#": st.column_config.NumberColumn(width="small"),
-                                "Nested items": st.column_config.ListColumn(width="large"),
-                                "Line": st.column_config.NumberColumn(width="small", help="Line in the page's code"),
-                                "Errors": st.column_config.NumberColumn(width="small"),
-                                "Warnings": st.column_config.NumberColumn(width="small")})
-    st.markdown("**Each item**")
-    for it in items:
-        errors, warnings = counts(it)
-        badges = (f":red-badge[{errors} error{'s' if errors != 1 else ''}] " if errors else "") + (
-            f":orange-badge[{warnings} warning{'s' if warnings != 1 else ''}] " if warnings else "") + (
-            ":green-badge[No issues] " if it["vocab"] == "schema" and not errors and not warnings else "") + (
-            ":gray-badge[Not schema.org] " if it["vocab"] != "schema" else "")
-        with st.expander(f"{badges}{it['n']}. {', '.join(it['types'])} ({it['format']}, line {it['line']})"):
-            if it["vocab"] == "other":
-                st.caption("This item uses another vocabulary, not schema.org, so it isn't checked.")
-            if it["issues"]:
-                issue_table(pd.DataFrame(it["issues"]), f"{ctx}-{record['key']}-schemaiss-{it['n']}")
-            if it["rows"]:
-                st.dataframe(pd.DataFrame(it["rows"]), hide_index=True, width="stretch",
-                             key=f"{ctx}-{record['key']}-schemarows-{it['n']}", height=min(42 + 35 * len(it["rows"]), 420),
-                             column_config={"Property": st.column_config.TextColumn(width="medium"),
-                                            "Value": st.column_config.TextColumn(width="large")})
-            else:
-                st.caption("No properties.")
-            if it.get("code"):
-                st.code(it["code"], language="json", height=min(40 + 20 * it["code"].count("\n"), 360))
-
-
-def issue_table(df, key, tallest=420):
-    styled = df.style.map(lambda v: f"color: {LEVEL_COLOR[v]}; font-weight: 600" if v in LEVEL_COLOR else "",
-                          subset=["Severity"])
-    st.dataframe(styled, hide_index=True, width="stretch", key=key, height=min(42 + 35 * len(df), tallest),
-                 column_config={"Severity": st.column_config.TextColumn(width="small"),
-                                "Where": st.column_config.TextColumn(width="medium"),
-                                "Message": st.column_config.TextColumn(width="large")})
-
-
-def issues_tab(record, ctx, issues):
-    if not issues:
-        st.markdown(":green-badge[No issues] Every type, property and value follows schema.org's definitions.")
-        return
-    order = {sc.ERROR: 0, sc.WARNING: 1}
-    df = pd.DataFrame(sorted(issues, key=lambda i: order[i["Severity"]]))
-    st.caption("Errors: terms schema.org doesn't have, properties used on a type they don't belong to, and code that "
-               "can't be read. Warnings: values not written the way schema.org expects, items of a type the property "
-               "doesn't expect, and pending, retired or replaced terms.")
-    issue_table(df, f"{ctx}-{record['key']}-schemaissues", tallest=640)
-    ui.download(df, record, f"{ctx}-schemaissues", f"schema-issues-{(record.get('extra') or {}).get('url') or 'code'}",
-                label="Download errors and warnings")
-
-
-def types_tab(record, ctx, items):
-    rows = {}
-    for it in items:
-        if it["vocab"] != "schema":
-            continue
-        for t in it["types"]:
-            rows.setdefault(t, {"Top level": 0, "Nested": 0})["Top level"] += 1
-        for t in it["nested"]:
-            rows.setdefault(t, {"Top level": 0, "Nested": 0})["Nested"] += 1
-    if not rows:
-        st.caption("No schema.org types on this page.")
-        return
-    known = sc.vocab()["types"]
-    df = pd.DataFrame([{"Type": t, **n, "On schema.org": schema_page(t) if t in known else None}
-                       for t, n in sorted(rows.items(), key=lambda kv: (-kv[1]["Top level"], kv[0]))])
-    st.dataframe(df, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-schematypes",
-                 column_config={"On schema.org": st.column_config.LinkColumn(display_text="Definition", width="small",
-                                                                             help="Empty: not a schema.org type")})
-
-
-def about_tab(record):
+def about(record):
     extra = record.get("extra") or {}
     st.markdown(f"**Rules.** Checked against schema.org {extra.get('vocab')}, schema.org's own list of types, "
                 "properties and allowed values: every type and property is a schema.org term, each property belongs "
                 "to the type it's used on, nested items are of a type the property expects, and dates, times, numbers, "
                 "true or false values and set values (like Monday or InStock) are written the way schema.org expects.")
+    st.markdown("**Linked items.** JSON-LD items that share an @id are one item, and an item another one links to "
+                "by its @id is shown inside it, as schema.org's validator does. So a page's website, organisation and "
+                "logo show inside the product or article that links to them, not as separate items.")
     st.markdown("**Text instead of an item.** Schema.org accepts plain text where it expects an item, like an author "
                 "written as a name, so that isn't flagged.")
     st.markdown("**What's read.** " + ("The page's code as the site sent it, read straight from this computer. "

@@ -211,6 +211,27 @@ button[data-testid="stBaseButton-tertiary"]:hover {color: #044792;}
 .gbp-name a {color: #006DCA; text-decoration: none;}
 .gbp-facts {color: #6C6E79; font-size: 0.86rem;}
 
+/* Schema checker, laid out like schema.org's validator */
+.sv-head {display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin: 2px 0 10px 0;}
+.sv-title {font-size: 1.45rem; font-weight: 600; color: #191B23;}
+.sv-count {font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #484A54; margin-left: 16px;}
+.sv-count.bad {color: #D1002F;}
+.sv-count.warn {color: #C33909;}
+.sv-label {font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #6C6E79; margin: 0 0 4px 0;}
+.sv-def {font-size: 0.86rem; color: #006DCA; text-decoration: none; margin-left: 12px;}
+.sv-problems {background: #FFF0F3; border-left: 3px solid #D1002F; border-radius: 4px; padding: 10px 14px; margin: 0 0 12px 0; font-size: 0.86rem;}
+[class*="st-key-card-schemarow"] {padding: 10px 16px !important;}
+[class*="st-key-card-schemarow"] button p {font-weight: 700; color: #191B23; font-size: 1rem;}
+.sv-tree {width: 100%; border-collapse: collapse; font-size: 0.86rem; margin-top: 4px;}
+.sv-tree td {border-top: 1px solid #F0F0F4; padding: 6px 10px; vertical-align: top;}
+.sv-tree td.sv-k {font-weight: 600; color: #191B23; width: 42%;}
+.sv-tree td.sv-v {color: #484A54; overflow-wrap: anywhere; font-feature-settings: "calt" 0;}  /* shows 592x1024 as written */
+.sv-tree tr.sv-error {background: #FFF0F3;}
+.sv-tree tr.sv-warning {background: #FFF8EC;}
+.sv-msg {font-size: 0.82rem; font-weight: 500; margin-top: 3px;}
+.sv-msg.error {color: #D1002F;}
+.sv-msg.warning {color: #C33909;}
+
 /* Local rank grid */
 [class*="st-key-hero"] [data-testid="stBaseButton-primary"] {background: #FF642D; border-color: #FF642D; color: #FFFFFF; font-weight: 600;}
 [class*="st-key-hero"] [data-testid="stBaseButton-primary"]:hover {background: #C33909; border-color: #C33909;}

@@ -99,11 +99,50 @@ CLEAN = f"""<html><head><script type="application/ld+json">
 
 NONE = "<html><head><title>Plain page</title></head><body><p>No structured data.</p></body></html>"
 
+# A product page as WordPress plugins write it: one plugin's Product on its own (line 3), then a Rank Math style
+# @graph whose nodes link to each other by @id (line 7), then a block with no @type that adds to the graph's
+# Product by its @id, as BBC pages do (line 22).
+# Expected, worked out by hand, as validator.schema.org lists it:
+#   3 items: Product #schema-1 (line 3), Product #product (line 7), BreadcrumbList (line 7). The Organization, logo,
+#     WebSite and ItemPage are linked from the Product, directly or through each other, so they show inside it.
+#   The last block is the same node as the Product (same @id): its sku joins the Product, no item of its own.
+#   1 error: the Organization's telphone (schema.org has telephone), at
+#     mainEntityOfPage > isPartOf > publisher > telphone. The Organization is also the offer's seller, but its
+#     mistake is counted once.
+#   primaryImageOfPage links to #image, which the page doesn't describe: shown as a link, not an error.
+GRAPH = f"""<!doctype html>
+<html><head>
+<script type="application/ld+json">
+{{"@context": "{SCHEMA}", "@type": "Product", "@id": "{SITE}whitening/#schema-1", "name": "Whitening kit",
+ "offers": {{"@type": "Offer", "price": "49.00", "priceCurrency": "USD", "availability": "InStock"}}}}
+</script>
+<script type="application/ld+json">
+{{"@context": "{SCHEMA}", "@graph": [
+  {{"@type": "Organization", "@id": "{SITE}#organization", "name": "Client Dental", "telphone": "+1 952-555-0100",
+   "logo": {{"@id": "{SITE}#logo"}}}},
+  {{"@type": "ImageObject", "@id": "{SITE}#logo", "url": "{SITE}logo.png"}},
+  {{"@type": "WebSite", "@id": "{SITE}#website", "url": "{SITE}", "publisher": {{"@id": "{SITE}#organization"}}}},
+  {{"@type": "ItemPage", "@id": "{SITE}whitening/#webpage", "name": "Whitening kit", "isPartOf": {{"@id": "{SITE}#website"}},
+   "primaryImageOfPage": {{"@id": "{SITE}whitening/#image"}}}},
+  {{"@type": "Product", "@id": "{SITE}whitening/#product", "name": "Whitening kit",
+   "mainEntityOfPage": {{"@id": "{SITE}whitening/#webpage"}},
+   "offers": {{"@type": "Offer", "price": "49.00", "priceCurrency": "USD", "seller": {{"@id": "{SITE}#organization"}}}}}},
+  {{"@type": "BreadcrumbList", "@id": "{SITE}whitening/#breadcrumb", "itemListElement": [
+    {{"@type": "ListItem", "position": 1, "name": "Home", "item": "{SITE}"}}]}}
+]}}
+</script>
+<script type="application/ld+json">
+{{"@context": "{SCHEMA}", "@id": "{SITE}whitening/#product", "sku": "WK-1"}}
+</script>
+</head><body><p>Whitening kit</p></body></html>
+"""
+
 # Pages the simulated web serves: address -> (HTTP status, content type, body)
 PAGES = {
     SITE + "schema-sample": (200, "text/html; charset=utf-8", PAGE),
     SITE + "clean": (200, "text/html", CLEAN),
     SITE + "plain": (200, "text/html; charset=utf-8", NONE),
+    SITE + "whitening/": (200, "text/html; charset=utf-8", GRAPH),
     SITE + "blocked": (403, "text/html", "<html><body>Access denied</body></html>"),
     SITE + "file.pdf": (200, "application/pdf", "%PDF-1.7"),
 }
