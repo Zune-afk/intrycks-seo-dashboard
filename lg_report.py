@@ -116,13 +116,23 @@ def tip_html(cell, res, biz):
     head = (f"<b>Rank {cell['shown']}</b> here" if cell["shown"] not in ("20+", "...", "?") else
             ("<b>Not in the top 20</b> here" if cell["shown"] == "20+" else f"<b>{html.escape(cell['label'])}</b>"))
     rows = []
-    for item in (res or {}).get("items", [])[:3]:
-        mine = lg.find_match([item], biz)[0]
+    items = (res or {}).get("items") or []
+    match = lg.find_match(items, biz)[0]
+    for item in items[:3]:
+        mine = item is match
         rating = f" {item['rating']:.1f}&#9733;" if item.get("rating") else ""
         name = html.escape(item.get("name") or "")
         rows.append(f"<div>{item.get('rank')}. {'<b>' + name + '</b>' if mine else name}<span>{rating}</span></div>")
     where = f"<div class='lgp-where'>Row {cell['row'] + 1}, column {cell['col'] + 1}</div>"
     return head + where + "".join(rows)
+
+
+def point_table(res, biz):
+    """One grid point's Maps results as a table, the client's own listing marked (one listing at most)."""
+    match = lg.find_match(res["items"], biz)[0]
+    return pd.DataFrame([{"Rank": i.get("rank"), "Business": i.get("name"), "Rating": i.get("rating"),
+                          "Reviews": i.get("reviews"), "Category": i.get("category"), "Website": i.get("domain"),
+                          "Address": i.get("address"), "Yours": i is match} for i in res["items"]])
 
 
 MAP_CSS = """
@@ -375,10 +385,7 @@ def render_scan(record, ctx, how=None):
         if not res or res.get("error") or not res.get("items"):
             st.info("No results for this point." if res else "This point's result hasn't arrived yet.")
         else:
-            rows = pd.DataFrame([{"Rank": i.get("rank"), "Business": i.get("name"), "Rating": i.get("rating"),
-                                  "Reviews": i.get("reviews"), "Category": i.get("category"), "Website": i.get("domain"),
-                                  "Address": i.get("address"),
-                                  "Yours": bool(lg.find_match([i], biz)[0])} for i in res["items"]])
+            rows = point_table(res, biz)
             styled = rows.style.apply(lambda row: ["background-color: #E9F7FF; font-weight: 600" if row["Yours"] else ""
                                                    for _ in row], axis=1)
             st.dataframe(styled, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-{k}-{r}-{c}-pt",

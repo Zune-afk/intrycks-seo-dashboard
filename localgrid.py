@@ -367,17 +367,39 @@ def norm_name(text):
     return " ".join("".join(ch for ch in (text or "").lower() if ch.isalnum() or ch == " ").split())
 
 
+ID_FIELDS = (("cid", "Google listing id"), ("feature_id", "Google listing id"), ("place_id", "place id"))
+# Sites many businesses give as their website (a Facebook page, a Linktree, a booking page). Two listings linking
+# to one of these don't share a website in any useful sense.
+SHARED_HOSTS = ("facebook.com", "fb.com", "instagram.com", "linktr.ee", "linkedin.com", "x.com", "twitter.com",
+                "youtube.com", "tiktok.com", "yelp.com", "google.com", "g.page", "nextdoor.com", "yellowpages.com",
+                "zocdoc.com", "healthgrades.com", "booksy.com", "vagaro.com", "squareup.com", "calendly.com")
+
+
+def same_website(row, business):
+    """True when a listing links to the business's own website (a shared host like facebook.com doesn't count)."""
+    site = core.clean_domain(business.get("domain"))
+    if not site or any(core.domain_matches(site, h) for h in SHARED_HOSTS):
+        return False
+    return bool(row.get("domain")) and core.domain_matches(row["domain"], site)
+
+
 def find_match(rows, business):
-    for field, label in (("cid", "Google listing id"), ("feature_id", "Google listing id"), ("place_id", "place id")):
-        if business.get(field):
-            for r in rows:
-                if r.get(field) and str(r[field]) == str(business[field]):
-                    return r, label
-    if business.get("domain"):
+    """The business's own listing among Maps results, and how it was recognised. When its Google listing id is
+    known, only that id counts: a dentist's own listing at a practice, or another branch of a chain, often has the
+    practice's website and sometimes its name, so neither proves a listing is the practice's. Without an id, the
+    website decides (the listing whose name matches too comes first), then the exact name."""
+    known = [(field, label) for field, label in ID_FIELDS if business.get(field)]
+    for field, label in known:
         for r in rows:
-            if r.get("domain") and core.domain_matches(r["domain"], business["domain"]):
-                return r, "website"
+            if r.get(field) and str(r[field]) == str(business[field]):
+                return r, label
+    if known:
+        return None, None
     target = norm_name(business.get("name"))
+    site = [r for r in rows if same_website(r, business)]
+    named = [r for r in site if target and norm_name(r.get("name")) == target]
+    if named or site:
+        return (named[0], "website and name") if named else (site[0], "website")
     if target:
         for r in rows:
             if norm_name(r.get("name")) == target:
@@ -417,27 +439,28 @@ def metrics(record, k):
 def competitors(record, k):
     pts = [p for p in point_results(record, k) if p["res"] and not p["res"].get("error")]
     n = len(pts)
-    agg = {}
+    biz = record["extra"]["business"]
+    agg, mine = {}, set()
     for p in pts:
+        match = find_match(p["res"]["items"], biz)[0]
         for item in p["res"]["items"]:
             key = item.get("cid") or item.get("place_id") or norm_name(item.get("name"))
+            if item is match:
+                mine.add(key)
             a = agg.setdefault(key, {"Business": item.get("name"), "ranks": [], "Rating": item.get("rating"),
                                      "Reviews": item.get("reviews"), "Category": item.get("category"),
                                      "Website": item.get("domain"), "cid": item.get("cid"),
                                      "place_id": item.get("place_id")})
             a["ranks"].append(item.get("rank") or NOT_FOUND)
-    biz = record["extra"]["business"]
     rows = []
-    for a in agg.values():
+    for key, a in agg.items():
         found = a.pop("ranks")
         rows.append({**a,
                      "Avg rank": round(sum(found) / len(found), 1),
                      "ATRP": round((sum(found) + NOT_FOUND * (n - len(found))) / n, 1) if n else None,
                      "SoLV %": round(100 * len([r for r in found if r <= 3]) / n) if n else 0,
                      "Points found": len(found),
-                     "Yours": bool(find_match([{"cid": a.get("cid"), "place_id": a.get("place_id"),
-                                                "domain": a.get("Website"), "name": a.get("Business"), "rank": 1}],
-                                              biz)[0])})
+                     "Yours": key in mine})
     df = pd.DataFrame(rows)
     if df.empty:
         return df

@@ -1,4 +1,5 @@
 """The Business Profile audit page, start to finish, on Live against the simulated DataForSEO."""
+import copy
 import os
 import re
 import sys
@@ -125,6 +126,30 @@ same("no pages read the second time", len(sent("content_parsing")), before)
 same("no NAP part", (at.session_state["record_gbp"]["extra"]["nap"], at.session_state["record_gbp"]["parts"]["nap"]), (False, None))
 has("the tab says it was off", " ".join(c.value for c in at.caption), "This audit was run without the name, address and phone check.")
 same("no NAP grade", "Name, address and phone" in md(at), False)
+
+# ---- Listings with the client's website (worked out in test_rules.py): a dentist's own listing at 1 and another
+# branch at 3 link to clientdental.com, competitors at 2 and 5, the client at 4
+def on_map(title, cid, domain, rank):
+    return FL.item({**FL.COMPETITORS[0], "title": title, "cid": cid, "place_id": "ChIJ" + cid, "domain": domain}, rank)
+
+
+shared = copy.deepcopy(at.session_state["record_gbp"])
+shared["parts"]["maps"] = [on_map("Dr. Jane Smith DDS", "7001", "clientdental.com", 1), FL.item(FL.COMPETITORS[0], 2),
+                           on_map("Client Dental Edina", "7003", "www.clientdental.com", 3), FL.item(FL.CLIENT, 4),
+                           FL.item(FL.COMPETITORS[1], 5)]
+at.session_state["record_gbp"] = shared
+at.run(); ok(at, "shared website")
+same("the map position is the client's own listing's", dict(re.findall(
+    r'tile-label">([^<]+)</div><div class="tile-value"[^>]*>([^<]+)', md(at)))["Map position"], "#4")
+same("two competitors; the listings with the client's website aren't counted",
+     [t.label for t in at.tabs if t.label.startswith("Competitors")], ["Competitors (2)"])
+comp = [d.value for d in at.dataframe if "Yours" in d.value.columns][0]
+same("the comparison: the client at 4 among the 2 competitors", list(zip(comp["Position"], comp["Yours"])),
+     [(2, False), (4, True), (5, False)])
+related = [d.value for d in at.dataframe if list(d.value.columns) == ["Position", "Business", "Website", "Maps"]][0]
+same("the other listings with the client's website, listed apart", list(zip(related["Position"], related["Business"])),
+     [(1, "Dr. Jane Smith DDS"), (3, "Client Dental Edina")])
+has("explained", md(at), "Other listings with the client's website")
 
 # ---- Saved: in the page's own list and in the library
 same("both audits listed under Your Business Profile audits", len([d for d in at.dataframe if d.key == "gbp-audits-table"][0].value), 2)

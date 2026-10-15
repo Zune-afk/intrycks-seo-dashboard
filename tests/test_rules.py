@@ -362,6 +362,47 @@ same("website match when there's no listing id", (match["rank"], how), (3, "webs
 match, how = lg.find_match([{"name": "Client  Dental!", "rank": 2}], {"name": "client dental"})
 same("exact name is the last resort (case and punctuation ignored)", (match["rank"], how), (2, "exact name"))
 same("no match", lg.find_match([{"name": "Other Dental", "rank": 1}], ours), (None, None))
+dr = {"name": "Dr. Jane Smith DDS", "cid": "222", "domain": "clientdental.com", "rank": 1}
+branch = {"name": "Client Dental", "cid": "333", "domain": "www.clientdental.com", "rank": 2}
+practice = {"cid": "111", "name": "Client Dental", "domain": "clientdental.com"}
+same("with the client's listing id known, a dentist's own listing or a branch with its website and name isn't the client",
+     lg.find_match([dr, branch], practice), (None, None))
+same("and the client's own listing is found below them", lg.find_match([dr, branch, {**branch, "cid": "111", "rank": 7}], practice)[0]["rank"], 7)
+no_id = {"name": "Client Dental", "domain": "clientdental.com"}
+same("without a listing id, the listing with the website and the name comes first",
+     (lg.find_match([dr, {**branch, "cid": None}], no_id)[0]["rank"], lg.find_match([dr, {**branch, "cid": None}], no_id)[1]),
+     (2, "website and name"))
+same("a shared host like a Facebook page isn't a shared website",
+     ([lg.same_website({"domain": d}, {"domain": "facebook.com"}) for d in ("facebook.com", "m.facebook.com")],
+      lg.same_website({"domain": "www.facebook.com"}, {"domain": "m.facebook.com"}),
+      lg.find_match([{"name": "Corner Bakery", "domain": "facebook.com", "rank": 1}], {"name": "Client Cakes", "domain": "facebook.com"})),
+     ([False, False], False, (None, None)))
+same("the client's own site and its subdomains are", [lg.same_website({"domain": d}, {"domain": "clientdental.com"})
+                                                     for d in ("www.clientdental.com", "smile.clientdental.com", "notclientdental.com")],
+     [True, True, False])
+
+
+def maps_point(*rows):
+    return [{"items": [{"type": "maps_search", "rank_group": n, "title": t, "cid": c, "domain": d}
+                       for n, (t, c, d) in enumerate(rows, 1)]}]
+
+
+only_dr = lg.parse_point(maps_point(("Dr. Jane Smith DDS", "222", "clientdental.com"), ("Lakeside", "9", "lakeside.com")), practice)
+same("a grid point showing only the dentist's own listing: the practice isn't in the top 20 there",
+     (only_dr["rank"], only_dr["matched_by"]), (None, None))
+both = lg.parse_point(maps_point(("Dr. Jane Smith DDS", "222", "clientdental.com"), ("Client Dental", "111", "clientdental.com")),
+                      practice)
+same("with the practice below it: the practice's own rank", (both["rank"], both["matched_by"]), (2, "Google listing id"))
+scan = {"scan_id": "s1", "results": {lg.tag_for("s1", 0, 0, 0): both, lg.tag_for("s1", 0, 0, 1): only_dr},
+        "extra": {"business": practice, "points": [{"row": 0, "col": 0, "lat": 1, "lng": 1}, {"row": 0, "col": 1, "lat": 1, "lng": 2}]}}
+same("grid competitors: only the practice's own listing is marked as the client's",
+     dict(zip(lg.competitors(scan, 0)["Business"], lg.competitors(scan, 0)["Yours"])),
+     {"Dr. Jane Smith DDS": False, "Client Dental": True, "Lakeside": False})
+import lg_report
+same("map pin hover card: only the practice in bold",
+     re.findall(r"<b>([^<]+)</b>", lg_report.tip_html({"shown": 2, "label": "", "row": 0, "col": 0}, both, practice)),
+     ["Rank 2", "Client Dental"])
+same("a point's results table: only the practice marked", lg_report.point_table(both, practice)["Yours"].tolist(), [False, True])
 
 cid = "4527791366812345678"
 link = (HTTPS + "www.google.com/maps/place/Client+Dental/@44.95,-93.35,17z/data=!4m6!3m5!1s0x52b3aa:0x"
@@ -606,6 +647,46 @@ missing = [i for i in maps_items if i["cid"] != FL.CLIENT["cid"]]
 same("not in the top 20", ("map_position", "High") in found(audit_of(maps__maps=missing)), True)
 other = [{**i, "category": "Cosmetic dentist"} if i["cid"] != FL.CLIENT["cid"] else i for i in maps_items]
 same("top results use another primary category", ("category_mismatch", "Low") in found(audit_of(maps__maps=other)), True)
+
+
+# Other listings with the client's website. Hand-built map: 1 a dentist's own listing and 3 another branch, both
+# linking to clientdental.com (one with www.), 2 and 5 competitors, the client at 4.
+def listing_on_map(title, cid, domain, rank):
+    return FL.item({**FL.COMPETITORS[0], "title": title, "cid": cid, "place_id": "ChIJ" + cid, "domain": domain}, rank)
+
+
+shared_map = [listing_on_map("Dr. Jane Smith DDS", "7001", "clientdental.com", 1), FL.item(FL.COMPETITORS[0], 2),
+              listing_on_map("Client Dental Edina", "7003", "www.clientdental.com", 3), FL.item(FL.CLIENT, 4),
+              FL.item(FL.COMPETITORS[1], 5)]
+listed = gbp.map_listings(audit_of(maps__maps=shared_map))
+same("the client's position comes from its own listing id, not from a listing with its website",
+     (listed["position"], [r["Business"] for r in listed["rivals"]],
+      [(r["Position"], r["Business"], r["Website"]) for r in listed["related"]]),
+     (4, ["Lakeside Family Dentistry", "Park Dental Excelsior"],
+      [(1, "Dr. Jane Smith DDS", "clientdental.com"), (3, "Client Dental Edina", "clientdental.com")]))
+shared_audit = {f["id"]: f for f in gbp.build_findings(audit_of(maps__maps=shared_map))[0]}
+same("outside the top 3, and the listings above it with the same website named",
+     (shared_audit["map_position"]["severity"], shared_audit["map_position"]["affected"][0]["Evidence"]),
+     ("Medium", "Position 4; Dr. Jane Smith DDS, a separate listing with the same website, is at position 1; "
+                "Client Dental Edina, a separate listing with the same website, is at position 3"))
+below = [listing_on_map("Dr. Jane Smith DDS", "7001", "clientdental.com", 1), FL.item(FL.COMPETITORS[0], 2),
+         FL.item(FL.COMPETITORS[1], 3), FL.item(FL.CLIENT, 4), listing_on_map("Client Dental Edina", "7003", "clientdental.com", 5)]
+same("only the listings above the client are named (the branch at 5 isn't)",
+     {f["id"]: f for f in gbp.build_findings(audit_of(maps__maps=below))[0]}["map_position"]["affected"][0]["Evidence"],
+     "Position 4; Dr. Jane Smith DDS, a separate listing with the same website, is at position 1")
+gone = {f["id"]: f for f in gbp.build_findings(audit_of(maps__maps=[i for i in shared_map if i["cid"] != FL.CLIENT["cid"]]))[0]}
+same("the client missing: not in the top 20, even with a listing with its website at 1",
+     (gone["map_position"]["severity"], gone["map_position"]["affected"][0]["Evidence"].split(";")[0]),
+     ("High", "Not in the top 20"))
+first = [FL.item(FL.CLIENT, 1), listing_on_map("Dr. Jane Smith DDS", "7001", "clientdental.com", 2)]
+same("the client at 1, its dentist's listing at 2: top 3, the check passes",
+     (gbp.map_listings(audit_of(maps__maps=first))["position"],
+      "map_position" in {f["id"] for f in gbp.build_findings(audit_of(maps__maps=first))[1]}), (1, True))
+on_facebook = audit_of(maps__maps=[FL.item(FL.CLIENT, 2), listing_on_map("Corner Bakery", "7009", "www.facebook.com", 1)],
+                       domain="facebook.com")
+same("a Facebook page as the website isn't shared with every other Facebook page", (
+    [r["Business"] for r in gbp.map_listings(on_facebook)["rivals"]], gbp.map_listings(on_facebook)["related"]),
+     (["Corner Bakery"], []))
 no_reviews = gbp.build_findings(audit_of(reviews__reviews=None))
 same("reviews that didn't load: their checks are left out, not passed",
      {"unanswered_negative", "low_reply_rate", "no_recent_reviews"} & {f["id"] for f in sum(no_reviews, [])}, set())

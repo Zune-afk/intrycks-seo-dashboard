@@ -31,7 +31,8 @@ def render_report(record, ctx, how=None):
     letter = ta.grade(score)
     counts = {s: len([f for f in findings if f["severity"] == s]) for s in ta.SEVERITY_ORDER}
     rating = profile.get("rating") or {}
-    position, rivals = gbp.comparison(record)
+    listed = gbp.map_listings(record)
+    position, rivals = listed["position"], listed["rivals"]
     where = gbp.maps_url(profile.get("cid")) or profile.get("check_url")
 
     # The listing, as Google shows it
@@ -80,7 +81,7 @@ def render_report(record, ctx, how=None):
     with tabs[1]:
         working_tab(passed)
     with tabs[2]:
-        competitors_tab(record, ctx, profile, position, rivals)
+        competitors_tab(record, ctx, profile, position, rivals, listed["related"])
     with tabs[3]:
         reviews_tab(record, ctx, profile)
     with tabs[4]:
@@ -141,7 +142,7 @@ def working_tab(passed):
                         unsafe_allow_html=True)
 
 
-def competitors_tab(record, ctx, profile, position, rivals):
+def competitors_tab(record, ctx, profile, position, rivals, related=()):
     keyword = (record.get("extra") or {}).get("keyword")
     if record["parts"].get("maps") is None:
         st.caption("Competitors weren't compared for this audit. See Needs confirmation.")
@@ -175,6 +176,14 @@ def competitors_tab(record, ctx, profile, position, rivals):
     out["Additional categories"] = out["Additional categories"].apply(lambda v: "; ".join(v) if isinstance(v, list) else "")
     ui.download(out, record, f"{ctx}-gbpcomp", f"profile-competitors-{profile.get('title') or ''}",
                 label="Download comparison")
+    if related:
+        st.markdown("**Other listings with the client's website**")
+        st.caption("Separate Google listings that link to the same website, like a practitioner's own listing or "
+                   "another branch. They aren't the client's listing, so they aren't its map position, and they "
+                   "aren't counted as competitors.")
+        st.dataframe(pd.DataFrame(list(related)), hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-gbprelated",
+                     column_config={"Position": st.column_config.NumberColumn("Pos.", format="%d", width="small"),
+                                    "Maps": st.column_config.LinkColumn("Maps", display_text="Open", width="small")})
     categories_section(record, ctx, profile)
 
 

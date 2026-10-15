@@ -269,17 +269,25 @@ def post_stats(record):
             "latest_days": days_since(latest), "last_90": len([1 for d in dates if d and days_since(d) <= 90])}
 
 
-def comparison(record):
-    """(the client's map position or None, the top competitors) from the Maps search, in map order."""
+def map_listings(record):
+    """The Maps search split three ways, in map order: the client's position (or None), the competitors, and other
+    listings with the client's website, like a dentist's own listing at the practice or another branch. Only the
+    client's Google listing id makes a listing the client's; a shared website or name doesn't. Listings with the
+    client's website aren't counted as competitors either."""
     business = record["extra"]["business"]
     profile = record["parts"]["profile"]
     me = {**business, "cid": profile.get("cid") or business.get("cid"), "place_id": profile.get("place_id") or business.get("place_id"),
           "domain": core.clean_domain(profile.get("domain") or "") or business.get("domain"), "name": profile.get("title") or business.get("name")}
-    position, rivals = None, []
-    for item in record["parts"].get("maps") or []:
-        listing = lg.business_from_item(item)
-        if lg.find_match([listing], me)[0]:
-            position = position or item.get("rank_group")
+    found = [(item, {**lg.business_from_item(item), "rank": item.get("rank_group")})
+             for item in record["parts"].get("maps") or []]
+    mine = lg.find_match([listing for _, listing in found], me)[0]
+    position, rivals, related = (mine or {}).get("rank"), [], []
+    for item, listing in found:
+        if listing is mine:
+            continue
+        if lg.same_website(listing, me):
+            related.append({"Position": listing["rank"], "Business": item.get("title"), "Website": listing["domain"],
+                            "Maps": maps_url(listing["cid"])})
             continue
         hours, _ = timetable(item)
         rivals.append({"Position": item.get("rank_group"), "Business": item.get("title"), "Rating": listing["rating"],
@@ -290,7 +298,13 @@ def comparison(record):
                        "Claimed": item.get("is_claimed"),
                        "Website": listing["domain"], "Hours listed": any(hours.values()) if hours else False,
                        "Maps": maps_url(listing["cid"])})
-    return position, rivals[:COMPETITORS]
+    return {"position": position, "rivals": rivals[:COMPETITORS], "related": related}
+
+
+def comparison(record):
+    """(the client's map position or None, the top competitors) from the Maps search, in map order."""
+    found = map_listings(record)
+    return found["position"], found["rivals"]
 
 
 def competitor_categories(record):
@@ -330,7 +344,8 @@ def build_findings(record):
     where = maps_url(profile.get("cid") or record["extra"]["business"].get("cid")) or profile.get("check_url") or ""
     keyword = record["extra"].get("keyword") or ""
     rs, ps = review_stats(record), post_stats(record)
-    position, rivals = comparison(record)
+    listed = map_listings(record)
+    position, rivals = listed["position"], listed["rivals"]
     rating = (profile.get("rating") or {}).get("value")
     votes = (profile.get("rating") or {}).get("votes_count")
     photos = profile.get("total_photos")
@@ -453,13 +468,18 @@ def build_findings(record):
     # Local competition
     searched = record["parts"].get("maps") is not None and keyword
     outside = position is None or position > 3
+    # A listing with the client's website above the client (a dentist's own listing) is named, since it's easily
+    # taken for the client's on the map
+    above = [r for r in listed["related"] if position is None or r["Position"] < position]
+    also = "".join(f"; {r['Business']}, a separate listing with the same website, is at position {r['Position']}"
+                   for r in above)
     check("map_position", (f'Top 3 on Google Maps for "{keyword}"' if not outside else
                            f'Not in the top 3 on Google Maps for "{keyword}"' if position else
                            f'Not in the top 20 on Google Maps for "{keyword}"'), "Local competition",
           "Medium" if position else "High",
           "At the business's own location, the listing doesn't show in the top 3 Maps results for its main keyword.",
           "Most clicks go to the top 3 listings, which also make up the map pack in Google search.",
-          outside if searched else None, f"Position {position}" if position else "Not in the top 20")
+          outside if searched else None, (f"Position {position}" if position else "Not in the top 20") + also)
     top = [r["Primary category"] for r in rivals[:3] if r.get("Primary category")]
     common = max(set(top), key=top.count) if top else None
     check("category_mismatch", "Primary category differs from the top results", "Local competition", "Low",
@@ -535,7 +555,10 @@ def needs_confirmation(record):
                                           "unanswered low ratings are based on these."))
     if keyword:
         items.append(("One keyword, one spot", f'The map position is for "{keyword}" searched at the business\'s own '
-                                                "location. The Local rank grid shows how it changes across the area."))
+                                                "location. The Local rank grid shows how it changes across the area. "
+                                                "The business is found in the results by its Google listing id, so "
+                                                "another listing with the same website, like a practitioner's own "
+                                                "listing or another branch, isn't taken for it."))
     if ps["collected"] and ps["count"] == 0:
         items.append(("Posts", "Google showed no posts. Posts older than about six months may no longer show."))
     if rs["collected"]:
