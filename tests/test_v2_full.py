@@ -35,6 +35,7 @@ def suggested():
 
 at = mk(); at.run(); ok(at, "load")
 same("sidebar balance ($0.9512 in the sample account)", any("$0.95" in m.value for m in at.sidebar.markdown), True)
+at.switch_page("views/keywords.py"); at.run(); ok(at, "keyword page")  # Projects opens first
 
 # keyword search via form
 at.text_input(key="kw_query").input("teeth whitening")

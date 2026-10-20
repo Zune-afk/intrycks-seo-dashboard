@@ -2,6 +2,7 @@
 
 A private SEO workbench that runs on your computer and pulls data from your DataForSEO account. Pages are listed in the left sidebar:
 
+- **Projects** (the home page): every client on one screen, like Ahrefs' dashboard, with health score, links, organic traffic and tracked keywords, updated every day if you switch the daily update on. Click a client for its full picture.
 - **Keyword explorer**: keyword ideas with Ahrefs and Semrush style filters.
 - **SERP checker**: Google's live results page for a keyword, down to a single city.
 - **Competitors and gap**: who competes with a client, and the keywords a competitor wins that the client doesn't.
@@ -38,6 +39,43 @@ Under it you'll see your **DataForSEO balance** and what you've spent this sessi
 **Not enough credit?** If a Live search would cost more than your balance, the dashboard stops it before anything is sent and tells you the cost. Saved copies still open for free.
 
 **Country and language** live in the button at the top right of each page. They apply everywhere.
+
+## Projects
+
+Every client on one screen, laid out like Ahrefs' dashboard. A client is a Rank tracker project with a few extras (a folder, a star, competitors), so a client added here shows in the Rank tracker too, and the other way round.
+
+1. Press **Add client**: the client's name and domain, and optionally a folder (like "Alaina's Clients"), up to 3 competitors and the keywords to track. Country, city, device, how many results to look through and the queue stay fixed so every check compares like with like. Adding a client is free.
+2. Each client gets a card:
+   - **Health score**: from the client's latest Technical audit, the share of crawled pages with no Critical or High issue, with the pages crawled, redirected, broken (anything but 2xx and 3xx) and blocked by robots.txt, as Ahrefs counts them.
+   - **Domain rank**: DataForSEO's link score out of 100. It plays the part of Ahrefs' DR but isn't the same number.
+   - **Referring domains**: root domains linking to the site (subdomains aren't counted separately, as in Ahrefs).
+   - **Organic traffic** with its value (what the traffic would cost in Google Ads), and **organic keywords**, for the client's country.
+   - **Tracked keywords**: how many, how many moved up and down, and how many sit in #1-3, #4-10, #11-20 and #21+.
+   - Green and red numbers are the change since the start of the period picked at the top (**Last 7 days**, **Last 30 days** or **Last 3 months**), with a trend line. Until there are that many days of numbers, changes compare with the first ones.
+3. **Show competitors** puts the competitors' domain rank, referring domains, traffic and keywords next to the client's.
+4. The folder buttons show one folder, or the **Starred** clients (press the star on a card). **Sort** orders the cards.
+5. Click a client's name for its full picture: the same numbers, then **Rankings** (every keyword, what moved, history, competing domains), **Trends** (charts of every number over time), **Technical audit**, **Site audit**, **Competitors** and **Settings** (folder, competitors, keywords, the daily update and pages to crawl, or remove the client).
+
+**The daily update** (the **Daily update** button). Once a day, at the time you pick, for each client with the daily update on:
+- a **rank check** of its keywords (every day)
+- its **domain numbers** (every week: DataForSEO's traffic data only changes every few weeks, so daily would pay for repeats)
+- a **crawl** of up to 100 pages for the health score (every week, Standard mode; change the pages per client under Settings)
+
+It runs through Windows Task Scheduler while you're signed in to this computer, even with the dashboard closed. If the computer is off at that time, it runs as soon as it's back on. Before sending anything it adds up the day's cost and stops if that's more than your balance. Each run is listed under **Recent runs** in the same menu. **Run today's update now** runs it straight away. **Turn the daily update off** stops it.
+
+**What it costs** (Live, DataForSEO's prices in October 2026). The **Daily update** menu shows the total for your clients. Rank checks are most of it:
+
+| Per client | Cost |
+|---|---|
+| Rank check, each keyword, top 20, Standard queue | $0.0012 a day, about $0.036 a month |
+| 50 keywords checked daily | about $1.80 a month |
+| Domain numbers, weekly | about $0.26 a month for one client on its own, about $0.07 each with 10 clients (the link numbers for every client come from one shared request) |
+| Crawl of 100 pages, weekly | about $0.06 a month |
+| **50 keywords, everything** | **about $2.10 a month for one client, about $1.95 each with 10** |
+
+So 10 clients with 50 keywords each come to about $19.40 a month. Competitors add very little (3 each for 10 clients: about $0.08 a month in all). Checking the top 100 results instead of the top 20 costs 5 times as much for rank checks. **Refresh numbers** refreshes every client's domain numbers now: about $0.06 for one client, $0.17 for 10.
+
+**Sandbox** shows made-up numbers that are kept only until the dashboard closes. Switch to Live to see your clients' real numbers.
 
 ## Keyword explorer
 

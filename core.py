@@ -338,18 +338,34 @@ def save_record(record):
 INTERNAL_PREFIXES = ("sa_", "ta_", "lg_")
 
 
+# Saved records already read, by file name: (modified time, size, record). Daily rank checks add a file per client
+# per day, so pages re-read only the files that changed. Code that changes a record saves it, which changes the file.
+_SAVED_CACHE = {}
+
+
 def list_saved(include_internal=False):
     if not SAVE_DIR.exists():
         return []
-    records = []
-    for file in SAVE_DIR.glob("*.json"):
+    records, seen = [], set()
+    for entry in os.scandir(SAVE_DIR):
+        if not entry.name.endswith(".json"):
+            continue
+        seen.add(entry.name)
         try:
-            record = json.loads(file.read_text(encoding="utf-8"))
+            stat = entry.stat()
+            cached = _SAVED_CACHE.get(entry.name)
+            if cached and cached[:2] == (stat.st_mtime_ns, stat.st_size):
+                record = cached[2]
+            else:
+                record = json.loads(Path(entry.path).read_text(encoding="utf-8"))
+                _SAVED_CACHE[entry.name] = (stat.st_mtime_ns, stat.st_size, record)
         except (OSError, ValueError):
             continue
         if not include_internal and str(record.get("module", "")).startswith(INTERNAL_PREFIXES):
             continue
         records.append(record)
+    for name in [n for n in _SAVED_CACHE if n not in seen]:
+        del _SAVED_CACHE[name]
     return sorted(records, key=lambda r: r.get("created", ""), reverse=True)
 
 

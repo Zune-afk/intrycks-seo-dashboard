@@ -1211,6 +1211,178 @@ for i in [i for it in sample["items"] for i in it["issues"]] + sample["page_issu
 print("Schema checker: OK")
 
 # ---------------------------------------------------------------------------
+# 12b. Projects (client cards), on the rank samples in tests/fixtures_rank.py, the sample crawl in
+#      tests/fixtures_audit.py and the bulk replies in tests/fixtures_projects.py
+# ---------------------------------------------------------------------------
+
+import clients as cl
+import clients_report as cr
+import daily_update as du
+import fixtures_projects as FP
+import scheduler
+
+TODAY = date(2026, 10, 20)
+snaps = [{"date": "2026-09-01", "refdomains": 100, "competitors": {"rival.com": {"refdomains": 300}}},
+         {"date": "2026-09-20", "refdomains": 110},
+         {"date": "2026-10-10", "refdomains": 125, "competitors": {"rival.com": {"refdomains": 320}}},
+         {"date": "2026-10-19", "refdomains": 132, "competitors": {"rival.com": {"refdomains": 335}}}]
+same("30 days: against the last numbers on or before 20 September (110), with the line from there",
+     cl.trend(snaps, "refdomains", 30, TODAY), (132, 22, [110, 125, 132]))
+same("7 days: against 10 October (125)", cl.trend(snaps, "refdomains", 7, TODAY), (132, 7, [125, 132]))
+same("3 months, longer than the history: against the earliest numbers (100)", cl.trend(snaps, "refdomains", 91, TODAY),
+     (132, 32, [100, 110, 125, 132]))
+same("one refresh so far: no change yet", cl.trend(snaps[:1], "refdomains", 30, TODAY), (100, None, [100]))
+same("never measured", cl.trend([], "refdomains", 30, TODAY), (None, None, []))
+same("a competitor's numbers, from the refreshes that have them: 300 on 1 September (before the period), then 320, 335",
+     cl.trend(snaps, "refdomains", 30, TODAY, who="rival.com"), (335, 35, [300, 320, 335]))
+kept = cl.save_snapshot({"p": [{"date": "2026-10-19", "rank": 30}]}, "p", {"rank": 31}, day="2026-10-19")
+kept = cl.save_snapshot(kept, "p", {"rank": 29}, day="2026-10-01")
+same("one snapshot a day (a second the same day replaces it), kept in date order",
+     [(s["date"], s["rank"]) for s in kept["p"]], [("2026-10-01", 29), ("2026-10-19", 31)])
+
+
+def rank_check(n, day, keywords=tuple(FRK.PLAN)):
+    return {"key": f"rank-{n}", "status": "finished", "created": f"{day}T07:00:00", "finished": f"{day}T07:05:00",
+            "extra": {"keywords": list(keywords), "settings": {"depth": 20}},
+            "results": {kw: rt.parse_serp(result_of(FRK.serp(kw, n)), FRK.DOMAIN) for kw in keywords}}
+
+
+project = {"keywords": list(FRK.PLAN)}
+first_check, second_check = rank_check(1, "2026-09-15"), rank_check(2, "2026-10-19")
+# Check 1: invisalign 2 | dentist 5, implants 7 | emergency 12 | teeth whitening not found
+# Check 2: invisalign 1 (snippet), dentist 3 | emergency 9 | teeth whitening 18 | implants not found
+moved = cl.tracked(project, [first_check, second_check], 7, TODAY)
+same("tracked keywords in position groups, against the check before the period (15 September)",
+     ([(b["label"], b["count"], b["change"]) for b in moved["buckets"]], moved["tracked"], moved["compared"]),
+     ([("#1-3", 2, 1), ("#4-10", 1, -1), ("#11-20", 1, 0), ("#21+", 0, 0)], 5, date(2026, 9, 15)))
+same("4 up (dentist, emergency, invisalign, and teeth whitening newly ranking), 1 down (implants lost)",
+     (moved["up"], moved["down"]), (4, 1))
+alone = cl.tracked(project, [second_check], 30, TODAY)
+same("one check: the groups, no changes yet", ([b["change"] for b in alone["buckets"]], alone["up"]),
+     ([None, None, None, None], None))
+same("no check yet", cl.tracked(project, [], 30, TODAY), None)
+same("position 21 and later are #21+", [cl.bucket_of(p) for p in (1, 3, 4, 10, 11, 20, 21, 87, None)],
+     ["#1-3", "#1-3", "#4-10", "#4-10", "#11-20", "#11-20", "#21+", "#21+", None])
+
+standard_crawl = {**standard, "module": "technical", "key": "crawl-a", "created": "2026-10-06T07:00:00"}
+same("crawl summary as Ahrefs counts it: 30 crawled, /specials/ redirects, /old-offer/ is broken (404), /wp-admin/ "
+     "is blocked by robots.txt (the noindex and header pages aren't), health 63 (19 of 30 pages clean)",
+     {k: v for k, v in cl.crawl_summary(standard_crawl).items() if k in ("score", "crawled", "redirects", "broken", "blocked")},
+     {"score": 63, "crawled": 30, "redirects": 1, "broken": 1, "blocked": 1})
+clean = {**standard_crawl, "key": "crawl-b", "created": "2026-10-13T07:00:00",
+         "report": {**standard_crawl["report"], "fetched": "later",
+                    "pages": [p for p in standard_crawl["report"]["pages"] if p["status_code"] == 200][:10]}}
+both = [{**standard_crawl, "extra": {**standard_crawl["extra"], "domain": "client.com"}},
+        {**clean, "extra": {**clean["extra"], "domain": "www.client.com"}}]
+latest_health = cl.health("client.com", both)
+same("health: the latest crawl (its first 10 pages; /, /contact/, /about/ and /blog/ have a Critical or High finding, "
+     "so 6 of 10 are clean), down 3 points from 63", (latest_health["score"], latest_health["change"],
+                                                       latest_health["crawled"]), (60, -3, 10))
+same("no crawl yet", cl.health("other.com", both), None)
+
+client_a = {"id": "a", "name": "Client Dental", "domain": "clientdental.com", "country": "United States",
+            "language": "English", "keywords": list(FRK.PLAN), "depth": 20, "queue": "Standard", "daily": True,
+            "crawl_pages": 100, "competitors": ["brightsmiles.com", "parkdental.com"]}
+client_b = {**client_a, "id": "b", "name": "Other", "domain": "other.com.au", "country": "Australia", "competitors": [],
+            "daily": False}
+same("a refresh: one overview per client, links for every client and competitor in one bulk request each, the "
+     "competitors' traffic in one more", [(n, p.rsplit("/", 2)[-2], len(payload[0].get("targets") or [1]))
+                                          for n, p, payload in cl.refresh_requests([client_a, client_b])],
+     [("overview|a", "domain_rank_overview", 1), ("overview|b", "domain_rank_overview", 1),
+      ("ranks", "bulk_ranks", 4), ("refdomains", "bulk_referring_domains", 4), ("traffic", "bulk_traffic_estimation", 2)])
+near("its cost: 2 x $0.01212 + 2 x ($0.024 + 4 x $0.000036) + $0.012 + 2 x $0.00012",
+     cl.refresh_estimate([client_a, client_b]), 0.084768, 1e-9)
+replies = {"overview|a": result_of(F.OVERVIEW), "ranks": result_of(FP.ranks(["clientdental.com", "brightsmiles.com", "parkdental.com"])),
+           "refdomains": result_of(FP.refdomains(["clientdental.com", "brightsmiles.com", "parkdental.com"])),
+           "traffic": result_of(FP.traffic(["brightsmiles.com", "parkdental.com"]))}
+got = cl.snapshots_from([client_a, client_b], replies)
+same("the client's numbers: rank 31, 132 main referring domains, traffic 1,235 (1234.5 rounded up), 189 keywords, "
+     "value $5,679, and the competitors' (2310.6 traffic is 2,311)", got["a"], {
+         "country": "United States", "rank": 31, "refdomains": 132, "traffic": 1235, "keywords": 189, "value": 5679,
+         "competitors": {"brightsmiles.com": {"rank": 44, "refdomains": 380, "traffic": 2311, "keywords": 880},
+                         "parkdental.com": {"rank": 27, "refdomains": 90, "traffic": 640, "keywords": 210}}})
+same("a client whose requests didn't come back has nothing but its country (and isn't saved)", got["b"],
+     {"country": "Australia"})
+
+
+def failing_links(path, payload, host=None):
+    if "bulk_ranks" in path:
+        raise core.DataForSEOError("Temporary fault", code=50000)
+    if "overview" in path:
+        reply = F.OVERVIEW
+    elif "referring" in path:
+        reply = FP.refdomains(payload[0]["targets"])
+    else:
+        reply = FP.traffic(payload[0]["targets"])
+    return {"result": result_of(reply), "cost": 0.01}
+
+
+kept_history = {}
+cost, problems = cl.refresh([client_a], core.SANDBOX_HOST, call=failing_links, history=kept_history)
+same("a request that fails leaves its numbers out and says so; the rest are kept (in the dict given, not the file)",
+     (problems, "rank" in kept_history["a"][0], kept_history["a"][0]["refdomains"], cost, cl.HISTORY_FILE.exists()),
+     (["ranks: Temporary fault"], False, 132, 0.03, False))
+
+same("health colours, Ahrefs' bands: 91 excellent, 71 good, 31 fair, under that weak",
+     [cr.health_band(s)[1] for s in (100, 91, 90, 71, 70, 31, 30, 0, None)],
+     ["Excellent", "Excellent", "Good", "Good", "Fair", "Fair", "Weak", "Weak", "Not crawled"])
+same("changes: up in green, down in red, none shown for no change", [cr.change_html(v) for v in (303, -18, 0, None)],
+     ['<small class="pj-up">+303</small>', '<small class="pj-down">-18</small>', "", ""])
+card = cr.card_html({**client_a}, cl.crawl_summary(standard_crawl), [
+    {"date": "2026-10-01", "rank": 30, "refdomains": 120, "traffic": 1000, "keywords": 150, "value": 4000},
+    {"date": date.today().isoformat(), "rank": 31, "refdomains": 132, "traffic": 1235, "keywords": 189, "value": 5679,
+     "country": "United States"}], moved, 3650)
+same("the card: health 63 with its page counts, rank 31 (+1), 132 referring domains (+12), traffic 1.2K (+235) worth "
+     "$5,679, 189 keywords (+39), 5 tracked (4 up, 1 down) in their groups",
+     re.findall(r'pj-big">(?:<span class="pj-badge"[^>]*>)?([^<]+)(?:</span>)?(?:<small class="pj-(?:up|down)">([^<]+)</small>)*',
+                card), [("63", ""), ("31", "+1"), ("132", "+12"), ("1.2K", "+235"), ("189", "+39"), ("5", "&#9660;1")])
+has("the value under the traffic", card, '<div class="pj-sub">Value: $5,679</div>')
+has("up and down arrows on tracked keywords", card, '<small class="pj-up">&#9650;4</small><small class="pj-down">&#9660;1</small>')
+
+records_today = [{**first_check, "module": "rank_check", "project": "a", "mode": "live"}]
+plan = du.plan({"a": client_a, "b": client_b}, records_today, {}, TODAY)
+same("today's plan for a new client: a rank check, the domain numbers and a crawl (the other client is off)",
+     {k: plan[k] for k in ("rank", "metrics", "crawl")}, {"rank": ["a"], "metrics": ["a"], "crawl": ["a"]})
+near("and its cost: 5 keywords x 2 pages x $0.0006 + numbers $0.072576 + 100 pages x $0.00015", plan["cost"],
+     0.006 + 0.072576 + 0.015, 1e-9)
+done_today = du.plan({"a": client_a}, [{**second_check, "module": "rank_check", "project": "a", "mode": "live",
+                                        "created": f"{TODAY}T07:00:00", "finished": f"{TODAY}T07:05:00"},
+                                       {**standard_crawl, "mode": "live", "created": "2026-10-15T07:00:00",
+                                        "extra": {**standard_crawl["extra"], "domain": "clientdental.com"}}],
+                     {"a": [{"date": "2026-10-16", "rank": 31}]}, TODAY)
+same("checked today, numbers 4 days old, crawled 5 days ago: nothing to do", done_today,
+     {"rank": [], "metrics": [], "crawl": [], "cost": 0.0})
+month = du.monthly_cost({"a": client_a, "b": client_b})
+near("a month for the one client on the daily update: $0.006 x 30 + $0.072576 x 30 / 7 + $0.015 x 30 / 7",
+     month["total"], 0.18 + 0.072576 * 30 / 7 + 0.015 * 30 / 7, 1e-9)
+
+xml = scheduler.task_xml("06:30", python="C:\\Windows\\pyw.exe", user="PC\\me")
+same("the scheduled task: daily at 06:30 from tomorrow, run late if the computer was off, never twice at once, "
+     "running daily_update.py with the dashboard's Python", [part in xml for part in (
+         f"<StartBoundary>{date.today() + timedelta(days=1)}T06:30:00</StartBoundary>", "<DaysInterval>1</DaysInterval>",
+         "<StartWhenAvailable>true</StartWhenAvailable>", "<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>",
+         "<Command>C:\\Windows\\pyw.exe</Command>", str(scheduler.SCRIPT), "<UserId>PC\\me</UserId>",
+         "<LogonType>InteractiveToken</LogonType>")], [True] * 8)
+sent_to_windows = []
+real_schtasks = scheduler._schtasks
+scheduler._schtasks = lambda *args: (sent_to_windows.append(args), (True, "SUCCESS"))[1]
+ok_on, message_on = scheduler.turn_on("07:15")
+ok_off, _ = scheduler.turn_off()
+scheduler._schtasks = lambda *args: (True, "Folder: \\\nTaskName: \\Intrycks SEO daily update\n"
+                                           "Next Run Time: 21/10/2026 07:15:00\nLast Run Time: 20/10/2026 07:15:01\n"
+                                           "Last Result: 0\n")
+same("turning it on and off asks Windows to create (from a file it then deletes) and delete the task; its status read back",
+     ([a[:4] + a[5:] for a in sent_to_windows[:1]] + sent_to_windows[1:], ok_on, ok_off, message_on,
+      os.path.exists(sent_to_windows[0][4]), scheduler.status()),
+     ([("/Create", "/TN", scheduler.TASK_NAME, "/XML", "/F"), ("/Delete", "/TN", scheduler.TASK_NAME, "/F")], True, True,
+      "Daily update on, every day at 07:15.", False,
+      {"next": "21/10/2026 07:15:00", "last": "20/10/2026 07:15:01", "result": "0"}))
+scheduler._schtasks = lambda *args: (False, "ERROR: The system cannot find the file specified.")
+same("not set up: no status", scheduler.status(), None)
+scheduler._schtasks = real_schtasks
+print("Projects: OK")
+
+# ---------------------------------------------------------------------------
 # 13. House rules in every project file: no em dashes, no double slashes
 # ---------------------------------------------------------------------------
 

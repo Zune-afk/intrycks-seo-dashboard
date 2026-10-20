@@ -1,0 +1,357 @@
+"""Screens for the Projects page: a card per client, like Ahrefs' dashboard, and a client's full picture."""
+
+import html
+
+import altair as alt
+import pandas as pd
+import streamlit as st
+
+import clients as cl
+import core
+import keyword_lists as kl
+import project_form
+import rank_report
+import rank_tracker as rt
+import site_audit as sa
+import tech_report
+import ui
+
+# Ahrefs' health bands: 91 to 100 excellent, 71 to 90 good, 31 to 70 fair, 0 to 30 weak (Intergalactic colours)
+HEALTH_BANDS = [(91, "#009F81", "Excellent"), (71, "#00C192", "Good"), (31, "#FF8C43", "Fair"), (0, "#FF4953", "Weak")]
+
+
+def health_band(score):
+    for floor, color, name in HEALTH_BANDS:
+        if score is not None and score >= floor:
+            return color, name
+    return "#A9ABB6", "Not crawled"
+
+
+def change_html(change, money=False, invert=False):
+    """+303 in green or -18 in red; nothing for no change or no earlier number. invert: lower is better."""
+    if change is None or change == 0:
+        return ""
+    good = (change < 0) if invert else (change > 0)
+    text = (f"{'+' if change > 0 else '-'}${abs(change):,.0f}" if money else
+            f"{'+' if change > 0 else '-'}{core.fmt_compact(abs(change))}")
+    return f'<small class="{"pj-up" if good else "pj-down"}">{html.escape(text)}</small>'
+
+
+def number(value):
+    return "n/a" if value is None else html.escape(core.fmt_compact(value))
+
+
+def cell(label, body):
+    return f'<div class="pj-cell"><div class="pj-label">{html.escape(label)}</div>{body}</div>'
+
+
+def rows(pairs):
+    return '<div class="pj-rows">' + "".join(
+        f"<div><span>{html.escape(k)}</span><b>{v}</b></div>" for k, v in pairs) + "</div>"
+
+
+def health_cell(health):
+    if not health:
+        return cell("Health score", '<div class="pj-big pj-none">n/a</div>'
+                                    '<div class="pj-empty">No technical audit yet</div>')
+    color, name = health_band(health["score"])
+    score = "n/a" if health["score"] is None else health["score"]
+    body = (f'<div class="pj-big"><span class="pj-badge" style="background:{color}" title="{name}">{score}</span>'
+            f'{change_html(health.get("change"))}</div>'
+            + rows([("Crawled", core.fmt_int(health["crawled"])), ("Redirects", core.fmt_int(health["redirects"])),
+                    ("Broken", core.fmt_int(health["broken"])), ("Blocked", core.fmt_int(health["blocked"]))]))
+    return cell("Health score", body)
+
+
+def metric_cell(label, snapshots, field, days, sub=None, color=ui.SERP_BLUE):
+    value, change, series = cl.trend(snapshots, field, days)
+    if value is None:
+        return cell(label, '<div class="pj-big pj-none">n/a</div><div class="pj-empty">Not measured yet</div>')
+    body = f'<div class="pj-big">{number(value)}{change_html(change)}</div>'
+    if sub:
+        body += f'<div class="pj-sub">{sub}</div>'
+    spark = ui.sparkline(series, width=120, height=34, color=color, label=f"{label} over the period")
+    return cell(label, body + (f'<div class="pj-spark">{spark}</div>' if spark else ""))
+
+
+def tracked_cell(summary, project):
+    if not project.get("keywords"):
+        return cell("Tracked keywords", '<div class="pj-big pj-none">0</div><div class="pj-empty">No keywords yet</div>')
+    if not summary:
+        return cell("Tracked keywords", f'<div class="pj-big">{len(project["keywords"])}</div>'
+                                        '<div class="pj-empty">Not checked yet</div>')
+    moves = ""
+    if summary["up"]:
+        moves += f'<small class="pj-up">&#9650;{summary["up"]}</small>'
+    if summary["down"]:
+        moves += f'<small class="pj-down">&#9660;{summary["down"]}</small>'
+    body = f'<div class="pj-big">{summary["tracked"]}{moves}</div>'
+    body += rows([(b["label"], f'{b["count"]} {change_html(b["change"])}'.strip()) for b in summary["buckets"]])
+    return cell("Tracked keywords", body)
+
+
+def card_html(client, health, snapshots, summary, days):
+    """The card's metrics row: health, domain rank, referring domains, organic traffic, organic keywords and
+    tracked keywords, with changes over the chosen period."""
+    latest = snapshots[-1] if snapshots else {}
+    value = latest.get("value")
+    traffic_sub = f"Value: ${value:,.0f}" if value is not None else None
+    country = latest.get("country")
+    keywords_sub = html.escape(country) if country else None
+    return ('<div class="pj-grid">'
+            + health_cell(health)
+            + metric_cell("Domain rank", snapshots, "rank", days, color=ui.INTENT_COLORS["Navigational"])
+            + metric_cell("Referring domains", snapshots, "refdomains", days)
+            + metric_cell("Organic traffic", snapshots, "traffic", days, sub=traffic_sub, color="#FF8C43")
+            + metric_cell("Organic keywords", snapshots, "keywords", days, sub=keywords_sub, color="#FF8C43")
+            + tracked_cell(summary, client)
+            + "</div>")
+
+
+# ---------------------------------------------------------------------------
+# One client's full picture
+# ---------------------------------------------------------------------------
+
+def latest_site_audit(domain, records):
+    found = [r for r in records if r.get("module") == "site_audit"
+             and core.clean_domain((r.get("extra") or {}).get("domain")) == core.clean_domain(domain)]
+    return max(found, key=lambda r: r.get("created") or "", default=None)
+
+
+def trend_chart(snapshots, fields, key):
+    """Each field over time, from the refreshes so far."""
+    rows = [{"Date": s["date"], "Measure": label, "Value": s.get(field)}
+            for s in snapshots for field, label in fields if s.get(field) is not None]
+    if len({r["Date"] for r in rows}) < 2:
+        st.caption("A trend line appears after the second refresh. The daily update refreshes these numbers weekly.")
+        return
+    df = pd.DataFrame(rows)
+    df["Date"] = pd.to_datetime(df["Date"])
+    chart = alt.Chart(df).mark_line(point=True, strokeWidth=2).encode(
+        x=alt.X("Date:T", title=None), y=alt.Y("Value:Q", title=None, scale=alt.Scale(zero=False)),
+        color=alt.Color("Measure:N", legend=alt.Legend(orient="top", title=None)),
+        tooltip=[alt.Tooltip("Date:T"), "Measure", alt.Tooltip("Value:Q", format=",.0f")],
+    ).properties(height=180)
+    st.altair_chart(chart, width="stretch", key=key)
+
+
+def buckets_chart(checks, key):
+    """How many tracked keywords sat in each position group, check by check."""
+    rows = []
+    for c in [c for c in checks if c.get("status") == "finished"]:
+        day = cl.check_date(c)
+        for kw in c["extra"]["keywords"]:
+            label = cl.bucket_of(rt.position(c, kw)) if kw in (c.get("results") or {}) else None
+            rows.append({"Date": day.isoformat() if day else None, "Group": label or "Not ranking"})
+    if len({r["Date"] for r in rows}) < 2:
+        st.caption("A chart of the position groups appears after the second rank check.")
+        return
+    df = pd.DataFrame(rows).groupby(["Date", "Group"]).size().reset_index(name="Keywords")
+    order = [b[0] for b in cl.BUCKETS] + ["Not ranking"]
+    chart = alt.Chart(df).mark_bar().encode(
+        x=alt.X("Date:O", title=None), y=alt.Y("Keywords:Q", title="Keywords"),
+        color=alt.Color("Group:N", scale=alt.Scale(domain=order, range=["#009F81", "#59DDAA", "#FDC23C", "#FF8C43",
+                                                                          "#C4C7CF"]),
+                        legend=alt.Legend(orient="top", title=None)),
+        order=alt.Order("Group:N"), tooltip=["Date", "Group", "Keywords"],
+    ).properties(height=220)
+    st.altair_chart(chart, width="stretch", key=key)
+
+
+def competitors_table(client, snapshots):
+    latest = snapshots[-1] if snapshots else {}
+    rows = [{"Site": client["domain"], "Domain rank": latest.get("rank"), "Referring domains": latest.get("refdomains"),
+             "Organic traffic": latest.get("traffic"), "Organic keywords": latest.get("keywords"), "Yours": True}]
+    for d in client.get("competitors") or []:
+        theirs = (latest.get("competitors") or {}).get(d) or {}
+        rows.append({"Site": d, "Domain rank": theirs.get("rank"), "Referring domains": theirs.get("refdomains"),
+                     "Organic traffic": theirs.get("traffic"), "Organic keywords": theirs.get("keywords"), "Yours": False})
+    return pd.DataFrame(rows)
+
+
+def show_competitors(client, snapshots, key):
+    df = competitors_table(client, snapshots)
+    styled = df.style.apply(lambda r: ["background-color: #E9F7FF; font-weight: 600" if r["Yours"] else "" for _ in r],
+                            axis=1)
+    st.dataframe(styled, hide_index=True, width="stretch", key=key,
+                 column_order=["Site", "Domain rank", "Referring domains", "Organic traffic", "Organic keywords"],
+                 column_config={c: st.column_config.NumberColumn(format="localized")
+                                for c in ("Domain rank", "Referring domains", "Organic traffic", "Organic keywords")})
+
+
+def open_page(page, **state):
+    """Open another page with its fields filled in, ready but not run."""
+    for key, value in state.items():
+        st.session_state[key] = value
+    st.session_state.goto_page = page
+
+
+def run_check(client):
+    st.session_state.pop("error_pj", None)
+    try:
+        record = rt.start_check(client)
+        if record["status"] == "failed":
+            st.session_state.error_pj = "DataForSEO didn't accept the check. " + "; ".join(record["errors"][:3])
+        else:
+            core.queue_toast("Check sent. Results arrive over the next few minutes." if record["status"] == "running"
+                             else "Sandbox check finished.", ":material/trending_up:")
+    except core.DataForSEOError as err:
+        st.session_state.error_pj = str(err)
+
+
+@st.fragment(run_every=6)
+def check_progress(record, name):
+    rt.poll(record)
+    back, total = len(record["results"]), len(record["tasks"])
+    st.progress(back / total if total else 0.0, text=f"Checking {name}: {back} of {total} keywords back")
+    if record["status"] == "finished":
+        st.rerun()
+
+
+def rankings_tab(client, checks, ctx):
+    running = next((c for c in checks if c.get("status") == "running"), None)
+    est = rt.estimate(len(client["keywords"]), client["depth"], client["queue"])
+    done_today = core.is_live() and rt.checked_today(checks)
+    st.caption(f"{len(client['keywords'])} keyword{'s' if len(client['keywords']) != 1 else ''}, {rt.where(client)}, "
+               f"{client['device']}, top {client['depth']}, {client['queue']} queue. "
+               + (f"A check costs about ${est:.4f} on Live." if client["keywords"] else "Add keywords under Settings."))
+    st.button("Check rankings now", key=f"{ctx}-check", icon=":material/trending_up:", on_click=run_check,
+              args=(client,), disabled=bool(running) or not client["keywords"] or done_today,
+              help="Already checked today. The daily update checks again tomorrow." if done_today else None)
+    ui.show_error("pj")
+    if running:
+        check_progress(running, client["name"])
+    if any(c.get("status") == "finished" for c in checks):
+        rank_report.render_report(client, checks, ctx)
+    elif not running:
+        ui.empty_state("No rank check yet", "Press Check rankings now, or wait for the daily update.", icon="trending_up")
+
+
+def audit_tab(client, records, ctx):
+    crawls = cl.crawls_for(client["domain"], records)
+    st.caption(f"The daily update crawls up to {client.get('crawl_pages') or 100} pages every week (Standard mode).")
+    st.button("Open the Technical audit", key=f"{ctx}-ta", icon=":material/construction:", on_click=open_page,
+              args=("views/technical_audit.py",), kwargs={"ta_target": client["domain"]},
+              help="For a bigger crawl, another crawl mode or Lighthouse.")
+    if crawls:
+        tech_report.render_report(crawls[-1], ctx)
+    else:
+        ui.empty_state("No technical audit yet", "The daily update crawls the site within a week, or start one now.",
+                       icon="construction")
+
+
+def site_tab(client, records, ctx):
+    record = latest_site_audit(client["domain"], records)
+    st.button("Run a site audit", key=f"{ctx}-sa", icon=":material/health_and_safety:", on_click=open_page,
+              args=("views/site_audit.py",), kwargs={"sa_domain": client["domain"], "country": client["country"],
+                                                    "language": client["language"]},
+              help="Opens the Site audit with this domain filled in. You pick the sections and see the cost first.")
+    if record:
+        ui.status_line(record, "live", extra_text=record.get("label", ""))
+        sa.render_site_audit(record, ctx)
+    else:
+        ui.empty_state("No site audit yet", "Run one for the client's traffic history, top pages, top keywords and "
+                       "backlink profile.", icon="health_and_safety")
+
+
+def save_settings(pid, ctx):
+    s = st.session_state
+    try:
+        cl.update(pid, folder=s.get(f"{ctx}-folder"), competitors=s.get(f"{ctx}-rivals") or "",
+                  daily=bool(s.get(f"{ctx}-daily")), crawl_pages=int(s.get(f"{ctx}-pages") or 100))
+        rt.set_keywords(pid, s.get(f"{ctx}-keywords") or "", required=False)
+        core.queue_toast("Saved.", ":material/check_circle:")
+    except ValueError as err:
+        core.queue_toast(str(err), ":material/error:")
+
+
+def delete_client(pid):
+    rt.delete_project(pid)
+    st.session_state.pop("pj_open", None)
+    core.queue_toast("Client removed. Its saved checks and audits stay in Saved reports.", ":material/delete:")
+
+
+def settings_tab(client, ctx):
+    pid = client["id"]
+    st.session_state.setdefault(f"{ctx}-folder", client.get("folder") or "")
+    st.session_state.setdefault(f"{ctx}-rivals", ", ".join(client.get("competitors") or []))
+    st.session_state.setdefault(f"{ctx}-daily", bool(client.get("daily", True)))
+    st.session_state.setdefault(f"{ctx}-pages", int(client.get("crawl_pages") or 100))
+    st.session_state.setdefault(f"{ctx}-keywords", "\n".join(client["keywords"]))
+    a, b = st.columns(2)
+    a.text_input("Folder", key=f"{ctx}-folder", placeholder="Like: Alaina's Clients")
+    b.text_input("Competitors", key=f"{ctx}-rivals", placeholder="Up to 3, separated by commas")
+    st.text_area("Tracked keywords", key=f"{ctx}-keywords", height=160,
+                 help=f"One per line, up to {rt.MAX_KEYWORDS}. Changes apply from the next check.")
+    if kl.names():
+        k1, k2 = st.columns([3, 1.2], vertical_alignment="bottom")
+        k1.selectbox("Add the keywords from a keyword list", kl.names(), index=None, key=f"{ctx}-list",
+                     placeholder="Pick a keyword list")
+        k2.button("Add them", key=f"{ctx}-fromlist", on_click=project_form.add_list,
+                  args=(f"{ctx}-keywords", f"{ctx}-list"), disabled=not st.session_state.get(f"{ctx}-list"),
+                  icon=":material/playlist_add:", width="stretch")
+    c, d = st.columns(2, vertical_alignment="bottom")
+    c.toggle("Include in the daily update", key=f"{ctx}-daily",
+             help="A rank check every day, and the domain numbers and a crawl every week, on Live.")
+    d.number_input("Pages to crawl each week", 10, 1000, step=10, key=f"{ctx}-pages",
+                   help="Standard mode costs $0.15 per 1,000 pages crawled.")
+    st.caption(f"{rt.where(client)}, {client['device']}, top {client['depth']}: these stay fixed so every check "
+               "compares like with like.")
+    st.button("Save settings", key=f"{ctx}-save", type="primary", icon=":material/save:", on_click=save_settings,
+              args=(pid, ctx))
+    st.divider()
+    sure = st.checkbox("Yes, remove this client", key=f"{ctx}-sure")
+    st.button("Remove client", key=f"{ctx}-delete", icon=":material/delete:", on_click=delete_client, args=(pid,),
+              disabled=not sure)
+
+
+def render_client(client, checks, records, snapshots, days, ctx="pj"):
+    """The client's numbers, then tabs for rankings, trends, the technical and site audits, competitors and
+    settings."""
+    health = cl.health(client["domain"], records)
+    summary = cl.tracked(client, checks, days)
+    with ui.card(f"pj-{client['id']}-detail"):
+        site = core.url_for(client["domain"])
+        folder = f'<span class="tag saved">{html.escape(client["folder"])}</span>' if client.get("folder") else ""
+        # One block, so Streamlit's spacing between blocks can't pull the numbers up over the address
+        st.markdown(f'<div class="gbp-name">{html.escape(client["name"])} {folder}</div>'
+                    f'<div class="pj-domain" style="margin-bottom:10px"><a href="{html.escape(site, quote=True)}" '
+                    f'target="_blank" rel="noopener">{html.escape(client["domain"])}</a>, {html.escape(rt.where(client))}'
+                    f'</div>{card_html(client, health, snapshots, summary, days)}', unsafe_allow_html=True)
+    tabs = st.tabs(["Rankings", "Trends", "Technical audit", "Site audit", "Competitors", "Settings"])
+    base = f"{ctx}-{client['id']}"
+    with tabs[0]:
+        rankings_tab(client, checks, base)
+    with tabs[1]:
+        with ui.card(f"pj-{client['id']}-trends"):
+            st.markdown("**Links**")
+            trend_chart(snapshots, [("refdomains", "Referring domains")], f"{base}-tr-links")
+            trend_chart(snapshots, [("rank", "Domain rank")], f"{base}-tr-rank")
+            st.markdown("**Organic search**")
+            trend_chart(snapshots, [("traffic", "Organic traffic")], f"{base}-tr-traffic")
+            trend_chart(snapshots, [("keywords", "Organic keywords")], f"{base}-tr-keywords")
+            st.markdown("**Tracked keywords by position**")
+            buckets_chart(checks, f"{base}-tr-buckets")
+    with tabs[2]:
+        audit_tab(client, records, base)
+    with tabs[3]:
+        site_tab(client, records, base)
+    with tabs[4]:
+        if client.get("competitors"):
+            show_competitors(client, snapshots, f"{base}-rivals")
+            st.caption("Refreshed with the client's own numbers. Add or change competitors under Settings.")
+        else:
+            st.caption("No competitors yet. Add up to 3 under Settings to see their numbers next to the client's.")
+    with tabs[5]:
+        settings_tab(client, f"{base}-set")
+
+
+def render_refresh(record, ctx, how=None):
+    """A refresh of the domain numbers, in the library."""
+    df = pd.DataFrame(record.get("rows") or [])
+    if df.empty:
+        st.caption("No numbers were kept from this refresh.")
+        return
+    st.dataframe(df.rename(columns={"rank": "Domain rank", "refdomains": "Referring domains", "traffic": "Organic traffic",
+                                    "value": "Traffic value ($)", "keywords": "Organic keywords"}),
+                 hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-refresh")

@@ -232,6 +232,30 @@ button[data-testid="stBaseButton-tertiary"]:hover {color: #044792;}
 .sv-msg.error {color: #D1002F;}
 .sv-msg.warning {color: #C33909;}
 
+/* Projects: one card per client, laid out like Ahrefs' dashboard */
+[class*="st-key-card-pj-"] {padding: 12px 20px 10px 20px !important; gap: 0.35rem;}
+[class*="st-key-card-pj-"] [class*="st-key-pjname"] button p {font-size: 1.12rem; font-weight: 700; color: #191B23;}
+.pj-domain {color: #6C6E79; font-size: 0.86rem;}
+.pj-grid {display: grid; grid-template-columns: 1.15fr 0.85fr 1fr 1.05fr 1fr 1.3fr; border-top: 1px solid #E0E1E9; padding-top: 10px;
+  margin-bottom: 1rem;}  /* Streamlit pulls the next element up 1rem to cancel a paragraph margin this block lacks */
+.pj-cell {padding: 0 14px; border-left: 1px solid #E0E1E9; min-width: 0;}
+.pj-cell:first-child {border-left: none; padding-left: 0;}
+.pj-label {font-size: 0.82rem; color: #484A54; margin-bottom: 2px;}
+.pj-big {font-size: 1.55rem; font-weight: 600; color: #191B23; line-height: 1.25; font-feature-settings: "tnum";}
+.pj-big small {font-size: 0.8rem; font-weight: 600; margin-left: 6px;}
+.pj-up {color: #007C65;} .pj-down {color: #D1002F;} .pj-none {color: #A9ABB6;}
+.pj-sub {color: #6C6E79; font-size: 0.78rem; margin-top: 2px;}
+.pj-badge {display: inline-block; min-width: 40px; padding: 2px 8px; border-radius: 15px; color: #FFFFFF; font-weight: 700;
+  font-size: 1.15rem; text-align: center; font-feature-settings: "tnum";}
+.pj-rows {margin-top: 8px; font-size: 0.8rem; color: #484A54; font-feature-settings: "tnum";}
+.pj-rows div {display: flex; justify-content: space-between; gap: 8px; padding: 1px 0;}
+.pj-rows b {font-weight: 500; color: #191B23;}
+.pj-empty {color: #A9ABB6; font-size: 0.82rem; margin-top: 6px;}
+.pj-spark {margin-top: 6px;}
+@media (max-width: 1100px) {.pj-grid {grid-template-columns: 1fr 1fr 1fr; row-gap: 14px;} .pj-cell:nth-child(4) {border-left: none; padding-left: 0;}}
+@media (max-width: 640px) {.pj-grid {grid-template-columns: 1fr 1fr;} .pj-cell:nth-child(odd) {border-left: none; padding-left: 0;}
+  .pj-cell:nth-child(4) {border-left: 1px solid #E0E1E9; padding-left: 14px;}}
+
 /* Local rank grid */
 [class*="st-key-hero"] [data-testid="stBaseButton-primary"] {background: #FF642D; border-color: #FF642D; color: #FFFFFF; font-weight: 600;}
 [class*="st-key-hero"] [data-testid="stBaseButton-primary"]:hover {background: #C33909; border-color: #C33909;}
@@ -361,7 +385,7 @@ def download(df, record, ctx, name_hint, label="Download CSV"):
     )
 
 
-def sparkline(values, width=132, height=30, color=SERP_BLUE):
+def sparkline(values, width=132, height=30, color=SERP_BLUE, label="Search volume over the last 12 months"):
     values = [v for v in (values or []) if v is not None]
     if len(values) < 2:
         return ""
@@ -370,7 +394,7 @@ def sparkline(values, width=132, height=30, color=SERP_BLUE):
     step = width / (len(values) - 1)
     points = " ".join(f"{i * step:.1f},{height - 3 - (v - lo) / span * (height - 6):.1f}" for i, v in enumerate(values))
     return (f'<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" '
-            f'aria-label="Search volume over the last 12 months"><polyline points="{points}" fill="none" '
+            f'aria-label="{html.escape(label, quote=True)}"><polyline points="{points}" fill="none" '
             f'stroke="{color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>')
 
 

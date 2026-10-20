@@ -25,7 +25,8 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 - Keep the Semrush look: colours and sizes come from Semrush's Intergalactic tokens in `ui.py`. Inter font. White cards on a #F4F5F9 canvas, blue #008FF8 actions, one orange #FF642D main button per page. Dark sidebar from Intergalactic's invert tokens (#191B23).
 
 ## Files
-- `app.py`: shell, sidebar (Sandbox or Live switch, balance), navigation.
+- `app.py`: shell, sidebar (Sandbox or Live switch, balance), navigation. Projects is the home page.
+- `clients.py` and `clients_report.py`: Projects page (Ahrefs-style client cards: health, domain rank, referring domains, traffic, keywords, tracked keyword groups; history in `client_history.json`, not in Git). `daily_update.py`: the daily run (rank checks daily, domain numbers and a crawl weekly, balance checked first), started by Windows Task Scheduler through `scheduler.py`. Never switch the scheduled task on or run the daily update while testing: it spends Live credit. `project_form.py`: the add-a-client form shared with the Rank tracker.
 - `core.py`: DataForSEO client (`call_api`, `call_api_batch`), error meanings, saved results, helpers. Data folder is `INTRYCKS_DATA_DIR` or the app folder.
 - `ui.py`: design tokens, CSS, shared pieces (page header, cards, status line, empty states).
 - `keyword_engine.py` and `renderers.py`: keyword filters (sent to DataForSEO and mirrored locally), tables, charts.

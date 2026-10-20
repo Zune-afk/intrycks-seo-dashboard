@@ -2,54 +2,18 @@ import streamlit as st
 
 import core
 import keyword_lists as kl
+import project_form
 import rank_report
 import rank_tracker as rt
 import ui
 
 ui.page_header("Rank tracker", section="Research", show_market=False,
                subtitle="Track where a client ranks in Google for its keywords, check after check, and see what moved.")
-m = core.market()
-st.session_state.setdefault("rank_new_country", m["country"])
-st.session_state.setdefault("rank_new_language", m["language"])
-st.session_state.setdefault("rank_new_device", "desktop")
-st.session_state.setdefault("rank_new_depth", 20)
-st.session_state.setdefault("rank_new_queue", "Standard")
 
 
-def picked_location():
-    """(location or None, problem or None) for the city box in the new project form."""
-    city = (st.session_state.get("rank_new_city") or "").strip()
-    if not city:
-        return None, None
-    places = core.saved_locations(core.COUNTRIES[st.session_state.rank_new_country]["iso"])
-    matches = {core.location_label(p): p for p in core.match_locations(places, city)}
-    choice = matches.get(st.session_state.get("rank_new_loc"))
-    if not choice:
-        return None, "Pick the exact location from the list, or clear the city box."
-    return {"name": choice["name"], "code": choice["code"]}, None
-
-
-def create():
-    s = st.session_state
-    location, problem = picked_location()
-    try:
-        if problem:
-            raise ValueError(problem)
-        pid = rt.create_project(s.get("rank_new_name"), s.get("rank_new_domain"), s.get("rank_new_keywords") or "",
-                                s.rank_new_country, s.rank_new_language, location, s.rank_new_device,
-                                s.rank_new_depth, s.rank_new_queue)
-    except ValueError as err:
-        s.rank_new_error = str(err)
-        return
-    s.rank_pick_new = pid
-    for key in ("rank_new_name", "rank_new_domain", "rank_new_keywords", "rank_new_city", "rank_new_loc", "rank_new_error"):
-        s.pop(key, None)
+def created(pid):
+    st.session_state.rank_pick_new = pid
     core.queue_toast("Project created. Press Run check to see where it ranks.", ":material/add_task:")
-
-
-def add_list(target_key, list_key):
-    words = [k["Keyword"] for k in kl.load().get(st.session_state.get(list_key), {}).get("keywords", [])]
-    st.session_state[target_key] = "\n".join(rt.clean_keywords((st.session_state.get(target_key) or "") + "\n" + "\n".join(words)))
 
 
 def save_keywords(pid):
@@ -66,14 +30,6 @@ def remove(pid):
     core.queue_toast("Project deleted. Its saved checks are still in Saved reports.", ":material/delete:")
 
 
-def download_list():
-    try:
-        with st.spinner("Downloading locations..."):
-            core.download_locations(core.COUNTRIES[st.session_state.rank_new_country]["iso"])
-    except core.DataForSEOError as err:
-        st.session_state.rank_new_error = str(err)
-
-
 # 1. Project ---------------------------------------------------------------------------
 projects = rt.load_projects()
 with ui.card("rank-project"):
@@ -88,49 +44,7 @@ with ui.card("rank-project"):
         pid = st.selectbox("Project", ids, key="rank_pid", label_visibility="collapsed",
                            format_func=lambda p: f"{projects[p]['name']} ({projects[p]['domain']})")
     with st.expander("New project", expanded=not projects):
-        n1, n2 = st.columns(2)
-        n1.text_input("Project name", key="rank_new_name", placeholder="Like: Client Dental")
-        n2.text_input("Client domain", key="rank_new_domain", placeholder="Like: clientdental.com")
-        st.text_area("Keywords", key="rank_new_keywords", height=110,
-                     placeholder=f"One per line, up to {rt.MAX_KEYWORDS}. Like: dentist st louis park")
-        if kl.names():
-            l1, l2 = st.columns([3, 1.2], vertical_alignment="bottom")
-            l1.selectbox("Add the keywords from a keyword list", kl.names(), index=None, key="rank_new_list",
-                         placeholder="Pick a keyword list")
-            l2.button("Add them", key="rank_new_fromlist", on_click=add_list, args=("rank_new_keywords", "rank_new_list"),
-                      disabled=not st.session_state.get("rank_new_list"), icon=":material/playlist_add:", width="stretch")
-        s1, s2, s3, s4 = st.columns(4, vertical_alignment="bottom")
-        s1.selectbox("Country", list(core.COUNTRIES), key="rank_new_country")
-        s2.selectbox("Language", list(core.LANGUAGES), key="rank_new_language")
-        s3.segmented_control("Device", ["desktop", "mobile"], key="rank_new_device", required=True, format_func=str.capitalize)
-        s4.selectbox("Results to look through", rt.DEPTHS, key="rank_new_depth", format_func=lambda d: f"Top {d}",
-                     help="Positions past this count as not ranking. Every 10 results cost the same again.")
-        c1, c2 = st.columns([2, 1.4], vertical_alignment="bottom")
-        c1.text_input("City or region (optional)", key="rank_new_city", placeholder="Like: Saint Louis Park",
-                      help="Search from one city, the way locals see Google. Empty searches the whole country.")
-        c2.segmented_control("Queue", list(rt.QUEUES), key="rank_new_queue", required=True,
-                             help=" ".join(f"{k}: {v['help']}" for k, v in rt.QUEUES.items()))
-        city = (st.session_state.get("rank_new_city") or "").strip()
-        if city:
-            places = core.saved_locations(core.COUNTRIES[st.session_state.rank_new_country]["iso"])
-            if places is None:
-                d1, d2 = st.columns([4, 1.3], vertical_alignment="center")
-                d1.caption(f"To track from a city, download the {st.session_state.rank_new_country} location list "
-                           "first. It's free, happens once per country and is saved on your computer.")
-                d2.button("Download list", key="rank_loc_dl", on_click=download_list, icon=":material/download:",
-                          width="stretch")
-            else:
-                options = [core.location_label(p) for p in core.match_locations(places, city)]
-                if options:
-                    st.selectbox("Exact location", options, key="rank_new_loc")
-                else:
-                    st.warning(f"No place matches \"{city}\". Try a shorter spelling.", icon=":material/location_off:")
-        n = len(rt.clean_keywords(st.session_state.get("rank_new_keywords") or ""))
-        ui.hint(f"{n} keyword{'s' if n != 1 else ''}. Each check would cost about "
-                f"${rt.estimate(n, st.session_state.rank_new_depth, st.session_state.rank_new_queue):.4f} on Live.")
-        if st.session_state.get("rank_new_error"):
-            st.error(st.session_state.rank_new_error)
-        st.button("Create project", type="primary", key="rank_create", on_click=create, icon=":material/add:")
+        project_form.render("rank_new", created, create_key="rank_create")
 
 if not pid:
     ui.empty_state(
@@ -171,7 +85,7 @@ with st.container(key="hero-rank"):
         again = st.checkbox("Check again anyway", key="rank_again")
     with st.container(horizontal=True, vertical_alignment="center"):
         go = st.button("Run check", type="primary", key="rank_go", icon=":material/trending_up:",
-                       disabled=bool(running) or not again)
+                       disabled=bool(running) or not again or not project["keywords"])
         with st.popover("Edit project", icon=":material/edit:"):
             st.session_state.setdefault(f"rank_edit_{pid}", "\n".join(project["keywords"]))
             st.text_area("Keywords", key=f"rank_edit_{pid}", height=180,
@@ -179,7 +93,7 @@ with st.container(key="hero-rank"):
             if kl.names():
                 st.selectbox("Add the keywords from a keyword list", kl.names(), index=None, key=f"rank_editlist_{pid}",
                              placeholder="Pick a keyword list")
-                st.button("Add them", key=f"rank_editfromlist_{pid}", on_click=add_list,
+                st.button("Add them", key=f"rank_editfromlist_{pid}", on_click=project_form.add_list,
                           args=(f"rank_edit_{pid}", f"rank_editlist_{pid}"), icon=":material/playlist_add:",
                           disabled=not st.session_state.get(f"rank_editlist_{pid}"))
             st.button("Save keywords", key=f"rank_save_{pid}", on_click=save_keywords, args=(pid,), icon=":material/save:")

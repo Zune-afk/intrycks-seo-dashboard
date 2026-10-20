@@ -7,6 +7,7 @@ import fixtures_lg as FL
 import fixtures_gbp as FG
 import fixtures_rank as FRK
 import fixtures_schema as FS
+import fixtures_projects as FP
 import math
 GBP = {'review_gets': 0}
 RANK = {'posted': {}, 'checks': 0}
@@ -157,6 +158,9 @@ def route(url, payload):
         return Resp(F.OVERVIEW)
     if "ranked_keywords" in path: return Resp(FA.RANKED_RICH if os.environ.get("RICH") or payload[0].get("limit") == 100 else F.RANKED)
     if "backlinks/summary" in path: return Resp(FA.BL_SUMMARY)
+    if "backlinks/bulk_ranks" in path: return Resp(FP.ranks(payload[0]["targets"]))
+    if "backlinks/bulk_referring_domains" in path: return Resp(FP.refdomains(payload[0]["targets"]))
+    if "bulk_traffic_estimation" in path: return Resp(FP.traffic(payload[0]["targets"]))
     raise AssertionError("unexpected " + path)
 
 requests.post = lambda url, auth=None, json=None, timeout=None: route(url, json)

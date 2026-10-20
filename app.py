@@ -43,9 +43,13 @@ st.session_state.setdefault("language", "English")
 # Navigation ------------------------------------------------------------------------
 views = core.APP_DIR / "views"
 pages = {
+    "Clients": [
+        st.Page(str(views / "projects.py"), title="Projects", icon=":material/dashboard:", url_path="projects",
+                default=True),
+    ],
     "Research": [
         st.Page(str(views / "keywords.py"), title="Keyword explorer", icon=":material/manage_search:",
-                url_path="keywords", default=True),
+                url_path="keywords"),
         st.Page(str(views / "serp.py"), title="SERP checker", icon=":material/travel_explore:", url_path="serp"),
         st.Page(str(views / "competitors.py"), title="Competitors and gap", icon=":material/compare_arrows:",
                 url_path="competitors"),

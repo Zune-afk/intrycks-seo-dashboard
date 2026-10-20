@@ -39,6 +39,7 @@ def in_list(name): return [k["Keyword"] for k in kl.load()[name]["keywords"]]
 at = AppTest.from_file(APP, default_timeout=120)
 at.secrets["dataforseo"] = {"login": "a", "password": "b"}
 at.run(); ok(at, "load")
+at.switch_page("views/keywords.py"); at.run(); ok(at, "keyword page")  # Projects opens first
 
 # ---- Tick keywords in Keyword explorer and add them to a new list (Sandbox: free)
 at.text_input(key="kw_query").input("teeth whitening")

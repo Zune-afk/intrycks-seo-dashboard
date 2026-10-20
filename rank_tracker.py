@@ -65,14 +65,15 @@ def save_projects(projects):
     PROJECTS_FILE.write_text(json.dumps(projects, indent=1), encoding="utf-8")
 
 
-def create_project(name, domain, keywords, country, language, location, device, depth, queue):
-    """Returns the new project's id. location: {"name", "code"} for a city or region, or None for the whole country."""
+def create_project(name, domain, keywords, country, language, location, device, depth, queue, keywords_required=True):
+    """Returns the new project's id. location: {"name", "code"} for a city or region, or None for the whole country.
+    A client added on the Projects page can start without keywords and get them later."""
     name, domain, keywords = " ".join((name or "").split()), core.clean_domain(domain), clean_keywords(keywords)
     if not name:
         raise ValueError("Give the project a name, like the client's name.")
     if not domain or "." not in domain:
         raise ValueError("Type the client's domain, like clientdental.com.")
-    if not keywords:
+    if not keywords and keywords_required:
         raise ValueError("Add at least one keyword.")
     if len(keywords) > MAX_KEYWORDS:
         raise ValueError(f"A project can track up to {MAX_KEYWORDS} keywords. This list has {len(keywords)}.")
@@ -86,9 +87,9 @@ def create_project(name, domain, keywords, country, language, location, device, 
     return pid
 
 
-def set_keywords(pid, keywords):
+def set_keywords(pid, keywords, required=True):
     keywords = clean_keywords(keywords)
-    if not keywords:
+    if not keywords and required:
         raise ValueError("A project needs at least one keyword.")
     if len(keywords) > MAX_KEYWORDS:
         raise ValueError(f"A project can track up to {MAX_KEYWORDS} keywords. This list has {len(keywords)}.")
@@ -143,6 +144,8 @@ def start_check(project):
     """Send one search per keyword. Live: queued, collected later. Sandbox: answered at once. Returns the record."""
     live = core.is_live()
     keywords = list(project["keywords"])
+    if not keywords:
+        raise core.DataForSEOError("This project has no keywords yet. Add some first.")
     settings = {k: project.get(k) for k in ("country", "language", "location", "device", "depth", "queue")}
     check_id = uuid.uuid4().hex[:12]
     record = {
