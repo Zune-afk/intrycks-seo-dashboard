@@ -93,14 +93,32 @@ at.button(key="kl_delete").click().run(); ok(at, "delete")
 same("deleted", kl.names(), [])
 same("back to the empty page", any("No keyword lists yet" in m.value for m in at.markdown), True)
 
+# ---- A list with split volumes and older grouped ones
+kl.add("Painting", [{"Keyword": "interior painting", "Volume": 39950, "Google volume": 90500},
+                    {"Keyword": "painting interior", "Volume": 49, "Google volume": 90500}], "United States", "English",
+       "Live", "Matching terms: interior painting")
+kl.add("Painting", [{"Keyword": "house painters", "Volume": 74000}], "United States", "English", "Live", "older search")
+at.run(); ok(at, "split list")
+listed = [d.value for d in at.dataframe if "Google volume" in d.value.columns]
+same("the Google figure shown beside the split one", [list(zip(t["Keyword"], t["Volume"], t["Google volume"].fillna(0)))
+                                                     for t in listed],
+     [[("interior painting", 39950, 90500), ("painting interior", 49, 90500), ("house painters", 74000, 0)]])
+has("the older keyword's grouped volume is pointed out", " ".join(c.value for c in at.caption),
+    "1 of these keywords was added without split volumes, so its Volume is Google Ads' grouped figure")
+kl.delete("Painting")
+
 # ---- Live: a run that costs more than the balance is stopped before anything is sent
 at.switch_page("views/keywords.py"); at.run()
 at.segmented_control(key="mode").set_value("Live").run(); ok(at, "live")
 at.session_state["balance"] = 0.01
 before = calls("keyword_suggestions")
 at.button(key="FormSubmitter:kw_form-Search").click().run(); ok(at, "blocked search")
-has("keyword search blocked: 50 keywords cost about $0.018", error_text(at),
-    "This would cost about $0.0180, but your DataForSEO balance is $0.01.")
+has("keyword search blocked: 50 keywords cost $0.018, doubled to $0.036 for split volumes", error_text(at),
+    "This would cost about $0.0360, but your DataForSEO balance is $0.01.")
+at.checkbox(key="kw_split").uncheck().run()
+at.button(key="FormSubmitter:kw_form-Search").click().run(); ok(at, "blocked search, no split")
+has("without split volumes: $0.018", error_text(at), "This would cost about $0.0180, but your DataForSEO balance is $0.01.")
+at.checkbox(key="kw_split").check().run()
 same("nothing was sent to DataForSEO", calls("keyword_suggestions"), before)
 has("the sidebar flags the low balance", " ".join(m.value for m in at.sidebar.markdown), "Low balance")
 at.session_state["balance"] = 1.0

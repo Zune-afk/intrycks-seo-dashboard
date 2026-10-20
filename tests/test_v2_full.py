@@ -40,8 +40,10 @@ same("sidebar balance ($0.9512 in the sample account)", any("$0.95" in m.value f
 at.text_input(key="kw_query").input("teeth whitening")
 at.button(key="FormSubmitter:kw_form-Search").click().run(); ok(at, "search")
 t = last_task("keyword_suggestions")
-same("A request sent", {k: t[k] for k in ("keyword", "exact_match", "limit")},
-     {"keyword": "teeth whitening", "exact_match": False, "limit": 50})
+same("A request sent, asking for split volumes and sorted by them", {k: t.get(k) for k in (
+    "keyword", "exact_match", "limit", "include_clickstream_data", "order_by")},
+     {"keyword": "teeth whitening", "exact_match": False, "limit": 50, "include_clickstream_data": True,
+      "order_by": ["keyword_info_normalized_with_clickstream.search_volume,desc"]})
 same("A rows shown", len(kw_table(at)), len({i["keyword"] for i in suggested()}))
 
 # filters instant, labels update
@@ -59,8 +61,9 @@ same("C presets menu closes", at.session_state["pop_presets"], False)
 
 # search again uses filters server side
 at.button(key="kw_again").click().run(); ok(at, "again")
-same("D filters sent to DataForSEO", last_task("keyword_suggestions").get("filters"),
-     [["keyword_info.search_volume", ">=", 100], "and", ["keyword_properties.keyword_difficulty", "<=", 29]])
+same("D filters sent to DataForSEO, volume on the split volume", last_task("keyword_suggestions").get("filters"),
+     [["keyword_info_normalized_with_clickstream.search_volume", ">=", 100], "and",
+      ["keyword_properties.keyword_difficulty", "<=", 29]])
 
 # More popover filters (moved competition + trend)
 at.pills(key="kwf_comp").set_value(["Low"]); at.radio(key="kwf_trend").set_value("Growing"); at.run(); ok(at, "more")
@@ -78,6 +81,30 @@ at.segmented_control(key="kw_report").set_value("Related searches").run()
 at.button(key="FormSubmitter:kw_form-Search").click().run(); ok(at, "related")
 same("F Related searches endpoint used", "related_keywords" in [c[0] for c in harness.CALLS if "dataforseo_labs" in c[0]][-1],
      True)
+
+# split volumes (tests/fixtures2.py SPLIT_SUGGEST, real numbers from a Live search)
+at.segmented_control(key="kw_report").set_value("Matching terms").run()
+harness.QUEUE["/v3/dataforseo_labs/google/keyword_suggestions/live"] = [harness.Resp(harness.F2.SPLIT_SUGGEST)]
+at.text_input(key="kw_query").input("interior painting")
+at.button(key="FormSubmitter:kw_form-Search").click().run(); ok(at, "split")
+table = kw_table(at)
+same("F2 split volume first, highest first, Google's grouped figure beside it",
+     list(zip(table["Keyword"], table["Volume"], table["Google volume"])),
+     [("interior painting", 39950, 90500), ("interior painting near me", 6384, 110000),
+      ("interior painting contract", 220, 12100), ("painting interior", 49, 90500)])
+page = " ".join(m.value for m in at.markdown)
+same("F2 seed strip: the split volume, with Google's grouped one under it",
+     ("<strong>39,950</strong><small>Google Ads, grouped: 90,500</small>" in page), True)
+same("F2 total of the split volumes (39,950 + 6,384 + 220 + 49)", "<b>46.6K</b>total volume" in page, True)
+has("F2 what split means", " ".join(c.value for c in at.caption), "Google volume is Google Ads' own grouped figure.")
+at.number_input(key="kwf_vol_min").set_value(100).run(); ok(at, "split filter")
+same("F2 volume 100+ uses the split volume: painting interior (49) is out", list(kw_table(at)["Keyword"]),
+     ["interior painting", "interior painting near me", "interior painting contract"])
+at.number_input(key="kwf_vol_min").set_value(None).run()
+at.segmented_control(key="kw_report").set_value("Related searches").run()
+at.text_input(key="kw_query").input("teeth whitening")
+at.button(key="FormSubmitter:kw_form-Search").click().run(); ok(at, "plain again")
+same("F2 keywords loaded without split figures: no Google volume column", "Google volume" in kw_table(at).columns, False)
 
 # pages keep state across page switches
 at.switch_page("views/serp.py"); at.run(); ok(at, "serp page")

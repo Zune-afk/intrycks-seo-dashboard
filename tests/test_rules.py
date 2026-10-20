@@ -302,6 +302,38 @@ _, task, _, _ = ke.build_task("Related searches", ["teeth whitening"], settings,
 same("Related searches sort field", task["order_by"], ["keyword_data.keyword_info.search_volume,desc"])
 _, task, _, _ = ke.build_task("Matching terms", ["teeth whitening"], settings, {**blank, "serp": ["local_pack"]}, market)
 same("a SERP features filter loads SERP data", task.get("include_serp_info"), True)
+same("without split volumes nothing extra is asked for", "include_clickstream_data" in task, False)
+
+# Split volumes (tests/fixtures2.py SPLIT_ITEMS, real numbers from a Live search)
+split_on = {**settings, "split": True}
+_, task, _, _ = ke.build_task("Matching terms", ["interior painting"], split_on, {**blank, "vol_min": 100}, market)
+same("split volumes asked for, sorted and filtered by them",
+     (task["include_clickstream_data"], task["order_by"], task["filters"]),
+     (True, ["keyword_info_normalized_with_clickstream.search_volume,desc"],
+      [["keyword_info_normalized_with_clickstream.search_volume", ">=", 100]]))
+same("other sorts: difficulty first, then the split volume; growth stays Google's yearly change",
+     [ke.build_task("Matching terms", ["x"], {**split_on, "sort": s}, blank, market)[1]["order_by"]
+      for s in ("Lowest difficulty", "Fastest growing", "Highest CPC")],
+     [["keyword_properties.keyword_difficulty,asc", "keyword_info_normalized_with_clickstream.search_volume,desc"],
+      ["keyword_info.search_volume_trend.yearly,desc"], ["keyword_info.cpc,desc"]])
+_, task, _, _ = ke.build_task("Related searches", ["x"], split_on, {**blank, "vol_min": 100}, market)
+same("Related searches: the same fields under keyword_data", (task["order_by"], task["filters"]),
+     (["keyword_data.keyword_info_normalized_with_clickstream.search_volume,desc"],
+      [["keyword_data.keyword_info_normalized_with_clickstream.search_volume", ">=", 100]]))
+split_rows = {r["Keyword"]: r for r in (ke.keyword_row(i) for i in F2.SPLIT_ITEMS)}
+same("Volume is the keyword's own share, with Google's grouped figure beside it",
+     [(k, split_rows[k]["Volume"], split_rows[k]["Google volume"]) for k in ("interior painting", "painting interior")],
+     [("interior painting", 39950, 90500), ("painting interior", 49, 90500)])
+same("the trend follows the split volume, September 2025 to August 2026", split_rows["interior painting"]["Trend"],
+     [17219, 12529, 48803, 11709, 11635, 7052, 44785, 64079, 97871, 10736, 13081, 11963])
+plain = ke.keyword_row(F2.ITEMS[0])
+same("loaded without split volumes: Google's figure, no second column", (plain["Volume"], plain["Google volume"]), (40500, None))
+nulls = ke.keyword_row({**F2.ITEMS[0], "keyword_info_normalized_with_clickstream": {"search_volume": None}})
+same("a keyword with no split figure keeps Google's", (nulls["Volume"], nulls["Google volume"]), (40500, None))
+kept, _ = ke.apply_spec(pd.DataFrame(split_rows.values()), {**ke.current_spec_defaults(), "vol_min": 100})
+same("volume filter on the loaded keywords uses the split volume (painting interior's 49 is out, its 90,500 "
+     "grouped figure doesn't count)", sorted(kept["Keyword"]), ["interior painting", "interior painting contract",
+                                                                 "interior painting near me"])
 print("Keyword filters: OK")
 
 # Competitors and keyword gap: Google's organic results only. DataForSEO's default also counts Google Ads.
@@ -530,6 +562,12 @@ row = saved["Client Dental"]["keywords"][0]
 same("numbers saved as plain values, blanks as empty", (row["Volume"], row["KD"], row["YoY %"], "Trend" in row),
      (40500, 55.0, None, False))
 same("where it came from", (row["Country"], row["Data"], row["Source"]), ("United States", "Live", "Matching terms"))
+same("no split volume loaded: no Google figure kept", row["Google volume"], None)
+kl.add("Painting", [{**split_rows["painting interior"], "Volume": np.int64(49), "Google volume": np.int64(90500)}],
+       "United States", "English", "Live", "Matching terms")
+same("a split volume is kept with Google's grouped figure", [(k["Volume"], k["Google volume"]) for k in kl.load()["Painting"]["keywords"]],
+     [(49, 90500)])
+kl.delete("Painting")
 newer = [{**pick[0], "Volume": 41000}]
 same("same keyword again: updated, not doubled", kl.add("Client Dental", newer, "United States", "English", "Live", "x"),
      (0, 1))

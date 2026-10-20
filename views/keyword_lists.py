@@ -82,7 +82,13 @@ with ui.card("kl-table"):
     sandbox = int((df["Data"] == "Sandbox").sum())
     if sandbox:
         st.caption(f"{sandbox} of these keywords came from Sandbox sample data, so their numbers are made up.")
-    columns = kl.FIELDS + ["Country", "Data", "Source", "Added"]
+    split = int(df["Google volume"].notna().sum())
+    if split and split < len(df):
+        older = len(df) - split
+        st.caption(f"{older} of these keywords {'was' if older == 1 else 'were'} added without split volumes, so "
+                   f"{'its' if older == 1 else 'their'} Volume is Google Ads' grouped figure, which counts every close "
+                   f"variant's searches. Add {'it' if older == 1 else 'them'} again from a new search to update it.")
+    columns = [c for c in kl.FIELDS + ["Country", "Data", "Source", "Added"] if c != "Google volume" or split]
     export = df[columns]
     config = renderers.keyword_config({
         "Country": st.column_config.TextColumn(width="medium"),

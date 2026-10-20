@@ -42,7 +42,7 @@ Under it you'll see your **DataForSEO balance** and what you've spent this sessi
 ## Keyword explorer
 
 1. Type a seed keyword and press **Search** (or Enter). For Topic ideas, separate several seeds with commas.
-2. Pick a report: **Matching terms**, **Exact match**, **Related searches** or **Topic ideas**. **Search options** holds sort order, how many keywords to load, Hide close variants and Load SERP features.
+2. Pick a report: **Matching terms**, **Exact match**, **Related searches** or **Topic ideas**. **Search options** holds sort order, how many keywords to load, Hide close variants, Split grouped volumes and Load SERP features.
 3. Narrow the list with the filter buttons. A filter that's on turns blue and shows its value, like "KD: up to 29".
    - **Presets** sets a group of filters in one click: Quick wins, Blog topics, Buyer keywords, Long tail, Rising topics and Local intent.
    - **Intent**, **Volume**, **KD**, **CPC**, **Words**, **Include**, **Exclude** and **SERP** features.
@@ -53,8 +53,14 @@ Under it you'll see your **DataForSEO balance** and what you've spent this sessi
 
 **How filters save credit.** Filters set before you search are sent to DataForSEO, so it searches its whole database and you only pay for keywords that match. After a search, changing a filter updates the table instantly and for free using the keywords already loaded. When filters have changed, a **Search again** button appears so you can pull matches from the full database.
 
+**Volumes and the country.** Every number is for the country picked at the top right (United States, Australia, Canada, United Kingdom or New Zealand), never worldwide. After changing the country, press **Search** again.
+
+Google Ads, where the volumes come from, gives every close variant of a keyword the whole group's searches: "interior painting", "painting interior" and "interior-painting" each showed 90,500 in the US. With **Split grouped volumes** (on by default), DataForSEO shares each group out between its keywords using browsing data, the way Semrush and Ahrefs count: in that search "interior painting" kept 39,950 and "painting interior" had 49. The table then shows two columns: **Volume** (the split figure, used for sorting, filters, totals and the trend line) and **Google volume** (Google Ads' grouped figure). Splitting doubles the cost of a search: 50 keywords cost $0.036 instead of $0.018. Turn it off in **Search options** to pay the lower price.
+
+Volume is the average of the last 12 months, so a keyword whose searches have dropped shows a higher volume than its latest months.
+
 **Reading the results**
-- The **seed keyword** strip shows its volume, difficulty, CPC, intent and a 12-month trend line.
+- The **seed keyword** strip shows its volume (and Google's grouped figure under it when volumes are split), difficulty, CPC, intent and a 12-month trend line.
 - **Keyword groups** are words shared by several keywords, like Semrush's groups. Click some to narrow the table.
 - **Intent** shows as coloured chips: blue informational, violet navigational, orange commercial, green transactional.
 - **KD** is coloured by difficulty in six bands, from Very easy (0 to 14, green) to Very hard (85 to 100, deep red).

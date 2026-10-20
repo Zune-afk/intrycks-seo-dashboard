@@ -47,6 +47,11 @@ SORTS = {
     "Most relevant": None,
 }
 
+# Google Ads gives every close variant of a keyword (painting interior, interior-painting) the whole group's
+# searches. With include_clickstream_data, DataForSEO also sends each keyword's own share, worked out from browsing
+# (clickstream) data, at double the price. That "split" volume is the one shown, sorted and filtered on when loaded.
+SPLIT = "keyword_info_normalized_with_clickstream"
+
 SORT_COLUMNS = {
     "Highest volume": ("Volume", False),
     "Lowest difficulty": ("KD", True),
@@ -298,8 +303,9 @@ def filter_labels(spec):
 # DataForSEO filters
 # ---------------------------------------------------------------------------
 
-def rule_groups(spec, endpoint):
-    """Each rule: (label, conditions, how the conditions join, can DataForSEO filter it)."""
+def rule_groups(spec, endpoint, split=False):
+    """Each rule: (label, conditions, how the conditions join, can DataForSEO filter it). With split volumes, the
+    volume rule applies to them."""
     p = "keyword_data." if endpoint == "related" else ""
     rules = []
     if spec["intents"]:
@@ -318,7 +324,7 @@ def rule_groups(spec, endpoint):
         if conds:
             rules.append((label, conds, "and", server_ok))
 
-    between("Volume", "keyword_info.search_volume", spec["vol_min"], spec["vol_max"])
+    between("Volume", (SPLIT if split else "keyword_info") + ".search_volume", spec["vol_min"], spec["vol_max"])
     between("Keyword difficulty", "keyword_properties.keyword_difficulty", spec["kd_min"], spec["kd_max"])
     if spec["questions"]:
         rules.append(("Questions", [[p + "keyword", "regex", QUESTION_PATTERN]], "and", True))
@@ -363,10 +369,10 @@ def join_with(items, word):
     return out
 
 
-def build_server_filters(spec, endpoint, budget=8):
+def build_server_filters(spec, endpoint, budget=8, split=False):
     """DataForSEO accepts up to 8 filter conditions. Rules that don't fit are applied after download."""
     parts, sent, local_only = [], [], []
-    for label, conds, joiner, server_ok in rule_groups(spec, endpoint):
+    for label, conds, joiner, server_ok in rule_groups(spec, endpoint, split):
         if not server_ok or len(conds) > budget:
             local_only.append(label)
             continue
@@ -401,9 +407,14 @@ def build_task(report, seeds, settings, spec, m):
         task["ignore_synonyms"] = True
     if settings["serp_info"] or spec["serp"]:
         task["include_serp_info"] = True
+    split = bool(settings.get("split"))
+    if split:
+        task["include_clickstream_data"] = True
     if SORTS[settings["sort"]]:
-        task["order_by"] = [prefix + rule for rule in SORTS[settings["sort"]]]
-    filters, sent, local_only = build_server_filters(spec, endpoint)
+        rules = [rule.replace("keyword_info.search_volume,", SPLIT + ".search_volume,") if split else rule
+                 for rule in SORTS[settings["sort"]]]
+        task["order_by"] = [prefix + rule for rule in rules]
+    filters, sent, local_only = build_server_filters(spec, endpoint, split=split)
     if filters:
         task["filters"] = filters
     return ENDPOINT_PATHS[endpoint], task, sent, local_only
@@ -423,8 +434,12 @@ def keyword_row(item):
     serp = data.get("serp_info")
     backlinks = data.get("avg_backlinks_info") or {}
     keyword = (data.get("keyword") or "").strip()
+    # The split volume when it was loaded (see SPLIT), with Google's grouped figure kept beside it
+    split = data.get(SPLIT) or {}
+    has_split = split.get("search_volume") is not None
+    volume_info = split if has_split else info
     monthly = sorted(
-        [m for m in (info.get("monthly_searches") or []) if m],
+        [m for m in (volume_info.get("monthly_searches") or []) if m],
         key=lambda m: (m.get("year") or 0, m.get("month") or 0),
     )
     intents = [i.title() for i in ([main_intent] if main_intent else []) + foreign if i]
@@ -432,7 +447,8 @@ def keyword_row(item):
     return {
         "Keyword": keyword,
         "Intent": intents,
-        "Volume": info.get("search_volume"),
+        "Volume": volume_info.get("search_volume"),
+        "Google volume": info.get("search_volume") if has_split else None,
         "KD": props.get("keyword_difficulty"),
         "CPC": info.get("cpc"),
         "Competition": (info.get("competition_level") or "").title() or None,

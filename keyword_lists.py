@@ -9,7 +9,7 @@ from datetime import date, datetime
 import core
 
 LISTS_FILE = core.DATA_DIR / "keyword_lists.json"
-FIELDS = ["Keyword", "Intent", "Volume", "KD", "CPC", "Competition", "Words", "YoY %"]
+FIELDS = ["Keyword", "Intent", "Volume", "Google volume", "KD", "CPC", "Competition", "Words", "YoY %"]
 
 
 def load():

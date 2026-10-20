@@ -37,13 +37,15 @@ def styled_keywords(export):
 def keyword_table(df, record, ctx, name, extra_columns=None, extra_config=None, height=None):
     """The standard keyword table: coloured intent chips, KD coloured by difficulty band, trend sparkline.
     Ticked rows can be checked in the SERP checker or added to a keyword list."""
-    columns = ["Keyword", "Intent", "Volume", "KD", "CPC", "Competition", "Words", "YoY %", "Trend",
+    columns = ["Keyword", "Intent", "Volume", "Google volume", "KD", "CPC", "Competition", "Words", "YoY %", "Trend",
                "Top-page RDs", "SERP features"]
     if extra_columns:
         columns = columns[:2] + extra_columns + columns[2:]
     columns = [c for c in columns if c in df.columns]
     if "SERP features" in columns and not df.get("_serp_loaded", pd.Series([False])).any():
         columns.remove("SERP features")
+    if "Google volume" in columns and df["Google volume"].isna().all():
+        columns.remove("Google volume")  # only there when split volumes were loaded
     export = df[columns].reset_index(drop=True)
     key = f"{ctx}-{record['key']}-{core.slug(name)[:20]}"
     event = st.dataframe(styled_keywords(export), key=key, hide_index=True, column_config=keyword_config(extra_config),
@@ -60,6 +62,9 @@ def keyword_config(extra_config=None):
             options=list(INTENT_LETTERS.values()), color=[ui.INTENT_COLORS[i] for i in INTENT_LETTERS], width="small",
             help="I informational, N navigational, C commercial, T transactional. Main intent first."),
         "Volume": st.column_config.NumberColumn(format="localized", help="Average monthly searches"),
+        "Google volume": st.column_config.NumberColumn(
+            format="localized", help="Google Ads' own figure, which gives every close variant of a keyword the whole "
+                                     "group's searches"),
         "KD": st.column_config.NumberColumn("KD %", format="%d", width="small",
                                             help="Keyword difficulty, 0 to 100. Green very easy, yellow possible, red very hard."),
         "CPC": st.column_config.NumberColumn(format="$%.2f", width="small", help="Cost per click in Google Ads, USD"),
@@ -187,6 +192,11 @@ def seed_overview(seed_data, context=""):
     ui.seed_strip(ke.keyword_row(seed_data), context=context)
 
 
+SPLIT_NOTE = ("Volume is split by keyword: Google Ads gives close variants (like painting interior and "
+              "interior-painting) the whole group's searches, so DataForSEO shares each group out using browsing "
+              "data, closer to how Semrush and Ahrefs count. Google volume is Google Ads' own grouped figure.")
+
+
 def render_keywords(record, ctx, spec=None, how=None):
     result = core.first_result(record)
     extra = record.get("extra") or {}
@@ -239,6 +249,8 @@ def render_keywords(record, ctx, spec=None, how=None):
                 (avg_text, "avg KD" + (f" ({ui.kd_band(avg_kd)[0].lower()})" if avg_kd is not None else "")),
                 (core.fmt_compact(result.get("total_count")), "in database"),
             ])
+        if df_all["Google volume"].notna().any():
+            st.caption(SPLIT_NOTE)
         for note in notes:
             st.caption(note)
         if df.empty:

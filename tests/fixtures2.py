@@ -22,6 +22,31 @@ ITEMS = [
 ]
 SEED = kwi("teeth whitening", 40500, 55, "commercial", ["transactional"], cpc=3.5, comp="HIGH", yearly=12, serp=["people_also_ask"], rd=80)
 SUGGEST = ok([{"seed_keyword": "teeth whitening", "seed_keyword_data": SEED, "total_count": 2400, "items_count": len(ITEMS), "items": ITEMS}])
+
+
+def split(item, volume, monthly):
+    """A keyword as DataForSEO sends it with include_clickstream_data: its own share of Google's grouped volume,
+    with 12 months of it."""
+    return {**item, "keyword_info_normalized_with_clickstream": {
+        "search_volume": volume, "is_normalized": True,
+        "monthly_searches": [{"year": 2025 + int((m + 8) / 12), "month": (m + 8) % 12 + 1, "search_volume": v}
+                             for m, v in enumerate(monthly)]}}
+
+
+# Split volumes, from a real Live search for "interior painting" in the United States (20 Oct 2026): Google Ads gave
+# "interior painting", "painting interior" and their other variants the group's 90,500 each; split, the main
+# keyword keeps 39,950 and "painting interior" has 49. Months run September 2025 to August 2026.
+SPLIT_ITEMS = [
+    split(kwi("interior painting near me", 110000, 30, "transactional", serp=["local_pack"]), 6384,
+          [4555, 5114, 2716, 4022, 6344, 5639, 6269, 5254, 4778, 4779, 5104, 5253]),
+    split(kwi("interior painting", 90500, 35, "commercial"), 39950,
+          [17219, 12529, 48803, 11709, 11635, 7052, 44785, 64079, 97871, 10736, 13081, 11963]),
+    split(kwi("painting interior", 90500, 35, "commercial"), 49,
+          [941, 770, 2526, 640, 762, 462, 2935, 3936, 6012, 587, 15, 15]),
+    split(kwi("interior painting contract", 12100, 20, "commercial"), 220, [220] * 12),
+]
+SPLIT_SUGGEST = ok([{"seed_keyword": "interior painting", "seed_keyword_data": SPLIT_ITEMS[1], "total_count": 1200,
+                     "items_count": len(SPLIT_ITEMS), "items": SPLIT_ITEMS}], cost=0.0252)
 RELATED2 = ok([{"seed_keyword": "teeth whitening", "seed_keyword_data": SEED, "total_count": 300,
                 "items": [{"keyword_data": i, "depth": 1} for i in ITEMS]}])
 IDEAS2 = ok([{"total_count": 5000, "items": ITEMS}])

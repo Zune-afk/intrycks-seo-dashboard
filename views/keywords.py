@@ -12,6 +12,7 @@ st.session_state.kwf_questions = False  # the Questions filter was removed from 
 st.session_state.setdefault("kw_report", "Matching terms")
 st.session_state.setdefault("kw_sort", "Highest volume")
 st.session_state.setdefault("kw_rows", 50)
+st.session_state.setdefault("kw_split", True)
 
 ui.page_header("Keyword explorer", section="Research",
                subtitle="Find keyword ideas from a seed keyword, then narrow them down with filters.")
@@ -38,6 +39,7 @@ def current_settings():
         "rows": int(st.session_state.get("kw_rows") or 50),
         "hide_variants": bool(st.session_state.get("kw_variants")),
         "serp_info": bool(st.session_state.get("kw_serpinfo")),
+        "split": bool(st.session_state.get("kw_split")),
         "country": m["country"],
         "language": m["language"],
     }
@@ -55,7 +57,7 @@ def run_search():
     seed_label = ", ".join(settings["seeds"][:3]) if endpoint == "ideas" else settings["seeds"][0]
     core.execute("kw", "keywords", f"{settings['report']}: {seed_label} ({m['country']})", path, [task],
                  extra={"spec": spec, "settings": settings, "sent": sent, "local_only": local_only},
-                 estimate=core.labs_estimate(settings["rows"]))
+                 estimate=core.labs_estimate(settings["rows"]) * (2 if settings["split"] else 1))
 
 
 # Search panel ------------------------------------------------------------------
@@ -75,6 +77,11 @@ with st.container(key="hero-kw"):
                       help="You pay for each keyword returned, so start small.")
             st.checkbox("Hide close variants", key="kw_variants", persist_state="session",
                         help="Keeps one keyword from each group of near-identical ones, like plurals.")
+            st.checkbox("Split grouped volumes (double cost)", key="kw_split", persist_state="session",
+                        help="Google Ads gives every close variant of a keyword (painting interior, interior-painting) "
+                             "the whole group's searches, so volumes look too high. This asks DataForSEO for each "
+                             "keyword's own share, closer to Semrush and Ahrefs. It doubles the cost of a search "
+                             "(50 keywords: $0.036 instead of $0.018).")
             st.checkbox("Load SERP features", key="kw_serpinfo", persist_state="session",
                         help="Adds a SERP features column. Turns on by itself when you filter by SERP features.")
     ui.hint(ke.REPORTS[st.session_state.get("kw_report") or "Matching terms"]["help"])

@@ -394,8 +394,10 @@ def seed_strip(row, context=""):
     yoy = row.get("YoY %")
     yoy_text = "" if yoy is None else f"{yoy:+.0f}% YoY"
     cpc = row.get("CPC")
+    google = row.get("Google volume")
     stats = [
-        ("Volume", f"<strong>{core.fmt_int(row.get('Volume'))}</strong>"),
+        ("Volume", f"<strong>{core.fmt_int(row.get('Volume'))}</strong>"
+                   + (f"<small>Google Ads, grouped: {core.fmt_int(google)}</small>" if google is not None else "")),
         ("Keyword difficulty", f'<div class="row"><strong>{core.fmt_int(row.get("KD"))}</strong>{kd_tag(row.get("KD"))}</div>'),
         ("CPC", f"<strong>{'n/a' if cpc is None else f'${cpc:,.2f}'}</strong>"),
         ("Intent", f'<div class="row">{intent_chips(row.get("Intent") or [])}</div>'),
