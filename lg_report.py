@@ -21,9 +21,9 @@ def point_cells(record, k):
     for p in lg.point_results(record, k):
         res = p["res"]
         if res is None:
-            label, color, text, shown = "Waiting for result", "#C4C7CF", "#191B23", "..."
+            label, color, text, shown = "Waiting for result", "#CBD5E1", ui.INK, "..."
         elif res.get("error"):
-            label, color, text, shown = "No data for this point", "#E0E1E9", "#6C6E79", "?"
+            label, color, text, shown = "No data for this point", ui.LINE, ui.MUTED, "?"
         else:
             label, color, text = lg.band(res["rank"])
             shown = str(res["rank"]) if res["rank"] else "20+"
@@ -88,7 +88,7 @@ def donut(parts, size=52, width=9):
                    f'transform="rotate(-90 {size / 2} {size / 2})"/>')
         offset += dash
     if not out:
-        out.append(f'<circle r="{r:.2f}" cx="{size / 2}" cy="{size / 2}" fill="none" stroke="#E0E1E9" stroke-width="{width}"/>')
+        out.append(f'<circle r="{r:.2f}" cx="{size / 2}" cy="{size / 2}" fill="none" stroke="#EEF2F6" stroke-width="{width}"/>')
     return f'<svg width="{size}" height="{size}" viewBox="0 0 {size} {size}">{"".join(out)}</svg>'
 
 
@@ -136,34 +136,36 @@ def point_table(res, biz):
 
 
 MAP_CSS = """
-html, body {margin: 0; padding: 0; height: 100%; font-family: Inter, "Segoe UI", Arial, sans-serif; color: #191B23;}
-#map {position: absolute; inset: 0; background: #E9EDF2; border-radius: 6px;}
+html, body {margin: 0; padding: 0; height: 100%; font-family: Inter, "Segoe UI", Arial, sans-serif; color: #0F172A;}
+#map {position: absolute; inset: 0; background: #EEF2F6; border-radius: 12px;}
 .leaflet-container {font-family: Inter, "Segoe UI", Arial, sans-serif;}
 .lgp {position: relative; width: 30px; height: 40px;}
 .lgp svg {display: block; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35));}
 .lgp-star {width: 40px; height: 40px;}
 .lgp-n {position: absolute; left: 0; width: 100%; text-align: center; font-weight: 700; line-height: 1; pointer-events: none;}
-.leaflet-tooltip.lg-tip {width: 230px; white-space: normal; font-size: 12px; line-height: 1.45; color: #191B23; border: none;
-  border-radius: 6px; padding: 8px 10px; box-shadow: 0 4px 14px rgba(25,27,35,.22);}
-.lg-tip div span {color: #6C6E79; margin-left: 4px;}
-.lgp-where {color: #6C6E79; margin-bottom: 4px;}
-.lgcard {width: 300px; background: #FFFFFF; border-radius: 8px; padding: 12px 14px 10px 14px; box-shadow: 0 2px 10px rgba(25,27,35,.18); cursor: default;}
-.lgc-name {font-weight: 700; color: #006DCA; font-size: 15px; line-height: 1.25;}
-.lgc-addr {color: #6C6E79; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px;}
+.leaflet-tooltip.lg-tip {width: 230px; white-space: normal; font-size: 12px; line-height: 1.5; color: #0F172A; border: 1px solid #E6E9F0;
+  border-radius: 10px; padding: 9px 11px; box-shadow: 0 10px 28px rgba(15,23,42,.14);}
+.lg-tip div span {color: #64748B; margin-left: 4px;}
+.lgp-where {color: #64748B; margin-bottom: 4px;}
+.lgcard {width: 300px; background: #FFFFFF; border: 1px solid #E6E9F0; border-radius: 14px; padding: 14px 16px 12px 16px;
+  box-shadow: 0 10px 30px rgba(15,23,42,.14); cursor: default;}
+.lgc-name {font-weight: 650; color: #0F172A; font-size: 15px; line-height: 1.25; letter-spacing: -0.01em;}
+.lgc-addr {color: #64748B; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px;}
 .lgc-row {display: flex; align-items: center; gap: 12px; margin: 10px 0 8px 0;}
-.lgc-label {color: #6C6E79; font-size: 11px;}
-.lgc-big {font-size: 23px; font-weight: 700; line-height: 1.1;}
+.lgc-label {color: #64748B; font-size: 11px;}
+.lgc-big {font-size: 23px; font-weight: 650; line-height: 1.1; letter-spacing: -0.02em;}
 .lgc-stats {display: flex; gap: 10px;}
-.lgc-stat {display: flex; flex-direction: column; font-size: 11px; color: #6C6E79;}
+.lgc-stat {display: flex; flex-direction: column; font-size: 11px; color: #64748B;}
 .lgc-stat i {display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-left: 2px; vertical-align: middle;}
-.lgc-stat b {color: #191B23; font-size: 14px;}
-.lgc-kw {border-top: 1px solid #E0E1E9; padding-top: 7px; font-size: 13px;}
-.lgc-kw span {display: block; color: #6C6E79; font-size: 11px;}
-.lg-fit a {font-size: 12px; font-weight: 600; width: auto !important; padding: 0 8px; color: #191B23;}
-.leaflet-control-layers-expanded {font-size: 12px; border-radius: 6px;}
-.leaflet-control-layers {border-radius: 6px;}
+.lgc-stat b {color: #0F172A; font-size: 14px;}
+.lgc-kw {border-top: 1px solid #EEF2F6; padding-top: 8px; font-size: 13px;}
+.lgc-kw span {display: block; color: #64748B; font-size: 11px;}
+.lg-fit a {font-size: 12px; font-weight: 600; width: auto !important; padding: 0 8px; color: #0F172A;}
+.leaflet-control-layers-expanded {font-size: 12px; border-radius: 10px;}
+.leaflet-control-layers {border-radius: 10px;}
+.leaflet-bar {border-radius: 10px !important; overflow: hidden;}
 .leaflet-control-layers-toggle {background-image: none !important; width: auto !important; height: auto !important;
-  padding: 6px 9px; font-size: 12px; font-weight: 600; color: #191B23 !important; text-decoration: none; line-height: 1.2;}
+  padding: 6px 9px; font-size: 12px; font-weight: 600; color: #0F172A !important; text-decoration: none; line-height: 1.2;}
 .leaflet-control-layers-toggle::after {content: "Map style";}
 """
 
@@ -189,7 +191,7 @@ D.tiles.forEach(function (t, i) {
 });
 if (D.tiles.length > 1) { L.control.layers(styles, null, {position: 'topright', collapsed: true}).addTo(map); }
 if (D.biz) {
-  L.circleMarker([D.biz.lat, D.biz.lng], {radius: 22, color: '#006DCA', weight: 3, fillColor: '#006DCA',
+  L.circleMarker([D.biz.lat, D.biz.lng], {radius: 22, color: '#4F46E5', weight: 3, fillColor: '#4F46E5',
     fillOpacity: 0.12, interactive: false}).addTo(map);
 }
 var pts = [];
@@ -226,7 +228,7 @@ def map_html(record, k, height=600, card=True):
     pins = []
     for c in point_cells(record, k):
         if preview:
-            pins.append({"lat": c["lat"], "lng": c["lng"], "star": False, "html": pin_svg("#2BB3FF", "#FFFFFF", ""),
+            pins.append({"lat": c["lat"], "lng": c["lng"], "star": False, "html": pin_svg(ui.ACCENT, "#FFFFFF", ""),
                          "tip": f"<b>Grid point</b><div class='lgp-where'>Row {c['row'] + 1}, column {c['col'] + 1}. "
                                 f"{c['lat']}, {c['lng']}</div>"})
             continue
@@ -311,7 +313,7 @@ def render_scan(record, ctx, how=None):
     unit = settings["unit"]
     radius = (settings["size"] - 1) / 2 * float(settings["spacing"])
     st.markdown(
-        f'<div class="status-line"><b style="color:#191B23">{html.escape(biz.get("name") or "")}</b>'
+        f'<div class="status-line"><b style="color:{ui.INK}">{html.escape(biz.get("name") or "")}</b>'
         f'<span>for "{html.escape(keyword)}". {settings["size"]}x{settings["size"]} grid, '
         f'{settings["spacing"]:g} {unit} apart ({radius:g} {unit} radius), zoom {settings["zoom"]}z, {settings["device"]}.</span></div>',
         unsafe_allow_html=True)
@@ -355,7 +357,7 @@ def render_scan(record, ctx, how=None):
             n = m["measured"] or 1
             view = comp[["Business", "SoLV %", "ATRP", "Avg rank", "Points found", "Rating", "Reviews", "Category",
                          "Website", "Yours"]].head(25)
-            styled = view.style.apply(lambda r: ["background-color: #E9F7FF; font-weight: 600" if r["Yours"] else ""
+            styled = view.style.apply(lambda r: [ui.ROW_HIGHLIGHT if r["Yours"] else ""
                                                  for _ in r], axis=1)
             st.dataframe(styled, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-{k}-comp",
                          column_order=["Business", "SoLV %", "ATRP", "Avg rank", "Points found", "Rating", "Reviews",
@@ -386,7 +388,7 @@ def render_scan(record, ctx, how=None):
             st.info("No results for this point." if res else "This point's result hasn't arrived yet.")
         else:
             rows = point_table(res, biz)
-            styled = rows.style.apply(lambda row: ["background-color: #E9F7FF; font-weight: 600" if row["Yours"] else ""
+            styled = rows.style.apply(lambda row: [ui.ROW_HIGHLIGHT if row["Yours"] else ""
                                                    for _ in row], axis=1)
             st.dataframe(styled, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-{k}-{r}-{c}-pt",
                          column_order=["Rank", "Business", "Rating", "Reviews", "Category", "Website", "Address"],
@@ -404,15 +406,15 @@ def render_scan(record, ctx, how=None):
                                 "Found": f"{h['found']} of {h['measured']}"} for h in hist])
             left, right = st.columns(2, gap="large")
             with left:
-                st.altair_chart(alt.Chart(df).mark_line(point=True, color=ui.ACTION_BLUE).encode(
+                ui.altair(alt.Chart(df).mark_line(point=True, color=ui.ACCENT).encode(
                     x=alt.X("When:T", title=None), y=alt.Y("SoLV %:Q", scale=alt.Scale(domain=[0, 100])),
                     tooltip=["Scan", "SoLV %"]).properties(title="Share of local voice", height=220),
-                    width="stretch", key=f"{ctx}-{record['key']}-{k}-h1")
+                    f"{ctx}-{record['key']}-{k}-h1")
             with right:
-                st.altair_chart(alt.Chart(df).mark_line(point=True, color="#FF8C43").encode(
+                ui.altair(alt.Chart(df).mark_line(point=True, color=ui.CHART[1]).encode(
                     x=alt.X("When:T", title=None), y=alt.Y("ATRP:Q", scale=alt.Scale(reverse=True, domain=[1, lg.NOT_FOUND])),
                     tooltip=["Scan", "ATRP"]).properties(title="Average total rank (lower is better)", height=220),
-                    width="stretch", key=f"{ctx}-{record['key']}-{k}-h2")
+                    f"{ctx}-{record['key']}-{k}-h2")
             st.dataframe(df.drop(columns=["When"]), hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-{k}-ht",
                          column_config={"SoLV %": st.column_config.NumberColumn(format="%.0f%%"),
                                         "ATRP": st.column_config.NumberColumn(format="%.1f"),

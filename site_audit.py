@@ -54,11 +54,11 @@ PRESETS = {
     "Full audit": list(MODULES),
 }
 SIGNAL_STYLE = {
-    "Risk": ("#D1002F", "#FFF0F7"),
-    "Watch": ("#C33909", "#FFF3D9"),
-    "Opportunity": ("#006DCA", "#E9F7FF"),
-    "Strength": ("#007C65", "#DBFEE8"),
-    "Note": ("#484A54", "#F4F5F9"),
+    "Risk": (ui.BAD, ui.BAD_SOFT),
+    "Watch": (ui.WARN, ui.WARN_SOFT),
+    "Opportunity": (ui.ACCENT_HOVER, ui.ACCENT_SOFT),
+    "Strength": (ui.GOOD, ui.GOOD_SOFT),
+    "Note": (ui.INK_3, ui.FILL),
 }
 
 
@@ -501,22 +501,22 @@ def traffic_tab(record, ctx, org, hist):
         left, right = st.columns(2, gap="large")
         with left:
             st.markdown("**Estimated organic traffic**")
-            chart = alt.Chart(hist).mark_area(line={"color": ui.SERP_BLUE, "strokeWidth": 2}, color="#E9F7FF").encode(
-                x=alt.X("Month:T", title=None, axis=alt.Axis(format="%b %y")),
+            chart = alt.Chart(hist).mark_area(line={"color": ui.ACCENT, "strokeWidth": 2}, color=ui.area_fill()).encode(
+                x=alt.X("Month:T", title=None, axis=alt.Axis(format="%b '%y", tickCount="month")),
                 y=alt.Y("Traffic:Q", title="Visits a month"),
                 tooltip=[alt.Tooltip("Month:T", format="%b %Y"), alt.Tooltip("Traffic:Q", format=",.0f")])
-            st.altair_chart(chart.properties(height=240), width="stretch", key=f"{ctx}-{record['key']}-hist-t")
+            ui.altair(chart.properties(height=240), f"{ctx}-{record['key']}-hist-t")
         with right:
             st.markdown("**Ranking keywords**")
             long = hist.melt(id_vars="Month", value_vars=["Keywords", "Top 10"], var_name="Series", value_name="Count")
             chart = alt.Chart(long).mark_line(point=True).encode(
-                x=alt.X("Month:T", title=None, axis=alt.Axis(format="%b %y")),
+                x=alt.X("Month:T", title=None, axis=alt.Axis(format="%b '%y", tickCount="month")),
                 y=alt.Y("Count:Q", title="Keywords"),
                 color=alt.Color("Series:N", scale=alt.Scale(domain=["Keywords", "Top 10"],
-                                                            range=[ui.SERP_BLUE, "#00C192"]),
+                                                            range=ui.CHART[:2]),
                                 legend=alt.Legend(orient="top", title=None)),
                 tooltip=[alt.Tooltip("Month:T", format="%b %Y"), "Series", alt.Tooltip("Count:Q", format=",.0f")])
-            st.altair_chart(chart.properties(height=240), width="stretch", key=f"{ctx}-{record['key']}-hist-k")
+            ui.altair(chart.properties(height=240), f"{ctx}-{record['key']}-hist-k")
     else:
         st.caption("Traffic history wasn't part of this audit.")
     renderers.render_overview({"key": record["key"] + "-ov", "result": part(record, "overview") or []},
@@ -552,7 +552,7 @@ def keywords_tab(record, ctx, domain):
                                         "Position": st.column_config.NumberColumn("Pos.", format="%d", width="small"),
                                         "Est. traffic": st.column_config.NumberColumn("Visits", format="localized", width="small"),
                                         "Ranking URL": st.column_config.LinkColumn("Ranking page", width="medium"),
-                                    }, height=min(42 + 35 * len(view), 460))
+                                    }, height=ui.table_height(len(view), 460))
     ui.download(table, record, f"{ctx}-kw", f"top-keywords-{domain}")
     left, right = st.columns(2, gap="large")
     with left:
@@ -561,11 +561,10 @@ def keywords_tab(record, ctx, domain):
         bands = pd.cut(view["Position"], bins=[0, 3, 10, 20, 50, 100], labels=["1-3", "4-10", "11-20", "21-50", "51-100"])
         counts = bands.value_counts().reindex(["1-3", "4-10", "11-20", "21-50", "51-100"], fill_value=0).reset_index()
         counts.columns = ["Position", "Keywords"]
-        chart = alt.Chart(counts).mark_bar(color=ui.SERP_BLUE, cornerRadiusEnd=3).encode(
+        chart = alt.Chart(counts).mark_bar(color=ui.ACCENT, cornerRadiusEnd=4, size=24).encode(
             x=alt.X("Position:N", sort=None, axis=alt.Axis(labelAngle=0)),
             y=alt.Y("Keywords:Q", axis=renderers.WHOLE_NUMBERS), tooltip=["Position", "Keywords"])
-        st.altair_chart(chart.properties(title="Where these keywords rank", height=alt.Step(40)), width="stretch",
-                        key=f"{ctx}-{record['key']}-kwbands")
+        ui.altair(chart.properties(title="Where these keywords rank", height=alt.Step(40)), f"{ctx}-{record['key']}-kwbands")
 
 
 def pages_tab(record, ctx, domain):
@@ -581,7 +580,7 @@ def pages_tab(record, ctx, domain):
                      "Visits": st.column_config.NumberColumn("Est. visits", format="localized"),
                      "Share": st.column_config.ProgressColumn("Share of traffic", min_value=0, max_value=100, format="%.0f%%"),
                      "Keywords": st.column_config.NumberColumn(format="localized"),
-                 }, height=min(42 + 35 * len(pages), 520))
+                 }, height=ui.table_height(len(pages), 520))
     ui.download(pages, record, f"{ctx}-pages", f"top-pages-{domain}")
 
 
@@ -602,10 +601,10 @@ def distribution_chart(data, title, key, top=8):
     df = df[df["Links"] > 0].sort_values("Links", ascending=False).head(top)
     if df.empty:
         return
-    chart = alt.Chart(df).mark_bar(color=ui.SERP_BLUE, cornerRadiusEnd=3).encode(
+    chart = alt.Chart(df).mark_bar(color=ui.ACCENT, cornerRadiusEnd=4, size=14).encode(
         y=alt.Y("Name:N", sort="-x", title=None, axis=alt.Axis(labelLimit=160)), x=alt.X("Links:Q", title=None),
         tooltip=["Name", alt.Tooltip("Links:Q", format=",")])
-    st.altair_chart(chart.properties(title=title, height=alt.Step(24)), width="stretch", key=key)
+    ui.altair(chart.properties(title=title, height=alt.Step(24)), key)
 
 
 def backlinks_tab(record, ctx, selected):
@@ -629,18 +628,18 @@ def backlinks_tab(record, ctx, selected):
     growth = growth_frame(record)
     if not growth.empty:
         st.markdown("**Linking domains gained and lost each month**")
-        growth = growth.assign(Label=[m.strftime("%b %y") for m in growth["Month"]])
+        growth = growth.assign(Label=[m.strftime("%b '%y") for m in growth["Month"]])
         long = pd.concat([
             pd.DataFrame({"Label": growth["Label"], "Change": "Gained", "Domains": growth["New"], "Shown": growth["New"]}),
             pd.DataFrame({"Label": growth["Label"], "Change": "Lost", "Domains": growth["Lost"], "Shown": -growth["Lost"]}),
         ])
-        chart = alt.Chart(long).mark_bar(cornerRadius=2).encode(
+        chart = alt.Chart(long).mark_bar(cornerRadiusEnd=3, size=14).encode(
             x=alt.X("Label:N", sort=list(growth["Label"]), title=None, axis=alt.Axis(labelAngle=0)),
             y=alt.Y("Shown:Q", title="Linking domains"),
-            color=alt.Color("Change:N", scale=alt.Scale(domain=["Gained", "Lost"], range=["#00C192", "#FF4953"]),
+            color=alt.Color("Change:N", scale=alt.Scale(domain=["Gained", "Lost"], range=[ui.GOOD_FILL, ui.BAD_FILL]),
                             legend=alt.Legend(orient="top", title=None)),
             tooltip=["Label", "Change", "Domains"])
-        st.altair_chart(chart.properties(height=240), width="stretch", key=f"{ctx}-{record['key']}-growth")
+        ui.altair(chart.properties(height=240), f"{ctx}-{record['key']}-growth")
 
     if bl:
         a, b, c = st.columns(3, gap="large")
@@ -709,7 +708,7 @@ def tech_tab(record, ctx):
             ("Registered", f"{created:%d %b %Y} ({int((date.today() - created.date()).days / 365.25)} years ago)" if created else None),
             ("Expires", f"{expires:%d %b %Y} (in {(expires.date() - date.today()).days} days)" if expires else None),
         ]
-        rows = "".join(f"<tr><td style='color:#5B6878;padding:4px 14px 4px 0;vertical-align:top'>{k}</td>"
+        rows = "".join(f"<tr><td style='color:{ui.MUTED};padding:5px 16px 5px 0;vertical-align:top'>{k}</td>"
                        f"<td style='padding:4px 0'>{html.escape(str(v))}</td></tr>" for k, v in facts if v)
         st.markdown(f"<table style='font-size:0.92rem'>{rows}</table>" if rows else "No domain facts found.",
                     unsafe_allow_html=True)

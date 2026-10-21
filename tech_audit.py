@@ -27,7 +27,10 @@ CRAWL_MODES = {
 LIGHTHOUSE_PRICE = 0.005
 SEVERITY_WEIGHT = {"Critical": 15, "High": 8, "Medium": 3, "Low": 1}
 SEVERITY_ORDER = ["Critical", "High", "Medium", "Low"]
-SEVERITY_COLOR = {"Critical": "#D1002F", "High": "#FF4953", "Medium": "#FF8C43", "Low": "#008FF8"}
+# Red, orange, amber, grey: text colours dark enough to read on white, and the soft tints behind severity
+# labels in tables (the finding badges use the same four colours)
+SEVERITY_COLOR = {"Critical": "#B91C1C", "High": "#C2410C", "Medium": "#B45309", "Low": "#475569"}
+SEVERITY_TINT = {"Critical": "#FEE2E2", "High": "#FFEDD5", "Medium": "#FEF3C7", "Low": "#F1F5F9"}
 OWNERS = ["Unassigned", "ZunNurain", "Alaina", "TJ", "Bob", "Developer", "Client"]
 
 
@@ -651,7 +654,16 @@ def grade(value):
     return "F"
 
 
-GRADE_COLOR = {"A": "#009F81", "B": "#00C192", "C": "#FDC23C", "D": "#FF8C43", "F": "#FF4953"}
+# Grade badges: a soft tint with the letter in a dark shade of the same colour
+GRADE_STYLE = {"A": ("#D1FAE5", "#065F46"), "B": ("#DCFCE7", "#166534"), "C": ("#FEF3C7", "#92400E"),
+               "D": ("#FFEDD5", "#9A3412"), "F": ("#FEE2E2", "#991B1B")}
+
+
+def grade_style(letter):
+    background, text = GRADE_STYLE[letter]
+    return f"background:{background};color:{text}"
+
+
 CATEGORIES = ["Site-wide setup", "Status codes and redirects", "Indexing and canonicals", "Titles and metadata",
               "Content", "Links", "Images", "Performance", "Security", "HTML and URLs"]
 

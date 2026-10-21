@@ -10,7 +10,7 @@ import rank_tracker as rt
 import renderers
 import ui
 
-CHANGE_COLORS = {"Up": "#007C65", "New": "#007C65", "Down": "#D1002F", "Lost": "#D1002F"}
+CHANGE_COLORS = {"Up": ui.GOOD, "New": ui.GOOD, "Down": ui.BAD, "Lost": ui.BAD}
 
 
 def change_text(row, depth):
@@ -85,7 +85,7 @@ def keywords_tab(rows, depth, latest, ctx):
     styled = view.style.map(lambda v: f"color: {CHANGE_COLORS[v.split()[0]]}; font-weight: 600"
                             if isinstance(v, str) and v and v.split()[0] in CHANGE_COLORS else "", subset=["Change"])
     st.dataframe(styled, hide_index=True, width="stretch", key=f"{ctx}-{latest['key']}-rankkw",
-                 height=min(42 + 35 * len(view), 560),
+                 height=ui.table_height(len(view), 560),
                  column_config={
                      "Keyword": st.column_config.TextColumn(width="medium"),
                      "Position": st.column_config.NumberColumn(
@@ -119,19 +119,20 @@ def history_tab(done, ctx):
     else:
         left, right = st.columns(2, gap="large")
         with left:
-            st.altair_chart(alt.Chart(hist.dropna(subset=["average"])).mark_line(point=True, color=ui.ACTION_BLUE).encode(
-                x=alt.X("Checked:T", title=None), y=alt.Y("average:Q", title="Average position", scale=alt.Scale(reverse=True)),
+            ui.altair(alt.Chart(hist.dropna(subset=["average"])).mark_line(point=True, color=ui.ACCENT).encode(
+                x=alt.X("Checked:T", title=None), y=alt.Y("average:Q", title="Average position",
+                                                          scale=alt.Scale(reverse=True, zero=False)),
                 tooltip=["Date", alt.Tooltip("average:Q", title="Average position")]).properties(
-                title="Average position (lower is better)", height=220), width="stretch", key=f"{ctx}-rankavg")
+                title="Average position (lower is better)", height=220), f"{ctx}-rankavg")
         with right:
             long = hist.melt(id_vars=["Checked", "Date"], value_vars=["top3", "top10"], var_name="Group", value_name="Keywords")
             long["Group"] = long["Group"].map({"top3": "Top 3", "top10": "Top 10"})
-            st.altair_chart(alt.Chart(long).mark_line(point=True).encode(
+            ui.altair(alt.Chart(long).mark_line(point=True).encode(
                 x=alt.X("Checked:T", title=None), y=alt.Y("Keywords:Q", axis=renderers.WHOLE_NUMBERS),
-                color=alt.Color("Group:N", scale=alt.Scale(domain=["Top 3", "Top 10"], range=[ui.ACTION_BLUE, "#00C192"]),
+                color=alt.Color("Group:N", scale=alt.Scale(domain=["Top 3", "Top 10"], range=ui.CHART[:2]),
                                 legend=alt.Legend(orient="top", title=None)),
                 tooltip=["Date", "Group", "Keywords"]).properties(title="Keywords in the top 3 and top 10", height=220),
-                width="stretch", key=f"{ctx}-ranktops")
+                f"{ctx}-ranktops")
     table = hist.drop(columns=["Checked"]).rename(columns={"checked": "Keywords", "found": "Found", "top3": "Top 3",
                                                            "top10": "Top 10", "average": "Average position"})
     st.dataframe(table.iloc[::-1], hide_index=True, width="stretch", key=f"{ctx}-rankhist",

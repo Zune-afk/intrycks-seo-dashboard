@@ -170,8 +170,8 @@ with ui.card("kw-filters"), st.container(horizontal=True, key="filterbar", verti
 # Highlight filters that are on, the way Ahrefs does.
 if active_keys:
     selectors = ", ".join(f".st-key-pop_{k} button" for k in active_keys)
-    st.markdown(f"<style>{selectors} {{background: #E9F7FF; border-color: #008FF8; color: #006DCA;}}"
-                f"{', '.join(f'.st-key-pop_{k} button p' for k in active_keys)} {{color: #006DCA; font-weight: 600;}}</style>",
+    st.markdown(f"<style>{selectors} {{background: {ui.ACCENT_SOFT} !important; border-color: {ui.ACCENT} !important;}}"
+                f"{', '.join(f'.st-key-pop_{k} button p' for k in active_keys)} {{color: {ui.ACCENT_HOVER}; font-weight: 600;}}</style>",
                 unsafe_allow_html=True)
 
 # Results -----------------------------------------------------------------------

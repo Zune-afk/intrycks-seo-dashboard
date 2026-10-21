@@ -108,7 +108,7 @@ if audits:
     with ui.card("gbp-audits"):
         st.caption("Tick a row to open that audit. Opening one is free.")
         event = st.dataframe(table, hide_index=True, width="stretch", key="gbp-audits-table", on_select="rerun",
-                             selection_mode="single-row", height=min(42 + 35 * len(table), 320),
+                             selection_mode="single-row", height=ui.table_height(len(table), 320),
                              column_config={"Cost": st.column_config.NumberColumn(format="$%.4f")})
     rows = event.selection.rows if event and event.selection else []
     if rows and audits[rows[0]].get("key") != (st.session_state.get("record_gbp") or {}).get("key"):

@@ -12,7 +12,7 @@ import tech_audit as ta
 import teamwork as tw
 import ui
 
-BADGE = {"Critical": "red", "High": "orange", "Medium": "yellow", "Low": "blue"}
+BADGE = {"Critical": "red", "High": "orange", "Medium": "yellow", "Low": "gray"}
 
 
 def tile(label, value, sub="", color=None):
@@ -38,7 +38,7 @@ def render_report(record, ctx, how=None):
     crawl = summary.get("crawl_status") or {}
 
     st.markdown(
-        f"<div class='status-line'>Crawled <b style='color:#1B2733'>{core.fmt_int(len(pages))}</b> pages "
+        f"<div class='status-line'>Crawled <b style='color:{ui.INK}'>{core.fmt_int(len(pages))}</b> pages "
         f"(limit {core.fmt_int(crawl.get('max_crawl_pages') or settings.get('pages'))}) in {settings.get('mode', 'Standard')} mode. "
         f"Stop reason: {str(summary.get('crawl_stop_reason') or 'finished').replace('_', ' ')}.</div>",
         unsafe_allow_html=True)
@@ -47,7 +47,7 @@ def render_report(record, ctx, how=None):
         tiles = [tile("Health score", "n/a", "No pages came back from the crawl")]
     else:
         letter = ta.grade(health)
-        tiles = [tile("Health score", f"{health}<span class='tile-grade' style='background:{ta.GRADE_COLOR[letter]};color:{ui.text_on(ta.GRADE_COLOR[letter])}'>{letter}</span>",
+        tiles = [tile("Health score", f"{health}<span class='tile-grade' style='{ta.grade_style(letter)}'>{letter}</span>",
                       f"{core.fmt_int(healthy)} of {core.fmt_int(crawled)} pages with no Critical or High issue")]
     for sev in ta.SEVERITY_ORDER:
         tiles.append(tile(sev, counts[sev], "lower the health score" if sev in ("Critical", "High") else "listed, not scored",
@@ -69,7 +69,7 @@ def render_report(record, ctx, how=None):
     cats = ta.category_scores(findings, passed)
     if cats:
         cat_html = "".join(
-            f'<div class="cat"><span class="cat-grade" style="background:{ta.GRADE_COLOR[c["Grade"]]};color:{ui.text_on(ta.GRADE_COLOR[c["Grade"]])}">{c["Grade"]}</span>'
+            f'<div class="cat"><span class="cat-grade" style="{ta.grade_style(c["Grade"])}">{c["Grade"]}</span>'
             f'<div><div class="cat-name">{html.escape(c["Category"])}</div>'
             f'<div class="cat-sub">{c["Score"]} / 100, {c["Findings"]} finding{"s" if c["Findings"] != 1 else ""}</div></div></div>'
             for c in cats)
@@ -125,14 +125,14 @@ def findings_tab(record, ctx, findings, total_pages):
         disabled=[c for c in ["Severity", "Finding", "Category", "Pages", "Share", "Teamwork"] if c in table.columns],
         column_config={
             "Severity": st.column_config.MultiselectColumn(
-                options=ta.SEVERITY_ORDER, color=[ta.SEVERITY_COLOR[x] for x in ta.SEVERITY_ORDER], width="small"),
+                options=ta.SEVERITY_ORDER, color=[ta.SEVERITY_TINT[x] for x in ta.SEVERITY_ORDER], width="small"),
             "Finding": st.column_config.TextColumn(width="large"),
             "Pages": st.column_config.NumberColumn("Pages", format="%d", width="small", help="Pages affected"),
             "Share": st.column_config.ProgressColumn("Share of pages", min_value=0, max_value=100, format="%.0f%%"),
             "Owner": st.column_config.SelectboxColumn(options=owner_options, required=True, width="small"),
             "Teamwork": st.column_config.LinkColumn("Task", display_text="Open", width="small",
                                                      help="The Teamwork task created for this finding"),
-        }, height=min(42 + 35 * len(table), 460))
+        }, height=ui.table_height(len(table), 460))
     new_owners = {fid: owner for fid, owner in zip(table["id"], edited["Owner"]) if owner and owner != "Unassigned"}
     if new_owners != {k: v for k, v in owners.items() if v != "Unassigned"}:
         record["owners"] = new_owners
@@ -167,7 +167,7 @@ def findings_tab(record, ctx, findings, total_pages):
             st.dataframe(df.head(100), hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-f-{f['id']}",
                          column_config={"URL": st.column_config.LinkColumn(width="large"),
                                         "Evidence": st.column_config.TextColumn(width="medium")},
-                         height=min(42 + 35 * min(len(df), 100), 320))
+                         height=ui.table_height(min(len(df), 100), 320))
             if n > 100:
                 st.caption(f"Showing the first 100 of {n}. The affected URLs download has all of them.")
 
@@ -183,7 +183,7 @@ def working_tab(passed):
     for cat in ta.CATEGORIES:
         if cat in by_cat:
             chips = "".join(f'<span class="tag ok">{html.escape(t)}</span>' for t in by_cat[cat])
-            st.markdown(f'<div class="status-line"><b style="min-width:190px;color:#1B2733">{cat}</b>{chips}</div>',
+            st.markdown(f'<div class="status-line"><b style="min-width:190px;color:{ui.INK}">{cat}</b>{chips}</div>',
                         unsafe_allow_html=True)
 
 
@@ -200,7 +200,7 @@ def confirm_tab(record, ctx):
                            for i in report["non_indexable"] if i])
         st.dataframe(df, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-noindex",
                      column_config={"URL": st.column_config.LinkColumn(width="large")},
-                     height=min(42 + 35 * len(df), 360))
+                     height=ui.table_height(len(df), 360))
         ui.download(df, record, f"{ctx}-noindex", "non-indexable-pages")
 
 
@@ -241,7 +241,7 @@ def pages_tab(record, ctx, pages, findings):
                                 "OnPage score": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.0f"),
                                 "Load time (ms)": st.column_config.NumberColumn(format="localized"),
                                 "First byte (ms)": st.column_config.NumberColumn(format="localized")},
-                 height=min(42 + 35 * len(df), 560))
+                 height=ui.table_height(len(df), 560))
     ui.download(df, record, f"{ctx}-pages", f"crawled-pages-{(record.get('extra') or {}).get('domain', '')}")
 
 
@@ -256,7 +256,7 @@ def links_tab(record, ctx):
         st.dataframe(df, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-broken",
                      column_config={"On page": st.column_config.LinkColumn(width="medium"),
                                     "Links to": st.column_config.LinkColumn(width="medium")},
-                     height=min(42 + 35 * len(df), 360))
+                     height=ui.table_height(len(df), 360))
         ui.download(df, record, f"{ctx}-broken", "broken-links")
     else:
         st.caption("No broken links found.")
@@ -298,7 +298,7 @@ def performance_tab(record, ctx, pages, lh):
     if lh:
         st.markdown(f"**Lighthouse on the home page (mobile)**  \n{html.escape(lh.get('url') or '')}")
         scores = "".join(tile(k, "n/a" if v is None else v, "out of 100",
-                              None if v is None else ("#009F81" if v >= 90 else "#FF8C43" if v >= 50 else "#FF4953"))
+                              None if v is None else (ui.GOOD if v >= 90 else ui.WARN if v >= 50 else ui.BAD))
                          for k, v in lh["scores"].items())
         st.markdown(f'<div class="tiles">{scores}</div>', unsafe_allow_html=True)
         metrics = pd.DataFrame([
@@ -323,13 +323,13 @@ def performance_tab(record, ctx, pages, lh):
     a.metric("Median load time", f"{timings['Load time (s)'].median():.1f} s")
     b.metric("Slowest page", f"{timings['Load time (s)'].max():.1f} s")
     c.metric("Median first byte", f"{timings['First byte (s)'].median():.2f} s")
-    chart = alt.Chart(timings).mark_bar(color=ui.SERP_BLUE, cornerRadiusEnd=2).encode(
+    chart = alt.Chart(timings).mark_bar(color=ui.ACCENT, cornerRadiusEnd=3).encode(
         x=alt.X("Load time (s):Q", bin=alt.Bin(maxbins=20), title="Load time (seconds)"),
         y=alt.Y("count():Q", title="Pages", axis=alt.Axis(tickMinStep=1, format=",d")),
         tooltip=[alt.Tooltip("count():Q", title="Pages")])
-    rule = alt.Chart(pd.DataFrame({"x": [3]})).mark_rule(color="#FF4953", strokeDash=[4, 3]).encode(x="x:Q")
-    st.altair_chart((chart + rule).properties(title="Load time across crawled pages (red line: 3 seconds)", height=220),
-                    width="stretch", key=f"{ctx}-{record['key']}-loadhist")
+    rule = alt.Chart(pd.DataFrame({"x": [3]})).mark_rule(color=ui.BAD_FILL, strokeDash=[4, 3], strokeWidth=1.5).encode(x="x:Q")
+    ui.altair((chart + rule).properties(title="Load time across crawled pages (red line: 3 seconds)", height=220),
+              f"{ctx}-{record['key']}-loadhist")
     st.markdown("**Slowest pages**")
     st.dataframe(timings.sort_values("Load time (s)", ascending=False).head(10), hide_index=True, width="stretch",
                  key=f"{ctx}-{record['key']}-slowest",

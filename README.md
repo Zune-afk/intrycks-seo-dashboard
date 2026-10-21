@@ -299,7 +299,7 @@ The local rank grid map uses Leaflet 1.9.4 (BSD licence), stored in `static/leaf
 
 ## Look and feel
 
-The design follows Semrush's open-source design system (Intergalactic): a dark sidebar around a light grey canvas with white cards, the Inter typeface, blue for actions and one orange button per page for the main search. Keyword difficulty uses six colour bands, from Very easy (green) to Very hard (deep red), and search intent shows as coloured letters: I informational, N navigational, C commercial, T transactional. Hover over any column header for a reminder.
+The design is white and quiet: a white sidebar and white cards on a very light grey canvas, slate grey text, the Inter typeface, and one indigo accent for buttons, links, the page you're on and the main chart line. Green, amber and red appear only where they mean something (good, worth watching, a problem). Keyword difficulty uses six colour bands, from Very easy (green) to Very hard (deep red), and search intent shows as coloured letters: I informational, N navigational, C commercial, T transactional. Hover over any column header for a reminder.
 
 Inter is stored in `static/fonts` with its SIL Open Font License, so the dashboard looks the same without an internet connection.
 

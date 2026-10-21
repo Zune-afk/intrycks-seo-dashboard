@@ -49,15 +49,15 @@ KM_PER_MILE = 1.609344
 PENDING_CODES = (40601, 40602)
 
 BANDS = [
-    (1, 3, "1 to 3", "#009F81", "#FFFFFF"),
-    (4, 6, "4 to 6", "#FDC23C", "#191B23"),
-    (7, 10, "7 to 10", "#FF8C43", "#191B23"),
-    (11, 20, "11 to 20", "#FF4953", "#FFFFFF"),
-    (NOT_FOUND, NOT_FOUND, "Not in top 20", "#8A8E9B", "#FFFFFF"),
+    (1, 3, "1 to 3", "#059669", "#FFFFFF"),
+    (4, 6, "4 to 6", "#F59E0B", "#0F172A"),
+    (7, 10, "7 to 10", "#F97316", "#0F172A"),
+    (11, 20, "11 to 20", "#EF4444", "#FFFFFF"),
+    (NOT_FOUND, NOT_FOUND, "Not in top 20", "#94A3B8", "#FFFFFF"),
 ]
 # Summary groups used on the map card, as in Local Falcon: High 1-3, Med 4-10, Low 11-20, Out = not in the top 20.
-GROUPS = [("High", 1, 3, "#009F81"), ("Med", 4, 10, "#FDC23C"), ("Low", 11, 20, "#FF4953"),
-          ("Out", NOT_FOUND, NOT_FOUND, "#C4C7CF")]
+GROUPS = [("High", 1, 3, "#059669"), ("Med", 4, 10, "#F59E0B"), ("Low", 11, 20, "#EF4444"),
+          ("Out", NOT_FOUND, NOT_FOUND, "#CBD5E1")]
 
 
 def band(rank):

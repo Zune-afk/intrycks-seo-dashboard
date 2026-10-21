@@ -13,8 +13,8 @@ import ui
 st.set_page_config(page_title="Intrycks SEO", page_icon=str(core.APP_DIR / "static" / "favicon.png"),
                    layout="wide", initial_sidebar_state="auto")
 ui.inject_css()
-# The sidebar is dark, so it gets the white version of the logo; the icon shows on the light page when it's closed.
-st.logo(str(core.APP_DIR / "static" / "logo-on-dark.png"), size="large",
+# The sidebar is white, so it gets the dark-text logo; the icon shows on the page when the sidebar is closed.
+st.logo(str(core.APP_DIR / "static" / "logo.png"), size="large",
         icon_image=str(core.APP_DIR / "static" / "logo-icon.png"))
 
 # First run: no credentials yet --------------------------------------------------

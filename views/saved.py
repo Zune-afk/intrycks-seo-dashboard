@@ -79,7 +79,7 @@ event = st.dataframe(table, hide_index=True, width="stretch", key="saved-table",
                      column_config={"Cost": st.column_config.NumberColumn(format="$%.4f", width="small"),
                                     "Date": st.column_config.TextColumn(width="small"),
                                     "Type": st.column_config.TextColumn(width="small")},
-                     height=min(42 + 35 * len(table), 360))
+                     height=ui.table_height(len(table), 360))
 library_card.__exit__(None, None, None)
 rows = event.selection.rows if event and event.selection else []
 if rows:

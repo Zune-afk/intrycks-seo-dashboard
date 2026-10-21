@@ -26,6 +26,7 @@ import localgrid as lg
 import site_audit as sa
 import tech_audit as ta
 import teamwork as tw
+import ui
 import fixtures as F
 import fixtures2 as F2
 import fixtures_audit as FA
@@ -1383,7 +1384,39 @@ scheduler._schtasks = real_schtasks
 print("Projects: OK")
 
 # ---------------------------------------------------------------------------
-# 13. House rules in every project file: no em dashes, no double slashes
+# 13. Look: tables fit their rows, and coloured labels stay readable on white
+# ---------------------------------------------------------------------------
+
+# 9 rows and the header at 31px each, plus 3px of border
+same("table of 9 rows", ui.table_height(9, 360), 313)
+same("table of 20 rows stops at the cap", ui.table_height(20, 360), 360)
+same("empty table keeps its header", ui.table_height(0, 300), 34)
+same("grade D label", ta.grade_style("D"), "background:#FFEDD5;color:#9A3412")
+
+
+def contrast(one, two):
+    """WCAG contrast ratio between two #RRGGBB colours."""
+    def luminance(color):
+        rgb = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        rgb = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+    light, dark = sorted((luminance(one), luminance(two)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+near("contrast of black on white", contrast("#000000", "#FFFFFF"), 21, 0.01)
+# Text needs 4.5 to 1 (WCAG AA): letters on their tints, severity numbers on white cards, white on the accent button
+for letter, (background, text) in ta.GRADE_STYLE.items():
+    assert contrast(text, background) >= 4.5, f"grade {letter} label reads at {contrast(text, background):.2f} to 1"
+for intent, (background, text) in ui.INTENT_TINT.items():
+    assert contrast(text, background) >= 4.5, f"{intent} label reads at {contrast(text, background):.2f} to 1"
+for severity, color in ta.SEVERITY_COLOR.items():
+    assert contrast(color, ui.WHITE) >= 4.5, f"{severity} number reads at {contrast(color, ui.WHITE):.2f} to 1"
+assert contrast(ui.WHITE, ui.ACCENT) >= 4.5, "white on the accent button"
+print("Look: OK")
+
+# ---------------------------------------------------------------------------
+# 14. House rules in every project file: no em dashes, no double slashes
 # ---------------------------------------------------------------------------
 
 EM_DASH = chr(0x2014)

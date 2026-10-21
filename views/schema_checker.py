@@ -71,7 +71,7 @@ if checks:
     with ui.card("schema-checks"):
         st.caption("Tick a row to open that check.")
         event = st.dataframe(table, hide_index=True, width="stretch", key="schema-checks-table", on_select="rerun",
-                             selection_mode="single-row", height=min(42 + 35 * len(table), 320))
+                             selection_mode="single-row", height=ui.table_height(len(table), 320))
     rows = event.selection.rows if event and event.selection else []
     if rows and checks[rows[0]].get("key") != (st.session_state.get("record_schema") or {}).get("key"):
         st.session_state.record_schema = checks[rows[0]]

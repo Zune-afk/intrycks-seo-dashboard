@@ -97,7 +97,7 @@ with ui.card("kl-table"):
         "Added": st.column_config.TextColumn(width="small"),
     })
     event = st.dataframe(renderers.styled_keywords(export), key=f"kl-{core.slug(name)}", hide_index=True,
-                         column_config=config, width="stretch", height=min(42 + 35 * len(export), 560),
+                         column_config=config, width="stretch", height=ui.table_height(len(export), 560),
                          on_select="rerun", selection_mode="multi-row")
     picked = df.iloc[event.selection.rows if event and event.selection else []]  # all fields, shown or not
     with st.container(horizontal=True, vertical_alignment="center"):

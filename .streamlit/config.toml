@@ -8,44 +8,45 @@ toolbarMode = "minimal"
 [browser]
 gatherUsageStats = false
 
-# Colours follow Semrush's open-source Intergalactic design system (light theme tokens).
+# A white, quiet base with one indigo accent (#4F46E5) and cool slate greys. ui.py holds the full set of colours;
+# these are the ones Streamlit uses for its own widgets, tables and badges.
 [theme]
 base = "light"
-primaryColor = "#008FF8"
+primaryColor = "#4F46E5"
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F4F5F9"
-textColor = "#191B23"
-borderColor = "#C4C7CF"
-linkColor = "#006DCA"
+secondaryBackgroundColor = "#F8FAFC"
+textColor = "#1E293B"
+borderColor = "#E2E8F0"
+linkColor = "#4338CA"
 showWidgetBorder = true
-baseRadius = "6px"
-buttonRadius = "6px"
+baseRadius = "10px"
+buttonRadius = "10px"
 baseFontSize = 14
 font = "Inter, Segoe UI, Arial, sans-serif"
 headingFont = "Inter, Segoe UI, Arial, sans-serif"
-headingFontWeights = [700, 700, 600, 600, 600, 600]
-headingFontSizes = ["1.72rem", "1.29rem", "1.15rem", "1rem", "0.93rem", "0.86rem"]
-metricValueFontSize = "1.72rem"
-metricValueFontWeight = 700
-dataframeHeaderBackgroundColor = "#F4F5F9"
-dataframeBorderColor = "#E0E1E9"
-chartCategoricalColors = ["#2BB3FF", "#59DDAA", "#FF642D", "#AB6CFE", "#FDC23C", "#F67CF2", "#FF8786", "#9BD85D", "#008FF8", "#00C192"]
-blueColor = "#008FF8"
-greenColor = "#009F81"
-orangeColor = "#FF642D"
-redColor = "#FF4953"
-violetColor = "#8649E1"
-yellowColor = "#FDC23C"
-grayColor = "#6C6E79"
+headingFontWeights = [650, 650, 600, 600, 600, 600]
+headingFontSizes = ["1.75rem", "1.3rem", "1.15rem", "1rem", "0.93rem", "0.86rem"]
+metricValueFontSize = "1.7rem"
+metricValueFontWeight = 650
+dataframeHeaderBackgroundColor = "#F8FAFC"
+dataframeBorderColor = "#EEF2F6"
+chartCategoricalColors = ["#4F46E5", "#EB6834", "#1BAF7A", "#EDA100", "#E87BA4", "#008300", "#2A78D6", "#E34948"]
+blueColor = "#4F46E5"
+greenColor = "#059669"
+orangeColor = "#EA580C"
+redColor = "#DC2626"
+violetColor = "#7C3AED"
+yellowColor = "#D97706"
+grayColor = "#64748B"
 
-# Dark sidebar, from Intergalactic's "invert" tokens: the colours Semrush uses for its dark surfaces.
+# A white sidebar, the active page tinted in the accent (styled in ui.py).
 [theme.sidebar]
-backgroundColor = "#191B23"
-secondaryBackgroundColor = "#2B2E38"
-textColor = "#E0E1E9"
-primaryColor = "#008FF8"
-borderColor = "#484A54"
-linkColor = "#8ECDFF"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F8FAFC"
+textColor = "#334155"
+primaryColor = "#4F46E5"
+borderColor = "#E2E8F0"
+linkColor = "#4338CA"
 
 [[theme.fontFaces]]
 family = "Inter"

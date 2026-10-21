@@ -12,7 +12,7 @@ import schema_check as sc
 import tech_audit as ta
 import ui
 
-LEVEL_COLOR = {sc.ERROR: ta.SEVERITY_COLOR["Critical"], sc.WARNING: "#C33909"}
+LEVEL_COLOR = {sc.ERROR: ui.BAD, sc.WARNING: ui.WARN}
 CODE_HEIGHT = 720
 
 
@@ -103,11 +103,11 @@ def code_html(code, marked):
               if first else "")
     return ("<!DOCTYPE html><html><head><meta charset='utf-8'><style>"
             "html, body {margin: 0; height: 100%; background: #FFFFFF;}"
-            "#wrap {height: 100%; overflow: auto; font: 12px/1.55 Consolas, Menlo, monospace; color: #191B23;}"
+            "#wrap {height: 100%; overflow: auto; font: 12px/1.6 Consolas, Menlo, monospace; color: #0F172A;}"
             "table {border-collapse: collapse;} td {white-space: pre; vertical-align: top;}"
-            "td.n {color: #A9ABB6; text-align: right; padding: 0 10px 0 8px; user-select: none; position: sticky;"
-            " left: 0; background: #F4F5F9;}"
-            "td.c {padding: 0 12px 0 8px;} tr.hl td.c {background: #FFF3D9;} tr.hl td.n {background: #FDC23C; color: #191B23;}"
+            "td.n {color: #94A3B8; text-align: right; padding: 0 10px 0 8px; user-select: none; position: sticky;"
+            " left: 0; background: #F8FAFC;}"
+            "td.c {padding: 0 12px 0 8px;} tr.hl td.c {background: #EEF2FF;} tr.hl td.n {background: #4F46E5; color: #FFFFFF;}"
             f"</style></head><body><div id='wrap'><table>{rows}</table></div><script>{scroll}</script></body></html>")
 
 
@@ -174,7 +174,7 @@ def render_report(record, ctx, how=None):
             styled = df.style.map(lambda v: f"color: {LEVEL_COLOR[v]}; font-weight: 600" if v in LEVEL_COLOR else "",
                                   subset=["Severity"])
             st.dataframe(styled, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-schemaissues",
-                         height=min(42 + 35 * len(df), 640),
+                         height=ui.table_height(len(df), 640),
                          column_config={"Severity": st.column_config.TextColumn(width="small"),
                                         "Where": st.column_config.TextColumn(width="medium"),
                                         "Message": st.column_config.TextColumn(width="large")})

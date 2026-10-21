@@ -47,8 +47,8 @@ def render_report(record, ctx, how=None):
         st.markdown(f'<div class="gbp-name">{link}</div><div class="status-line">{chips}{claimed}</div>'
                     f'<div class="gbp-facts">{" · ".join(facts)}</div>', unsafe_allow_html=True)
 
-    tiles = [tile("Profile score", f"{score}<span class='tile-grade' style='background:{ta.GRADE_COLOR[letter]};"
-                                    f"color:{ui.text_on(ta.GRADE_COLOR[letter])}'>{letter}</span>",
+    tiles = [tile("Profile score", f"{score}<span class='tile-grade' style='{ta.grade_style(letter)}'>"
+                                    f"{letter}</span>",
                   f"{sum(ta.SEVERITY_WEIGHT[f['severity']] for f in findings)} points deducted")]
     for sev in ta.SEVERITY_ORDER:
         tiles.append(tile(sev, counts[sev], f"{ta.SEVERITY_WEIGHT[sev]} point{'s' if ta.SEVERITY_WEIGHT[sev] != 1 else ''} each",
@@ -66,8 +66,8 @@ def render_report(record, ctx, how=None):
                     "same rule within each category. A is 90 or more, B 80 to 89, C 70 to 79, D 60 to 69 and F below 60.")
     cats = gbp.category_scores(findings, passed)
     st.markdown('<div class="cats">' + "".join(
-        f'<div class="cat"><span class="cat-grade" style="background:{ta.GRADE_COLOR[c["Grade"]]};'
-        f'color:{ui.text_on(ta.GRADE_COLOR[c["Grade"]])}">{c["Grade"]}</span><div><div class="cat-name">'
+        f'<div class="cat"><span class="cat-grade" style="{ta.grade_style(c["Grade"])}">'
+        f'{c["Grade"]}</span><div><div class="cat-name">'
         f'{html.escape(c["Category"])}</div><div class="cat-sub">{c["Score"]} / 100, {c["Findings"]} finding'
         f'{"s" if c["Findings"] != 1 else ""}</div></div></div>' for c in cats) + "</div>", unsafe_allow_html=True)
 
@@ -106,9 +106,9 @@ def findings_tab(record, ctx, findings):
                           for f in findings])
     st.dataframe(table, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-gbpfind",
                  column_config={"Severity": st.column_config.MultiselectColumn(
-                     options=ta.SEVERITY_ORDER, color=[ta.SEVERITY_COLOR[x] for x in ta.SEVERITY_ORDER], width="small"),
+                     options=ta.SEVERITY_ORDER, color=[ta.SEVERITY_TINT[x] for x in ta.SEVERITY_ORDER], width="small"),
                      "Finding": st.column_config.TextColumn(width="large")},
-                 height=min(42 + 35 * len(table), 460))
+                 height=ui.table_height(len(table), 460))
     name = (record["parts"]["profile"].get("title") or "business")
     plan = pd.DataFrame([{"Severity": f["severity"], "Finding": f["title"], "Category": f["category"],
                           "What": f["what"], "Impact": f["impact"], "Where": a["URL"], "Evidence": a["Evidence"]}
@@ -138,7 +138,7 @@ def working_tab(passed):
     for cat in gbp.CATEGORIES:
         if cat in by_cat:
             chips = "".join(f'<span class="tag ok">{html.escape(t)}</span>' for t in by_cat[cat])
-            st.markdown(f'<div class="status-line"><b style="min-width:150px;color:#1B2733">{cat}</b>{chips}</div>',
+            st.markdown(f'<div class="status-line"><b style="min-width:150px;color:{ui.INK}">{cat}</b>{chips}</div>',
                         unsafe_allow_html=True)
 
 
@@ -158,7 +158,7 @@ def competitors_tab(record, ctx, profile, position, rivals, related=()):
            "Maps": gbp.maps_url(profile.get("cid"))}
     df = pd.DataFrame([{**you, "Yours": True}] + [{**r, "Yours": False} for r in rivals])
     df = df.sort_values("Position", na_position="last", kind="stable").reset_index(drop=True)
-    styled = df.style.apply(lambda r: ["background-color: #E9F7FF; font-weight: 600" if r["Yours"] else "" for _ in r], axis=1)
+    styled = df.style.apply(lambda r: [ui.ROW_HIGHLIGHT if r["Yours"] else "" for _ in r], axis=1)
     st.dataframe(styled, hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-gbpcomp",
                  column_order=["Position", "Business", "Rating", "Reviews", "Photos", "Categories", "Primary category",
                                "Claimed", "Hours listed", "Website", "Maps"],
@@ -222,11 +222,10 @@ def reviews_tab(record, ctx, profile):
     if dist:
         bars = pd.DataFrame([{"Stars": f"{s} star{'s' if s != '1' else ''}", "Reviews": dist.get(s) or 0}
                              for s in ("5", "4", "3", "2", "1")])
-        chart = alt.Chart(bars).mark_bar(color=ui.SERP_BLUE, cornerRadiusEnd=3).encode(
+        chart = alt.Chart(bars).mark_bar(color=ui.ACCENT, cornerRadiusEnd=4, size=14).encode(
             y=alt.Y("Stars:N", sort=None, title=None), x=alt.X("Reviews:Q", title=None, axis=renderers.WHOLE_NUMBERS),
             tooltip=["Stars", alt.Tooltip("Reviews:Q", format=",")])
-        st.altair_chart(chart.properties(title="All reviews by star rating", height=alt.Step(26)), width="stretch",
-                        key=f"{ctx}-{record['key']}-gbpdist")
+        ui.altair(chart.properties(title="All reviews by star rating", height=alt.Step(26)), f"{ctx}-{record['key']}-gbpdist")
     reviews = (record["parts"]["reviews"] or {}).get("items") or []
     if not reviews:
         st.caption("Google returned no reviews for this profile.")
@@ -243,7 +242,7 @@ def reviews_tab(record, ctx, profile):
                                                                         help="The city or service words in the review"),
                                 "Review": st.column_config.TextColumn(width="large"),
                                 "Link": st.column_config.LinkColumn(display_text="Open", width="small")},
-                 height=min(42 + 35 * len(df), 420))
+                 height=ui.table_height(len(df), 420))
     out = df.assign(Mentions=df["Mentions"].apply("; ".join))
     ui.download(out, record, f"{ctx}-gbprevs", f"reviews-{profile.get('title') or ''}", label="Download reviews")
 
@@ -265,7 +264,7 @@ def mentions_section(record, ctx, rm):
                          min_value=0, max_value=max(rm["written"], 1), format="%d")})
 
 
-NAP_COLORS = {"Matches": "#007C65", "Differs": "#D1002F", "Not found": "#8A8D99"}
+NAP_COLORS = {"Matches": ui.GOOD, "Differs": ui.BAD, "Not found": ui.FAINT}
 
 
 def nap_tab(record, ctx, profile, part):

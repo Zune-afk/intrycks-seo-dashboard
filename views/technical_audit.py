@@ -151,7 +151,7 @@ if crawls:
     event = st.dataframe(table, hide_index=True, width="stretch", key="ta-crawls", on_select="rerun",
                          selection_mode="single-row",
                          column_config={"Cost": st.column_config.NumberColumn(format="$%.4f")},
-                         height=min(42 + 35 * len(table), 300))
+                         height=ui.table_height(len(table), 300))
     rows = event.selection.rows if event and event.selection else []
     if rows:
         chosen = crawls[rows[0]]

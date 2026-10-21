@@ -174,7 +174,7 @@ if scans:
     with ui.card("lg-scans"):
         st.caption("Tick a row to open that scan. Opening a scan is free.")
         event = st.dataframe(table, hide_index=True, width="stretch", key="lg-scans-table", on_select="rerun",
-                             selection_mode="single-row", height=min(42 + 35 * len(table), 320),
+                             selection_mode="single-row", height=ui.table_height(len(table), 320),
                              column_config={"SoLV": st.column_config.NumberColumn("SoLV", format="%d%%"),
                                             "Cost": st.column_config.NumberColumn(format="$%.4f")})
     rows = event.selection.rows if event and event.selection else []

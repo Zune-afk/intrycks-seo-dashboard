@@ -23,7 +23,7 @@ def _kd_style(value):
     label, _ = ui.kd_band(value)
     if not label:
         return ""
-    return f"background-color: {ui.KD_TINT[label]}; color: #191B23; font-weight: 600"
+    return f"background-color: {ui.KD_TINT[label]}; color: {ui.INK}; font-weight: 600"
 
 
 def styled_keywords(export):
@@ -59,7 +59,7 @@ def keyword_config(extra_config=None):
     config = {
         "Keyword": st.column_config.TextColumn(width="large"),
         "Intent": st.column_config.MultiselectColumn(
-            options=list(INTENT_LETTERS.values()), color=[ui.INTENT_COLORS[i] for i in INTENT_LETTERS], width="small",
+            options=list(INTENT_LETTERS.values()), color=[ui.INTENT_TINT[i][0] for i in INTENT_LETTERS], width="small",
             help="I informational, N navigational, C commercial, T transactional. Main intent first."),
         "Volume": st.column_config.NumberColumn(format="localized", help="Average monthly searches"),
         "Google volume": st.column_config.NumberColumn(
@@ -160,28 +160,28 @@ def difficulty_chart(df, key):
     bands = df["KD"].apply(lambda v: ui.kd_band(v)[0]).fillna("Unknown")
     counts = bands.value_counts().reindex(KD_DOMAIN, fill_value=0).reset_index()
     counts.columns = ["Difficulty", "Keywords"]
-    chart = alt.Chart(counts).mark_bar(cornerRadiusEnd=3).encode(
+    chart = alt.Chart(counts).mark_bar(cornerRadiusEnd=4, size=16).encode(
         y=alt.Y("Difficulty:N", sort=KD_DOMAIN, title=None, axis=alt.Axis(labelOverlap=False, labelLimit=140)),
         x=alt.X("Keywords:Q", title="Keywords", axis=WHOLE_NUMBERS),
         color=alt.Color("Difficulty:N", scale=alt.Scale(domain=KD_DOMAIN, range=KD_RANGE), legend=None),
         tooltip=["Difficulty", "Keywords"],
     ).properties(title="How hard these keywords are", height=alt.Step(30))
-    st.altair_chart(chart, width="stretch", key=key)
+    ui.altair(chart, key)
 
 
 def intent_chart(df, key):
     intents = df["_intent"].fillna("unknown").str.title().value_counts().reset_index()
     intents.columns = ["Intent", "Keywords"]
     domain = ke.INTENTS + ["Unknown"]
-    chart = alt.Chart(intents).mark_bar(cornerRadiusEnd=3).encode(
+    chart = alt.Chart(intents).mark_bar(cornerRadiusEnd=4, size=16).encode(
         y=alt.Y("Intent:N", sort=domain, title=None, axis=alt.Axis(labelOverlap=False, labelLimit=140)),
         x=alt.X("Keywords:Q", title="Keywords", axis=WHOLE_NUMBERS),
         color=alt.Color("Intent:N", scale=alt.Scale(domain=domain,
-                                                    range=[ui.INTENT_COLORS[i] for i in ke.INTENTS] + ["#A7B1BF"]),
+                                                    range=[ui.INTENT_COLORS[i] for i in ke.INTENTS] + [ui.FAINT]),
                         legend=None),
         tooltip=["Intent", "Keywords"],
     ).properties(title="Main search intent", height=alt.Step(30))
-    st.altair_chart(chart, width="stretch", key=key)
+    ui.altair(chart, key)
 
 
 # ---------------------------------------------------------------------------
@@ -259,7 +259,7 @@ def render_keywords(record, ctx, spec=None, how=None):
             results_card.__exit__(None, None, None)
             return
         view = keyword_table(df, record, ctx, record.get("label", "keywords"),
-                             height=min(42 + 35 * len(df), 560))
+                             height=ui.table_height(len(df), 560))
         with dl:
             ui.download(view, record, ctx, record.get("label", "keywords"))
     results_card.__exit__(None, None, None)
@@ -518,15 +518,15 @@ def position_chart(organic, key):
                          for label, field in core.POSITION_BUCKETS])
     dist["Zone"] = ["Top 3", "Top 3", "Page 1"] + ["Page 2 and beyond"] * 9
     st.markdown("**Where the domain's keywords rank**")
-    chart = alt.Chart(dist).mark_bar(cornerRadiusEnd=3).encode(
+    chart = alt.Chart(dist).mark_bar(cornerRadiusEnd=4, size=22).encode(
         x=alt.X("Position:N", sort=None, title="Google position", axis=alt.Axis(labelAngle=0)),
         y=alt.Y("Keywords:Q", title="Keywords", axis=WHOLE_NUMBERS),
         color=alt.Color("Zone:N", scale=alt.Scale(domain=["Top 3", "Page 1", "Page 2 and beyond"],
-                                                  range=["#008FF8", "#2BB3FF", "#C4C7CF"]),
+                                                  range=[ui.ACCENT, "#A5B4FC", "#CBD5E1"]),
                         legend=alt.Legend(orient="top-right", title=None, direction="horizontal")),
         tooltip=["Position", "Keywords"],
     ).properties(height=300)
-    st.altair_chart(chart, width="stretch", key=key)
+    ui.altair(chart, key)
 
 
 def render_ranked(record, ctx, how=None):

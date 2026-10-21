@@ -16,15 +16,15 @@ import site_audit as sa
 import tech_report
 import ui
 
-# Ahrefs' health bands: 91 to 100 excellent, 71 to 90 good, 31 to 70 fair, 0 to 30 weak (Intergalactic colours)
-HEALTH_BANDS = [(91, "#009F81", "Excellent"), (71, "#00C192", "Good"), (31, "#FF8C43", "Fair"), (0, "#FF4953", "Weak")]
+# Ahrefs' health bands: 91 to 100 excellent, 71 to 90 good, 31 to 70 fair, 0 to 30 weak
+HEALTH_BANDS = [(91, "#059669", "Excellent"), (71, "#10B981", "Good"), (31, "#F59E0B", "Fair"), (0, "#EF4444", "Weak")]
 
 
 def health_band(score):
     for floor, color, name in HEALTH_BANDS:
         if score is not None and score >= floor:
             return color, name
-    return "#A9ABB6", "Not crawled"
+    return "#CBD5E1", "Not crawled"
 
 
 def change_html(change, money=False, invert=False):
@@ -56,14 +56,15 @@ def health_cell(health):
                                     '<div class="pj-empty">No technical audit yet</div>')
     color, name = health_band(health["score"])
     score = "n/a" if health["score"] is None else health["score"]
-    body = (f'<div class="pj-big"><span class="pj-badge" style="background:{color}" title="{name}">{score}</span>'
+    ring = health["score"] if health["score"] is not None else 0
+    body = (f'<div class="pj-big"><span class="pj-badge" style="--p:{ring};--c:{color}" title="{name}">{score}</span>'
             f'{change_html(health.get("change"))}</div>'
             + rows([("Crawled", core.fmt_int(health["crawled"])), ("Redirects", core.fmt_int(health["redirects"])),
                     ("Broken", core.fmt_int(health["broken"])), ("Blocked", core.fmt_int(health["blocked"]))]))
     return cell("Health score", body)
 
 
-def metric_cell(label, snapshots, field, days, sub=None, color=ui.SERP_BLUE):
+def metric_cell(label, snapshots, field, days, sub=None, color=ui.ACCENT):
     value, change, series = cl.trend(snapshots, field, days)
     if value is None:
         return cell(label, '<div class="pj-big pj-none">n/a</div><div class="pj-empty">Not measured yet</div>')
@@ -100,10 +101,10 @@ def card_html(client, health, snapshots, summary, days):
     keywords_sub = html.escape(country) if country else None
     return ('<div class="pj-grid">'
             + health_cell(health)
-            + metric_cell("Domain rank", snapshots, "rank", days, color=ui.INTENT_COLORS["Navigational"])
+            + metric_cell("Domain rank", snapshots, "rank", days)
             + metric_cell("Referring domains", snapshots, "refdomains", days)
-            + metric_cell("Organic traffic", snapshots, "traffic", days, sub=traffic_sub, color="#FF8C43")
-            + metric_cell("Organic keywords", snapshots, "keywords", days, sub=keywords_sub, color="#FF8C43")
+            + metric_cell("Organic traffic", snapshots, "traffic", days, sub=traffic_sub)
+            + metric_cell("Organic keywords", snapshots, "keywords", days, sub=keywords_sub)
             + tracked_cell(summary, client)
             + "</div>")
 
@@ -118,21 +119,23 @@ def latest_site_audit(domain, records):
     return max(found, key=lambda r: r.get("created") or "", default=None)
 
 
-def trend_chart(snapshots, fields, key):
-    """Each field over time, from the refreshes so far."""
-    rows = [{"Date": s["date"], "Measure": label, "Value": s.get(field)}
-            for s in snapshots for field, label in fields if s.get(field) is not None]
+def trend_chart(snapshots, field, label, key):
+    """One number over time, from the refreshes so far: a line with a soft wash under it."""
+    rows = [{"Date": s["date"], "Value": s.get(field)} for s in snapshots if s.get(field) is not None]
     if len({r["Date"] for r in rows}) < 2:
-        st.caption("A trend line appears after the second refresh. The daily update refreshes these numbers weekly.")
+        st.caption(f"{label}: a trend line appears after the second refresh. The daily update refreshes these numbers "
+                   "weekly.")
         return
     df = pd.DataFrame(rows)
     df["Date"] = pd.to_datetime(df["Date"])
-    chart = alt.Chart(df).mark_line(point=True, strokeWidth=2).encode(
-        x=alt.X("Date:T", title=None), y=alt.Y("Value:Q", title=None, scale=alt.Scale(zero=False)),
-        color=alt.Color("Measure:N", legend=alt.Legend(orient="top", title=None)),
-        tooltip=[alt.Tooltip("Date:T"), "Measure", alt.Tooltip("Value:Q", format=",.0f")],
-    ).properties(height=180)
-    st.altair_chart(chart, width="stretch", key=key)
+    base = alt.Chart(df).encode(
+        x=alt.X("Date:T", title=None, axis=alt.Axis(format="%d %b")),
+        y=alt.Y("Value:Q", title=None,
+                  axis=alt.Axis(labelExpr="datum.value == 0 ? '0' : format(datum.value, '~s')")),
+        tooltip=[alt.Tooltip("Date:T", format="%d %b %Y"), alt.Tooltip("Value:Q", title=label, format=",.0f")])
+    chart = (base.mark_area(color=ui.area_fill()) + base.mark_line(color=ui.ACCENT)
+             + base.mark_point(color=ui.ACCENT)).properties(title=label, height=170)
+    ui.altair(chart, key)
 
 
 def buckets_chart(checks, key):
@@ -148,14 +151,18 @@ def buckets_chart(checks, key):
         return
     df = pd.DataFrame(rows).groupby(["Date", "Group"]).size().reset_index(name="Keywords")
     order = [b[0] for b in cl.BUCKETS] + ["Not ranking"]
-    chart = alt.Chart(df).mark_bar().encode(
-        x=alt.X("Date:O", title=None), y=alt.Y("Keywords:Q", title="Keywords"),
-        color=alt.Color("Group:N", scale=alt.Scale(domain=order, range=["#009F81", "#59DDAA", "#FDC23C", "#FF8C43",
-                                                                          "#C4C7CF"]),
+    # One hue, darkest for the best positions (checked with the dataviz validator as an ordinal ramp), grey for not
+    # ranking. The white stroke is the 2px gap between stacked segments.
+    df["Order"] = df["Group"].map({g: n for n, g in enumerate(order)})
+    chart = alt.Chart(df).mark_bar(size=22, stroke=ui.WHITE, strokeWidth=2, cornerRadius=3).encode(
+        x=alt.X("Date:O", title=None),
+        y=alt.Y("Keywords:Q", title="Keywords", axis=alt.Axis(tickMinStep=1, format=",d")),
+        color=alt.Color("Group:N", scale=alt.Scale(domain=order, range=["#312E81", "#4F46E5", "#7C83F0", "#9EA6F6",
+                                                                          "#CBD5E1"]),
                         legend=alt.Legend(orient="top", title=None)),
-        order=alt.Order("Group:N"), tooltip=["Date", "Group", "Keywords"],
+        order=alt.Order("Order:Q"), tooltip=["Date", "Group", "Keywords"],
     ).properties(height=220)
-    st.altair_chart(chart, width="stretch", key=key)
+    ui.altair(chart, key)
 
 
 def competitors_table(client, snapshots):
@@ -171,7 +178,7 @@ def competitors_table(client, snapshots):
 
 def show_competitors(client, snapshots, key):
     df = competitors_table(client, snapshots)
-    styled = df.style.apply(lambda r: ["background-color: #E9F7FF; font-weight: 600" if r["Yours"] else "" for _ in r],
+    styled = df.style.apply(lambda r: [ui.ROW_HIGHLIGHT if r["Yours"] else "" for _ in r],
                             axis=1)
     st.dataframe(styled, hide_index=True, width="stretch", key=key,
                  column_order=["Site", "Domain rank", "Referring domains", "Organic traffic", "Organic keywords"],
@@ -324,13 +331,15 @@ def render_client(client, checks, records, snapshots, days, ctx="pj"):
         rankings_tab(client, checks, base)
     with tabs[1]:
         with ui.card(f"pj-{client['id']}-trends"):
-            st.markdown("**Links**")
-            trend_chart(snapshots, [("refdomains", "Referring domains")], f"{base}-tr-links")
-            trend_chart(snapshots, [("rank", "Domain rank")], f"{base}-tr-rank")
-            st.markdown("**Organic search**")
-            trend_chart(snapshots, [("traffic", "Organic traffic")], f"{base}-tr-traffic")
-            trend_chart(snapshots, [("keywords", "Organic keywords")], f"{base}-tr-keywords")
-            st.markdown("**Tracked keywords by position**")
+            a, b = st.columns(2, gap="large")
+            with a:
+                trend_chart(snapshots, "refdomains", "Referring domains", f"{base}-tr-links")
+                trend_chart(snapshots, "traffic", "Organic traffic", f"{base}-tr-traffic")
+            with b:
+                trend_chart(snapshots, "rank", "Domain rank", f"{base}-tr-rank")
+                trend_chart(snapshots, "keywords", "Organic keywords", f"{base}-tr-keywords")
+            st.markdown('<p class="card-title" style="margin-top:8px">Tracked keywords by position</p>',
+                        unsafe_allow_html=True)
             buckets_chart(checks, f"{base}-tr-buckets")
     with tabs[2]:
         audit_tab(client, records, base)
