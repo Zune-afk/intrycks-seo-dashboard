@@ -402,11 +402,49 @@ def run_query(module, label, path, payload, estimate=None):
     return record, "sandbox"
 
 
-def execute(slot, module, label, path, payload, extra=None, estimate=None):
-    """Run a query and keep the result for a page slot. Returns True on success."""
+def run_tasks(module, label, path, payload, estimate=None):
+    """Like run_query, for several tasks that each need a request of their own (one per country, say). The replies
+    are kept together in the record's result, in the order sent. A task that fails is noted in the record's
+    problems and the rest still run; if every one fails, the first error is raised."""
+    key = request_key(path, payload)
+    base = {"key": key, "module": module, "label": label, "path": path, "payload": payload}
+    live = is_live()
+    if live and not st.session_state.get("fresh"):
+        saved = load_saved(key)
+        if saved:
+            return saved, "saved"
+    if live:
+        require_funds(estimate)
+    results, cost, problems, first_error = [], 0.0, [], None
+    for task in payload:
+        try:
+            out = call_api(path, [task], host=LIVE_HOST if live else SANDBOX_HOST)
+        except DataForSEOError as err:
+            if err.auth_problem:
+                raise
+            first_error = first_error or err
+            problems.append(str(err))
+            continue
+        results.extend(out["result"] or [])
+        cost += out["cost"]
+    if not results and first_error:
+        raise first_error
+    record = {**base, "mode": "live" if live else "sandbox", "created": datetime.now().isoformat(timespec="seconds"),
+              "cost": round(cost, 6), "result": results, "problems": problems}
+    if live:
+        save_record(record)
+        st.session_state.spent = st.session_state.get("spent", 0.0) + cost
+        st.session_state.pop("balance", None)
+        st.session_state.needs_rerun = True
+    return record, "live" if live else "sandbox"
+
+
+def execute(slot, module, label, path, payload, extra=None, estimate=None, runner=None):
+    """Run a query and keep the result for a page slot. Returns True on success. runner: run_tasks for several
+    tasks sent one by one (run_query by default)."""
     try:
         with st.spinner("Getting data from DataForSEO..."):
-            record, how = run_query(module, label, path, payload, estimate=estimate)
+            record, how = (runner or run_query)(module, label, path, payload, estimate=estimate)
     except DataForSEOError as err:
         st.session_state[f"error_{slot}"] = str(err)
         st.session_state.pop(f"record_{slot}", None)
@@ -454,9 +492,15 @@ def download_locations(iso):
     return places
 
 
+def place_words(text):
+    """A place name for matching: lower case, with St and St. read as Saint (Google lists St. Louis Park)."""
+    text = " " + " ".join((text or "").lower().replace(",", ", ").split())
+    return text.replace(" st. ", " saint ").replace(" st ", " saint ").strip()
+
+
 def match_locations(places, query, limit=60):
-    needle = (query or "").strip().lower()
-    return [p for p in places or [] if needle and needle in (p["name"] or "").lower()][:limit]
+    needle = place_words(query)
+    return [p for p in places or [] if needle and needle in place_words(p["name"])][:limit]
 
 
 def location_label(place):

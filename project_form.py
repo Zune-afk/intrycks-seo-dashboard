@@ -78,7 +78,7 @@ def render(prefix, on_created, keywords_required=True, client_fields=False, butt
         f1.text_input("Folder (optional)", key=f"{prefix}_folder", placeholder="Like: Alaina's Clients",
                       help="Group clients, for example by account manager. Type an existing folder's name to use it.")
         f2.text_input("Competitors (optional)", key=f"{prefix}_competitors",
-                      placeholder="Up to 3, separated by commas",
+                      placeholder=f"Up to {cl.MAX_COMPETITORS}, separated by commas",
                       help="Their domain rank, links, traffic and keywords show next to the client's.")
     st.text_area("Keywords" + ("" if keywords_required else " to track (optional)"), key=f"{prefix}_keywords",
                  height=110, placeholder=f"One per line, up to {rt.MAX_KEYWORDS}. Like: dentist st louis park")

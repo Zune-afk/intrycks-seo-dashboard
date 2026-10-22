@@ -132,10 +132,10 @@ same("H seed and report kept after switching pages",
 at.switch_page("views/competitors.py"); at.run()
 at.text_input(key="comp_target").input("www.client.com")
 at.button(key="FormSubmitter:comp_form-Find").click().run(); ok(at, "comp")
-# One more than the 10 asked for, because the client's own domain comes back in the list and is hidden.
-same("I competitors request, Google's organic results only (DataForSEO counts ads too unless told)",
+# 100 candidates, scored and sorted on the dashboard; organic results only (DataForSEO counts ads too unless told)
+same("I competitors request, Google's organic results only",
      last_task("competitors_domain"),
-     {"target": "client.com", "location_code": 2840, "language_code": "en", "limit": 11, "exclude_top_domains": True,
+     {"target": "client.com", "location_code": 2840, "language_code": "en", "limit": 100, "exclude_top_domains": True,
       "item_types": ["organic"]})
 comp = [d.value for d in at.dataframe if "Competitor" in d.value.columns][0]
 same("I competitors listed, without the client itself", list(comp["Competitor"]), ["rival.com", "rival2.com"])

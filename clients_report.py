@@ -7,6 +7,8 @@ import pandas as pd
 import streamlit as st
 
 import clients as cl
+import competitor_engine as ce
+import competitor_report
 import core
 import keyword_lists as kl
 import project_form
@@ -178,12 +180,82 @@ def competitors_table(client, snapshots):
 
 def show_competitors(client, snapshots, key):
     df = competitors_table(client, snapshots)
-    styled = df.style.apply(lambda r: [ui.ROW_HIGHLIGHT if r["Yours"] else "" for _ in r],
-                            axis=1)
+    numbers = ("Domain rank", "Referring domains", "Organic traffic", "Organic keywords")
+    # Blank until the next refresh brings a site's numbers, not the word None
+    styled = df.style.apply(lambda r: [ui.ROW_HIGHLIGHT if r["Yours"] else "" for _ in r], axis=1).format(
+        {c: lambda v: "" if v is None or pd.isna(v) else f"{v:,.0f}" for c in numbers})
     st.dataframe(styled, hide_index=True, width="stretch", key=key,
                  column_order=["Site", "Domain rank", "Referring domains", "Organic traffic", "Organic keywords"],
                  column_config={c: st.column_config.NumberColumn(format="localized")
                                 for c in ("Domain rank", "Referring domains", "Organic traffic", "Organic keywords")})
+
+
+def find_competitors(client, scope):
+    """The client's competitor search on its own keywords, in its country or worldwide (Labs, about $0.024 or
+    $0.09 on Live; the saved copy is reopened for free unless Fetch fresh data is on)."""
+    world = scope == "Worldwide"
+    target = client["domain"]
+    loc = cl.location_of(client)
+    if world:
+        tasks = ce.world_tasks(ce.overlap_task, target)
+    else:
+        tasks = [ce.overlap_task(target, loc["location_code"], loc["language_code"])]
+    core.execute(f"pjcomp_{client['id']}_{scope.lower()}", "competitors_world" if world else "competitors",
+                 f"Competitors of {target} ({'worldwide' if world else client['country']})", ce.PATH_OVERLAP, tasks,
+                 extra={"target": target, "scope": scope, "basis": "client", "country": None if world else client["country"]},
+                 estimate=ce.estimate(scope, "client"), runner=core.run_tasks if world else None)
+
+
+def competitors_tab(client, checks, records, snapshots, ctx):
+    """The competitors the client tracks, then finding more: locally from its rank checks (free), or in its
+    country or worldwide from DataForSEO Labs. Ticked sites can be tracked straight away."""
+    pid = client["id"]
+    with ui.card(f"{ctx}-tracked"):
+        ui.card_title("Tracked competitors", f"Their numbers next to {client['name']}'s, refreshed with the client's. "
+                                             f"Up to {cl.MAX_COMPETITORS}; remove them under Settings.")
+        if client.get("competitors"):
+            show_competitors(client, snapshots, f"{ctx}-rivals")
+            if not (snapshots and (snapshots[-1].get("competitors") or {})):
+                st.caption("Their numbers fill in at the next refresh: Refresh numbers on the Projects page, or the "
+                           "daily update's weekly refresh.")
+        else:
+            st.caption("None yet. Find them below and tick the ones to track.")
+    with ui.card(f"{ctx}-find"):
+        ui.card_title("Find competitors", "Sites that really compete with the client, closest first. Giant sites "
+                                          "and directories are listed apart, with the reason.")
+        options = (["Local"] if client.get("location") else []) + ["Country", "Worldwide"]
+        scope = st.segmented_control(
+            "Where they compete", options, key=f"{ctx}-scope", default=options[0], required=True,
+            help=(f"Local: who's on Google's first page in {rt.where(client)} for the client's tracked keywords, "
+                  "from its rank checks. " if "Local" in options else "")
+                 + f"Country: sites ranking for the same keywords in {client['country']}. Worldwide: the US, "
+                   "Australia, the UK, Canada and New Zealand together.") or options[0]
+        if scope == "Local":
+            done = [c for c in checks if c.get("status") == "finished"]
+            if not done:
+                ui.empty_state("No local results yet", f"Local competitors come from the client's rank checks: who's on "
+                               f"Google's first page in {rt.where(client)} for its keywords. Check rankings on the "
+                               "Rankings tab, or let the daily update do it.", icon="trending_up")
+            else:
+                latest = done[-1]
+                st.caption(f"From the rank check on {core.format_date(latest.get('finished') or latest.get('created'))}, "
+                           "so it costs nothing. Each rank check updates it.")
+                competitor_report.render(latest, ctx, selectable=True, client_pid=pid)
+            return
+        slot = f"pjcomp_{pid}_{scope.lower()}"
+        record, how = st.session_state.get(f"record_{slot}"), st.session_state.get(f"how_{slot}")
+        if not record and core.is_live():
+            record = ce.latest_saved(records, client["domain"], scope, cl.location_of(client)["location_code"])
+            how = "saved"
+        est = ce.estimate(scope, "client")
+        st.button("Find competitors", key=f"{ctx}-find-go", icon=":material/search:", on_click=find_competitors,
+                  args=(client, scope), type="secondary" if record else "primary",
+                  help=f"About ${est:.4f} on Live, free in Sandbox. A saved search reopens for free unless Fetch "
+                       "fresh data is on in the sidebar.")
+        ui.show_error(slot)
+        if record:
+            ui.status_line(record, how or record.get("mode"), extra_text=record.get("label", ""))
+            competitor_report.render(record, ctx, how=how, selectable=True, client_pid=pid)
 
 
 def open_page(page, **state):
@@ -287,7 +359,7 @@ def settings_tab(client, ctx):
     st.session_state.setdefault(f"{ctx}-keywords", "\n".join(client["keywords"]))
     a, b = st.columns(2)
     a.text_input("Folder", key=f"{ctx}-folder", placeholder="Like: Alaina's Clients")
-    b.text_input("Competitors", key=f"{ctx}-rivals", placeholder="Up to 3, separated by commas")
+    b.text_input("Competitors", key=f"{ctx}-rivals", placeholder=f"Up to {cl.MAX_COMPETITORS}, separated by commas")
     st.text_area("Tracked keywords", key=f"{ctx}-keywords", height=160,
                  help=f"One per line, up to {rt.MAX_KEYWORDS}. Changes apply from the next check.")
     if kl.names():
@@ -346,11 +418,7 @@ def render_client(client, checks, records, snapshots, days, ctx="pj"):
     with tabs[3]:
         site_tab(client, records, base)
     with tabs[4]:
-        if client.get("competitors"):
-            show_competitors(client, snapshots, f"{base}-rivals")
-            st.caption("Refreshed with the client's own numbers. Add or change competitors under Settings.")
-        else:
-            st.caption("No competitors yet. Add up to 3 under Settings to see their numbers next to the client's.")
+        competitors_tab(client, checks, records, snapshots, f"{base}-comp")
     with tabs[5]:
         settings_tab(client, f"{base}-set")
 

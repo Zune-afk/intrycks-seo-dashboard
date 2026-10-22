@@ -408,52 +408,6 @@ def gap_rows(record):
     return rows, ads
 
 
-def competitor_frame(record):
-    result = core.first_result(record)
-    target = core.clean_domain(result.get("target") or (record.get("extra") or {}).get("target"))
-    rows = []
-    for item in result.get("items") or []:
-        if not item or core.domain_matches(item.get("domain"), target):
-            continue
-        full = (item.get("full_domain_metrics") or {}).get("organic") or {}
-        avg = item.get("avg_position")
-        rows.append({
-            "Competitor": item.get("domain"),
-            "Shared keywords": item.get("intersections") or 0,
-            "Avg position on shared": round(avg, 1) if isinstance(avg, (int, float)) else None,
-            "Their keywords": full.get("count"),
-            "Their est. traffic": round(full.get("etv") or 0),
-        })
-    return pd.DataFrame(rows)
-
-
-def render_competitors(record, ctx, how=None, selectable=False):
-    df = competitor_frame(record)
-    if df.empty:
-        ui.empty_state("No competitors found", "The domain may be too new or too small for this market. "
-                                                "Try another country, or check the spelling.")
-        return None
-    top = int(df["Shared keywords"].max() or 1)
-    config = {
-        "Competitor": st.column_config.TextColumn(width="medium"),
-        "Shared keywords": st.column_config.ProgressColumn(
-            min_value=0, max_value=top, format="%d", help="Keywords both domains rank for in Google's organic results"),
-        "Avg position on shared": st.column_config.NumberColumn(format="%.1f"),
-        "Their keywords": st.column_config.NumberColumn(format="localized"),
-        "Their est. traffic": st.column_config.NumberColumn(format="localized", help="Estimated monthly organic visits"),
-    }
-    if organic_only(record) is False:
-        st.caption(OLD_COPY)
-    event = st.dataframe(df, hide_index=True, width="stretch", column_config=config,
-                         key=f"{ctx}-{record['key']}-comp",
-                         on_select="rerun" if selectable else "ignore",
-                         selection_mode="single-row")
-    ui.download(df, record, ctx, record.get("label", "competitors"))
-    if selectable and event and event.selection and event.selection.rows:
-        return df.iloc[event.selection.rows[0]]["Competitor"]
-    return None
-
-
 def render_gap(record, ctx, how=None):
     result = core.first_result(record)
     extra = record.get("extra") or {}
@@ -577,7 +531,6 @@ def render_backlinks(record, ctx, how=None):
 RENDERERS = {
     "keywords": ("Keyword research", render_keywords),
     "serp": ("SERP check", render_serp),
-    "competitors": ("Competitors", render_competitors),
     "gap": ("Keyword gap", render_gap),
     "overview": ("Domain overview", render_overview),
     "ranked": ("Top ranking keywords", render_ranked),

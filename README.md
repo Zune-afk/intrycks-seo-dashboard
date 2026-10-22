@@ -54,7 +54,7 @@ Every client on one screen, laid out like Ahrefs' dashboard. A client is a Rank 
    - Green and red numbers are the change since the start of the period picked at the top (**Last 7 days**, **Last 30 days** or **Last 3 months**), with a trend line. Until there are that many days of numbers, changes compare with the first ones.
 3. **Show competitors** puts the competitors' domain rank, referring domains, traffic and keywords next to the client's.
 4. The folder buttons show one folder, or the **Starred** clients (press the star on a card). **Sort** orders the cards.
-5. Click a client's name for its full picture: the same numbers, then **Rankings** (every keyword, what moved, history, competing domains), **Trends** (charts of every number over time), **Technical audit**, **Site audit**, **Competitors** and **Settings** (folder, competitors, keywords, the daily update and pages to crawl, or remove the client).
+5. Click a client's name for its full picture: the same numbers, then **Rankings** (every keyword, what moved, history, competing domains), **Trends** (charts of every number over time), **Technical audit**, **Site audit**, **Competitors** and **Settings** (folder, competitors, keywords, the daily update and pages to crawl, or remove the client). **Competitors** shows the tracked competitors' numbers, then finds more: **Local** reads the client's latest rank check, so it costs nothing and stays up to date with the daily update; **Country** and **Worldwide** search DataForSEO (about $0.024 and $0.09, reopened free afterwards). Tick sites and press **Track** to add them.
 
 **The daily update** (the **Daily update** button). Once a day, at the time you pick, for each client with the daily update on:
 - a **rank check** of its keywords (every day)
@@ -73,7 +73,7 @@ It runs through Windows Task Scheduler while you're signed in to this computer, 
 | Crawl of 100 pages, weekly | about $0.06 a month |
 | **50 keywords, everything** | **about $2.10 a month for one client, about $1.95 each with 10** |
 
-So 10 clients with 50 keywords each come to about $19.40 a month. Competitors add very little (3 each for 10 clients: about $0.08 a month in all). Checking the top 100 results instead of the top 20 costs 5 times as much for rank checks. **Refresh numbers** refreshes every client's domain numbers now: about $0.06 for one client, $0.17 for 10.
+So 10 clients with 50 keywords each come to about $19.40 a month. Competitors add very little (5 each for 10 clients: about $0.09 a month in all). Checking the top 100 results instead of the top 20 costs 5 times as much for rank checks. **Refresh numbers** refreshes every client's domain numbers now: about $0.06 for one client, $0.17 for 10.
 
 **Sandbox** shows made-up numbers that are kept only until the dashboard closes. Switch to Live to see your clients' real numbers.
 
@@ -117,10 +117,16 @@ Positions are counted the way Google counts them: when the page has a featured s
 
 ## Competitors and gap
 
-1. Type the client's domain and press **Find**. The bar in each row shows how many keywords that competitor shares with the client.
-2. Tick the box next to a competitor to load it into step 2, or type one, then press **Compare**. You get the keywords the competitor ranks for and the client doesn't.
+1. Type the client's domain, pick **where they compete**, and press **Find**. The cost shows before you search.
+   - **Local**: Google's first page in the client's city for the services it offers (type them, or press **Use the client's tracked keywords and city** for a client on the Projects page). One search per keyword on the queue, $0.0006 each (Standard), with results in a few minutes. Shows each site's **visibility** (first place scores 100%, tenth 10%, page two 5%, averaged over the searches), how often it's in the top 10 and top 20, and in the **map pack**. Map pack businesses without a website are listed too.
+   - **Country**: everyone ranking in the country picked at the top right. **Worldwide**: the US, Australia, the UK, Canada and New Zealand together, for SaaS and content sites (DataForSEO needs a country for these searches, so worldwide means the dashboard's five markets).
+   - For Country and Worldwide, **Compare** decides what's compared. **The client's keywords** finds sites ranking for the same keywords as the client, about $0.024 for a country or $0.09 worldwide. **Keywords you choose** finds sites ranking for services or topics you list (up to 200), best for new sites and SaaS or content sites, at the same price.
+2. The **Match** column is how closely a site's keywords line up with the client's: the keywords they share, measured against how many each site ranks for. A site sharing 30 keywords out of its 4,000 is a much closer match than one sharing 30 out of 5 million, so the closest match comes first, not the one with the most shared keywords.
+3. **Left out** lists the sites that aren't counted as competitors, each with the reason: directories and review sites (Yelp, MapQuest, Angi), social networks, marketplaces, reference and news sites, job boards, search engines, government and education sites, giant sites (100,000 keywords or more, fewer than 1 in 10,000 of them the client's), sites sharing under 3 keywords or under 2% of the client's, and sites not in the top 20 for any shared keyword. For local and chosen-keyword searches, a site has to show up in at least 2 of the searches (and 1 in 10).
+4. Tick a site to load it into step 2, or type one, then press **Compare**. You get the keywords the competitor ranks for and the client doesn't.
+5. Tick one or more sites and press **Track for a client** to add them to a client's competitors on the Projects page (up to 5 per client). Their numbers show next to the client's from the next refresh.
 
-Both use Google's organic results only, like Semrush's organic Keyword Gap and Ahrefs' Content Gap. Google Ads aren't counted (DataForSEO counts them unless told not to). Copies saved before 14 October 2026 may include ads; they say so, and a gap copy leaves out keywords where the competitor only had an ad.
+All of it uses Google's organic results only, like Semrush's organic Keyword Gap and Ahrefs' Content Gap. Google Ads aren't counted (DataForSEO counts them unless told not to). Copies saved before 14 October 2026 may include ads; they say so, and a gap copy leaves out keywords where the competitor only had an ad.
 
 ## Rank tracker
 

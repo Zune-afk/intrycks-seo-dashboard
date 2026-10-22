@@ -124,7 +124,8 @@ def request_location(project):
 def parse_serp(result, domain):
     """Where the domain sits in one Google results page. Positions count the web listings the way Google does
     (core.web_listings): a featured snippet is position 1, so a site holding it ranks 1, and the results after it
-    move down one. The map pack is reported separately."""
+    move down one. The map pack is reported separately, with its businesses (name and website) for local
+    competitors."""
     res = result[0] if result and result[0] else {}
     items = [i for i in res.get("items") or [] if i]
     listings = core.web_listings(items)
@@ -137,11 +138,13 @@ def parse_serp(result, domain):
             "pages_ranking": len(mine),
             "features": [t for t in res.get("item_types") or [] if t != "organic"],
             "in_local_pack": any(core.domain_matches(i.get("domain"), domain) for i in local),
+            "pack": [{"title": i.get("title"), "domain": core.clean_domain(i.get("domain"))} for i in local],
             "top": [{"domain": core.clean_domain(i.get("domain")), "position": pos} for pos, i in listings if pos <= 10]}
 
 
-def start_check(project):
-    """Send one search per keyword. Live: queued, collected later. Sandbox: answered at once. Returns the record."""
+def start_check(project, module="rank_check", label=None, extra=None):
+    """Send one search per keyword. Live: queued, collected later. Sandbox: answered at once. Returns the record.
+    module, label and extra: a local competitor search uses the same searches, saved under its own name."""
     live = core.is_live()
     keywords = list(project["keywords"])
     if not keywords:
@@ -149,13 +152,13 @@ def start_check(project):
     settings = {k: project.get(k) for k in ("country", "language", "location", "device", "depth", "queue")}
     check_id = uuid.uuid4().hex[:12]
     record = {
-        "key": f"rank-{check_id}", "module": "rank_check", "project": project["id"],
-        "label": f"Rank check: {project['name']} ({len(keywords)} keyword{'s' if len(keywords) != 1 else ''})",
+        "key": f"{'rank' if module == 'rank_check' else 'comp-local'}-{check_id}", "module": module, "project": project.get("id"),
+        "label": label or f"Rank check: {project['name']} ({len(keywords)} keyword{'s' if len(keywords) != 1 else ''})",
         "mode": "live" if live else "sandbox", "host": core.LIVE_HOST if live else core.SANDBOX_HOST,
         # To the microsecond, so two checks in the same second still sort in the order they ran
         "created": datetime.now().isoformat(timespec="microseconds"), "cost": 0.0, "status": "running",
         "extra": {"domain": project["domain"], "keywords": keywords, "settings": settings,
-                  "estimate": estimate(len(keywords), project["depth"], project["queue"])},
+                  "estimate": estimate(len(keywords), project["depth"], project["queue"]), **(extra or {})},
         "tasks": {}, "results": {}, "errors": [], "polls": 0,
     }
     base = {**request_location(project), "device": project["device"], "depth": int(project["depth"])}
@@ -190,7 +193,8 @@ def start_check(project):
     bar.empty()
     record["status"] = "finished"
     record["finished"] = datetime.now().isoformat(timespec="seconds")
-    st.session_state.setdefault("rank_sandbox_checks", []).append(record)
+    if module == "rank_check":
+        st.session_state.setdefault("rank_sandbox_checks", []).append(record)
     return record
 
 

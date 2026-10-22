@@ -13,6 +13,8 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+import competitor_engine as ce
+import competitor_report
 import core
 import keyword_engine as ke
 import renderers
@@ -37,8 +39,9 @@ MODULES = {
               "help": "The pages that earn the most estimated organic traffic."},
     "keywords": {"label": "Top keywords", "group": "Search visibility", "est": 0.024,
                  "help": "The 100 keywords sending the most traffic, with intent and the ranking page."},
-    "competitors": {"label": "Competitors", "group": "Search visibility", "est": 0.013,
-                    "help": "The domains that share the most keywords with this one."},
+    "competitors": {"label": "Competitors", "group": "Search visibility", "est": 0.016,
+                    "help": "The sites that really compete with this one: shared keywords weighed against each "
+                            "site's size, with giant sites and directories left out."},
     "backlinks": {"label": "Backlink profile", "group": "Links", "est": 0.024,
                   "help": "Domain rank, referring domains, link types, countries and spam score."},
     "refdomains": {"label": "Top linking sites and anchors", "group": "Links", "est": 0.05,
@@ -83,8 +86,7 @@ def requests_for(module, domain, m):
                            "order_by": ["ranked_serp_element.serp_item.etv,desc"]}])}
     if module == "competitors":
         return {"main": (f"{labs}/competitors_domain/live",
-                         [{"target": domain, **loc, "limit": 7, "exclude_top_domains": True,
-                           "item_types": ["organic"]}])}
+                         [ce.overlap_task(domain, loc["location_code"], loc["language_code"], limit=30)])}
     if module == "backlinks":
         return {"main": ("/v3/backlinks/summary/live",
                          [{"target": domain, "include_subdomains": True, "rank_scale": "one_hundred"}])}
@@ -326,12 +328,12 @@ def compute_signals(record):
         add("Note", f"{buyer / kw['Est. traffic'].sum() * 100:.0f}% of keyword traffic has commercial or transactional intent",
             "Measured across the top 100 keywords by traffic.")
 
-    comp = renderers.competitor_frame({"result": part(record, "competitors") or [], "extra": {"target": domain}}) \
-        if part(record, "competitors") is not None else pd.DataFrame()
-    if not comp.empty:
-        lead = comp.iloc[0]
-        add("Note", f"Closest competitor: {lead['Competitor']}",
-            f"Shares {core.fmt_int(lead['Shared keywords'])} ranking keywords with {domain}.")
+    if part(record, "competitors") is not None:
+        rivals = ce.overlap({"result": part(record, "competitors") or [], "extra": {"target": domain}})["kept"]
+        if rivals:
+            add("Note", f"Closest competitor: {rivals[0]['domain']}",
+                f"Shares {core.fmt_int(rivals[0]['shared'])} ranking keywords with {domain}, the closest match once "
+                "giant sites and directories are left out.")
 
     bl = first(part(record, "backlinks"))
     if bl:
@@ -585,9 +587,11 @@ def pages_tab(record, ctx, domain):
 
 
 def competitors_tab(record, ctx, domain):
-    wrapper = {"key": record["key"] + "-comp", "result": part(record, "competitors") or [], "extra": {"target": domain},
+    extra = record.get("extra") or {}
+    wrapper = {"key": record["key"] + "-comp", "module": "competitors", "result": part(record, "competitors") or [],
+               "extra": {"target": domain, "scope": "Country", "country": extra.get("country")},
                "label": f"competitors-{domain}"}
-    renderers.render_competitors(wrapper, f"{ctx}-comp")
+    competitor_report.render(wrapper, f"{ctx}-comp")
     if st.button("Open full competitor and keyword gap analysis", key=f"{ctx}-{record['key']}-tocomp",
                  icon=":material/compare_arrows:"):
         st.session_state.comp_target = domain

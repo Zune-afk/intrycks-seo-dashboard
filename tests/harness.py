@@ -8,6 +8,7 @@ import fixtures_gbp as FG
 import fixtures_rank as FRK
 import fixtures_schema as FS
 import fixtures_projects as FP
+import fixtures_comp as FC
 import math
 GBP = {'review_gets': 0}
 RANK = {'posted': {}, 'checks': 0}
@@ -151,7 +152,10 @@ def route(url, payload):
     if "keyword_ideas" in path: return Resp(F2.IDEAS2)
     if "related_keywords" in path: return Resp(F2.RELATED2)
     if "organic/live/advanced" in path: return Resp(F.SERP)
+    if "competitors_domain" in path and payload and payload[0].get("target") in FC.TARGETS:
+        return Resp(FC.overlap(payload[0]))
     if "competitors_domain" in path: return Resp(F.COMP)
+    if "serp_competitors" in path: return Resp(FC.topics(payload[0]))
     if "domain_intersection" in path: return Resp(F.GAP)
     if "domain_rank_overview" in path:
         if payload and payload[0]["target"] == "nothing.com": return Resp(F.OVERVIEW_EMPTY)

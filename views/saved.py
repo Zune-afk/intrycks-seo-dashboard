@@ -2,6 +2,7 @@ import pandas as pd
 import streamlit as st
 
 import clients_report
+import competitor_report
 import core
 import renderers
 import gbp_report
@@ -12,7 +13,8 @@ import site_audit as sa
 import tech_report
 import ui
 
-TYPE_FILTERS = {"All": None, "Keywords": "keywords", "SERP": "serp", "Competitors": "competitors",
+TYPE_FILTERS = {"All": None, "Keywords": "keywords", "SERP": "serp",
+                "Competitors": ("competitors", "competitors_topics", "competitors_world", "comp_local"),
                 "Keyword gap": "gap", "Rank checks": "rank_check",
                 "Site audits": ("site_audit", "overview", "ranked", "backlinks"),
                 "Technical audits": "technical", "Local grids": "localgrid", "Profile audits": "gbp",
@@ -25,6 +27,8 @@ RENDERERS["gbp"] = ("Business Profile audit", gbp_report.render_report)
 RENDERERS["rank_check"] = ("Rank check", rank_report.render_check)
 RENDERERS["schema"] = ("Schema check", schema_report.render_report)
 RENDERERS["client_refresh"] = ("Project refresh", clients_report.render_refresh)
+for module in ("competitors", "competitors_topics", "competitors_world", "comp_local"):
+    RENDERERS[module] = ("Competitors", competitor_report.render_saved)
 
 ui.page_header("Saved reports", section="Library",
                subtitle="Every Live search is saved here, and reopening one is free.", show_market=False)
@@ -92,6 +96,8 @@ if rows:
         st.info("This scan is still collecting results. Open it from the Local rank grid page.", icon=":material/info:")
     elif chosen.get("module") == "rank_check" and chosen.get("status") != "finished":
         st.info("This check is still collecting results. Open it from the Rank tracker page.", icon=":material/info:")
+    elif chosen.get("module") == "comp_local" and chosen.get("status") != "finished":
+        st.info("This search is still collecting results. Open it from the Competitors page.", icon=":material/info:")
     elif chosen.get("module") == "gbp" and chosen.get("status") != "finished":
         st.info("This audit is still collecting reviews and posts. Open it from the Business Profile audit page.",
                 icon=":material/info:")

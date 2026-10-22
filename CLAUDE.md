@@ -33,6 +33,7 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 - `site_audit.py`: Site audit modules, signals ("What stands out"), tabs.
 - `tech_audit.py` and `tech_report.py`: On-Page crawl lifecycle, findings engine, report screens.
 - `teamwork.py`: Teamwork V3 API, sends audit findings as tasks.
+- `competitor_engine.py` and `competitor_report.py`: finding competitors (Local, Country, Worldwide; the client's keywords or chosen keywords), the Match and visibility scores, the left-out list with reasons, tracking for a client. Used by the Competitors page, a client's Competitors tab, the Site audit and Saved reports.
 - `keyword_lists.py`: named keyword lists in `keyword_lists.json` (not in Git). Keyword tables in `renderers.py` have tick boxes to add to a list or open one keyword in the SERP checker.
 - `localgrid.py` and `lg_report.py`: Local rank grid (Google Maps positions across a grid), Leaflet map.
 - `rank_tracker.py` and `rank_report.py`: Rank tracker (projects in `rank_projects.json`, not in Git; queued Google checks; movement and history).

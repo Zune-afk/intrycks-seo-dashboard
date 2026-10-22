@@ -1384,6 +1384,97 @@ scheduler._schtasks = real_schtasks
 print("Projects: OK")
 
 # ---------------------------------------------------------------------------
+# 12c. Competitors: real competitors first, giant sites and directories apart, with the reason
+#      (every expected number is worked out in tests/fixtures_comp.py)
+# ---------------------------------------------------------------------------
+import competitor_engine as ce
+import fixtures_comp as FC
+
+same("directories, social sites and public sites are recognised, subdomains too",
+     [ce.platform_kind(d) for d in ("m.yelp.com", "www.facebook.com", "city.gov", "parks.vic.gov.au", "meatfarm.com",
+                                    "box.com")],
+     ["Directory or review site", "Social network or forum", "Government or education site",
+      "Government or education site", None, None])
+same("visibility per position: first 1, tenth 0.1, page two 0.05, then nothing",
+     [ce.weight(p) for p in (1, 5, 10, 11, 20, 21, None)], [1.0, 0.6, 0.1, 0.05, 0.05, 0.0, 0.0])
+same("one country's search: 100 candidates, organic only, DataForSEO's 17 biggest sites left out",
+     ce.overlap_task("www.farm.com", 2840, "en"),
+     {"target": "farm.com", "location_code": 2840, "language_code": "en", "limit": 100, "exclude_top_domains": True,
+      "item_types": ["organic"]})
+same("worldwide: each of the five markets, 50 candidates each, in English",
+     [(t["location_code"], t["language_code"], t["limit"]) for t in ce.world_tasks(ce.overlap_task, FC.CLIENT)],
+     [(2840, "en", 50), (2036, "en", 50), (2826, "en", 50), (2124, "en", 50), (2554, "en", 50)])
+for (scope, basis, n, queue), want in [(("Local", "topics", 10, "Standard"), 10 * 0.0006),
+                                       (("Local", "topics", 10, "Priority"), 10 * 0.0012),
+                                       (("Country", "client", 0, "Standard"), 0.012 + 100 * 0.00012),
+                                       (("Worldwide", "client", 0, "Standard"), 5 * (0.012 + 50 * 0.00012)),
+                                       (("Country", "topics", 4, "Standard"), 0.012 + 100 * 0.00012),
+                                       (("Worldwide", "topics", 4, "Standard"), 5 * (0.012 + 50 * 0.00012))]:
+    near(f"cost of a {scope} search on {basis}", ce.estimate(scope, basis, n, queue), want, 1e-9)
+
+us = {"result": result_of(FC.overlap({"target": FC.CLIENT, "location_code": 2840})), "extra": {"target": FC.CLIENT}}
+found = ce.overlap(us)
+same("the client's own keyword count comes from the reply", (found["client_keywords"], found["estimated"]), (90, False))
+same("kept, closest match first (www. dropped)", [r["domain"] for r in found["kept"]],
+     ["cairnfarm.com", "meatfarm.com", "grassbeef.com"])
+for domain, want in (("cairnfarm.com", 4.333), ("meatfarm.com", 4.108), ("grassbeef.com", 1.212)):
+    near(f"match of {domain}", next(r for r in found["kept"] if r["domain"] == domain)["match"], want, 0.001)
+meat = next(r for r in found["kept"] if r["domain"] == "meatfarm.com")
+same("meatfarm.com: shared, their keywords, share of the client's, their top 20",
+     (meat["shared"], meat["theirs"], round(meat["share_of_client"]), meat["top20"]), (27, 4800, 30, 16))
+same("left out, most shared first, each with its reason", [(r["domain"], r["why"]) for r in found["left"]], [
+    ("bigrecipes.com", "Giant site: 2M keywords, and only 1 in 66,667 is one of the client's"),
+    ("beefclub.com", "Not in the top 20 for any shared keyword"),
+    ("mapquest.com", "Directory or review site"),
+    ("city.gov", "Government or education site"),
+    ("tinyblog.com", "Only 2 shared keywords (2% of the client's)")])
+world = {"result": [r for t in ce.world_tasks(ce.overlap_task, FC.CLIENT) for r in result_of(FC.overlap(t))],
+         "extra": {"target": FC.CLIENT}}
+found = ce.overlap(world)
+same("worldwide: the client's keywords added up over the markets", found["client_keywords"], 100)
+same("worldwide order", [r["domain"] for r in found["kept"]],
+     ["meatfarm.com", "cairnfarm.com", "newfarm.com.au", "grassbeef.com"])
+for domain, want in (("meatfarm.com", 4.525), ("cairnfarm.com", 4.111), ("newfarm.com.au", 4.0), ("grassbeef.com", 1.15)):
+    near(f"worldwide match of {domain}", next(r for r in found["kept"] if r["domain"] == domain)["match"], want, 0.001)
+# Without the client's own row (as in DataForSEO's sample replies) the largest shared count stands in for its keywords
+guess = ce.overlap({"result": [{"items": [FC.item("a.com", 40, 400, 3), FC.item("b.com", 12, 100, 2)]}],
+                    "extra": {"target": "x.com"}})
+same("client count estimated", (guess["client_keywords"], guess["estimated"]), (40, True))
+near("a.com: 40 / sqrt(40 x 400)", guess["kept"][0]["match"], 31.623, 0.001)
+
+vis = ce.analyse({"module": "competitors_topics", "result": result_of(FC.topics({"location_code": 2840})),
+                  "extra": {"target": "client.com"}})
+same("chosen keywords: kept, most visible first", [r["domain"] for r in vis["kept"]], ["rivaldental.com", "smiles.com"])
+near("rivaldental.com visibility", vis["kept"][0]["visibility"], 62.5, 1e-9)
+near("smiles.com visibility (15 counts, 30 doesn't)", vis["kept"][1]["visibility"], 26.25, 1e-9)
+same("rivaldental.com: top 10, top 20, average, best", (vis["kept"][0]["top10"], vis["kept"][0]["top20"],
+                                                        round(vis["kept"][0]["avg_position"], 1), vis["kept"][0]["best"]),
+     (3, 3, 2.7, 1))
+same("chosen keywords: left out", [(r["domain"], r["why"]) for r in vis["left"]],
+     [("yelp.com", "Directory or review site"), ("oneoff.com", "Shows up in only 1 of the 4 searches")])
+same("the client's own line", (round(vis["client"]["visibility"], 6), vis["client"]["top10"], vis["client"]["top20"]),
+     (21.25, 1, 2))
+
+# Local, from the rank check fixture's second check: the client at 3, 9, 18, not found, and 1 (featured snippet);
+# rivalN at position N, one lower where the client is above it, and one lower again after the snippet
+local = ce.analyse({**fake_check(2), "module": "rank_check"})
+same("local: the client's line", (round(local["client"]["visibility"], 6), local["client"]["top10"],
+                                  local["client"]["top20"], local["client"]["pack"]), (41.0, 3, 4, 1))
+same("local: kept, most visible first", [r["domain"] for r in local["kept"]],
+     ["rival1.com", "rival2.com", "rival4.com", "rival3.com", "rival5.com", "rival6.com", "rival7.com", "rival8.com",
+      "rival9.com", "rival10.com"])
+same("local: visibility", [round(r["visibility"], 6) for r in local["kept"]], [98, 88, 68, 62, 58, 48, 38, 28, 14, 8])
+same("local: a map pack business seen once is left out", [(r["domain"], r["pack"], r["why"]) for r in local["left"]],
+     [("smileco.com", 1, "Shows up in only 1 of the 5 searches")])
+PLACES = [{"name": "St. Louis Park,Minnesota,United States"}, {"name": "Saint Paul,Minnesota,United States"},
+          {"name": "Stamford,Connecticut,United States"}]
+same("city search: St, St. and Saint are the same word, and a comma's spacing doesn't matter",
+     [[p["name"].split(",")[0] for p in core.match_locations(PLACES, q)]
+      for q in ("Saint Louis Park", "st louis park", "St Paul", "stamford", "paul,minnesota")],
+     [["St. Louis Park"], ["St. Louis Park"], ["Saint Paul"], ["Stamford"], ["Saint Paul"]])
+print("Competitors: OK")
+
+# ---------------------------------------------------------------------------
 # 13. Look: tables fit their rows, and coloured labels stay readable on white
 # ---------------------------------------------------------------------------
 

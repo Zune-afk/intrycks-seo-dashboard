@@ -24,7 +24,7 @@ import tech_audit as ta
 HISTORY_FILE = core.DATA_DIR / "client_history.json"
 PERIODS = {"Last 7 days": 7, "Last 30 days": 30, "Last 3 months": 91}
 BUCKETS = [("#1-3", 1, 3), ("#4-10", 4, 10), ("#11-20", 11, 20), ("#21+", 21, None)]
-MAX_COMPETITORS = 3
+MAX_COMPETITORS = 5
 SETTINGS = {"folder": None, "starred": False, "competitors": [], "daily": True, "crawl_pages": 100}
 
 
@@ -62,6 +62,25 @@ def clean_competitors(raw, own):
     if len(out) > MAX_COMPETITORS:
         raise ValueError(f"Up to {MAX_COMPETITORS} competitors per client.")
     return out
+
+
+def add_competitors(pid, domains):
+    """Track more competitors for a client, after the ones it has. Returns (the client's list now, the domains
+    added). Raises ValueError when that would go over the limit."""
+    client = load().get(pid)
+    if not client:
+        raise ValueError("That client no longer exists.")
+    have = list(client.get("competitors") or [])
+    new = [d for d in clean_competitors(list(domains) if not isinstance(domains, str) else domains, "")
+           if d not in have and d != core.clean_domain(client["domain"])]
+    if len(have) + len(new) > MAX_COMPETITORS:
+        room = MAX_COMPETITORS - len(have)
+        raise ValueError(f"{client['name']} tracks {len(have)} of {MAX_COMPETITORS} competitors, so there's room for "
+                         f"{room} more. Remove some under Settings first." if room else
+                         f"{client['name']} already tracks {MAX_COMPETITORS} competitors. Remove some under Settings "
+                         "first.")
+    update(pid, competitors=have + new)
+    return have + new, new
 
 
 def folders(clients):
