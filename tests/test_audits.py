@@ -45,7 +45,7 @@ at = mk(); at.run(); ok(at, "load")
 at.switch_page("views/site_audit.py"); at.run(); ok(at, "sa page")
 hint = [m.value for m in at.markdown if "Free in Sandbox" in m.value][0]
 has("SA sections in the Standard preset", hint, "6 sections")
-has("SA cost: 0.012 + 0.014 + 0.015 + 0.024 + 0.013 + 0.024", hint, "about $0.10")
+has("SA cost: 0.012 + 0.136 + 0.015 + 0.024 + 0.016 + 0.024 = 0.227", hint, "about $0.23")
 at.button(key="sa_preset_Full audit").click().run(); ok(at, "preset")
 same("SA Full audit ticks every section", [at.checkbox(key=f"sa_mod_{m}").value for m in (
     "overview", "history", "pages", "keywords", "competitors", "backlinks", "refdomains", "linkgrowth", "tech")], [True] * 9)

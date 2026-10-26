@@ -1501,6 +1501,26 @@ same("city search: St, St. and Saint are the same word, and a comma's spacing do
 print("Competitors: OK")
 
 # ---------------------------------------------------------------------------
+# 12d. Prices and labels people read before paying
+# ---------------------------------------------------------------------------
+# What DataForSEO charged in the user's saved site audits: history $0.12 + 13 months x $0.0012 = $0.1356; whois
+# $0.12 + $0.0012 = $0.1212, plus technologies at the higher listed price, $0.012 + $0.0012 = $0.0132
+assert sa.MODULES["history"]["est"] >= 0.12 + 13 * 0.0012, "the traffic history estimate is under what it costs"
+assert sa.MODULES["tech"]["est"] >= 0.1212 + 0.0132, "the technology and domain facts estimate is under what it costs"
+near("Standard audit: 0.012 + 0.136 + 0.015 + 0.024 + 0.016 + 0.024",
+     sum(sa.MODULES[m]["est"] for m in sa.PRESETS["Standard"]), 0.227, 1e-9)
+near("Full audit: Standard + 0.05 + 0.025 + 0.135", sum(sa.MODULES[m]["est"] for m in sa.PRESETS["Full audit"]),
+     0.437, 1e-9)
+# KD is shown rounded to a whole number, so its band follows the rounded number (Python rounds a half to even,
+# as the shown number does: 29.5 shows as 30, 14.5 as 14)
+same("KD bands for numbers with decimals, as shown",
+     [ui.kd_band(v)[0] for v in (0, 14, 14.4, 14.5, 14.6, 29.5, 49.5, 69.4, 84.6, 100, 104)],
+     ["Very easy", "Very easy", "Very easy", "Very easy", "Easy", "Possible", "Difficult", "Difficult", "Very hard",
+      "Very hard", "Very hard"])
+same("a missing KD has no band (it was counted as Very hard)", [ui.kd_band(v) for v in (None, float("nan"), "n/a")],
+     [(None, None)] * 3)
+
+# ---------------------------------------------------------------------------
 # 13. Look: tables fit their rows, and coloured labels stay readable on white
 # ---------------------------------------------------------------------------
 

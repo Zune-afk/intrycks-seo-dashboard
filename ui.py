@@ -6,6 +6,7 @@ border, and status colours (good, warning, bad) that only ever mean good, warnin
 """
 
 import html
+import math
 
 import altair as alt
 import streamlit as st
@@ -428,12 +429,17 @@ def table_height(rows, most):
 
 
 def kd_band(kd):
+    """KD's band and colour. The number is rounded first, as it's shown (an average of 14.4 shows as 14, Very easy;
+    14.6 as 15, Easy), so the label always matches the number on screen. A missing KD has no band."""
     if kd is None:
         return None, None
     try:
         kd = float(kd)
     except (TypeError, ValueError):
         return None, None
+    if math.isnan(kd):
+        return None, None
+    kd = min(100, max(0, round(kd)))
     for lo, hi, label, color in KD_BANDS:
         if lo <= kd <= hi:
             return label, color

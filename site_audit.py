@@ -33,7 +33,9 @@ def months_ago(n):
 MODULES = {
     "overview": {"label": "Visibility snapshot", "group": "Search visibility", "est": 0.012, "required": True,
                  "help": "Estimated traffic, ranking keywords, where they rank and recent movement."},
-    "history": {"label": "Traffic history", "group": "Search visibility", "est": 0.014,
+    # DataForSEO charges Labs' history endpoint ten times the usual rate: $0.12 a request plus $0.0012 a month
+    # (13 months: $0.1356, as the saved audits show)
+    "history": {"label": "Traffic history", "group": "Search visibility", "est": 0.136,
                 "help": "Twelve months of estimated traffic and ranking keywords."},
     "pages": {"label": "Top pages", "group": "Search visibility", "est": 0.015,
               "help": "The pages that earn the most estimated organic traffic."},
@@ -48,7 +50,9 @@ MODULES = {
                    "help": "The strongest referring domains and the most used anchor text."},
     "linkgrowth": {"label": "Link growth", "group": "Links", "est": 0.025,
                    "help": "New and lost referring domains, month by month, over a year."},
-    "tech": {"label": "Technology and domain facts", "group": "Site facts", "est": 0.02,
+    # Whois overview: $0.12 a request plus $0.0012 for the one domain ($0.1212, as saved); technologies: listed at
+    # $0.01 or $0.012 plus $0.0012, the higher one counted
+    "tech": {"label": "Technology and domain facts", "group": "Site facts", "est": 0.135,
              "help": "CMS, analytics and tools found on the site, plus registration and expiry dates."},
 }
 PRESETS = {

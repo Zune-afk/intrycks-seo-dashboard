@@ -286,7 +286,7 @@ Every Live search lands here. Filter by type or search by keyword or domain, the
 - Learn the screens in Sandbox first.
 - Start with small row counts. You pay for each keyword or competitor returned.
 - Set filters before you search so you only pay for matches.
-- In Site audit, start with Quick check or Standard; the Links sections cost a little more.
+- In Site audit, **Traffic history** and **Technology and domain facts** cost about $0.14 each, ten times most other sections, because DataForSEO charges more for history and domain registration data. Leave them unticked when you don't need them. A Standard audit is about $0.23 and a Full audit about $0.44.
 - In Technical audit, Standard mode is cheapest (100 pages cost about $0.015). Browser rendering is 34 times the price, so keep it for when you need Core Web Vitals on every page.
 - Reopen past searches from Saved reports instead of running them again.
 - Don't open a second free DataForSEO account; DataForSEO suspends accounts that do.
