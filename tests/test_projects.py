@@ -206,4 +206,16 @@ at.button(key=f"pjremove-{old}").click().run(); ok(at, "removed")
 same("removed, the other client stays", (old in rt.load_projects(), pid in rt.load_projects()), (False, True))
 same("and its card is gone", any(b.key == f"pjname-{old}" for b in at.button), False)
 has("said so", toasts(at), "Old Client removed. Its saved checks and audits stay in Saved reports.")
+
+# ---- DataForSEO's new traffic estimate from 1 November 2026: the traffic chart doesn't join the two estimates
+at.segmented_control(key="mode").set_value("Live").run(); ok(at, "live again")
+history = cl.load_history()
+history[pid] = [{"date": "2026-10-20", "country": "United States", "traffic": 1000, "keywords": 100},
+                {"date": "2026-10-27", "country": "United States", "traffic": 1050, "keywords": 104},
+                {"date": "2026-11-05", "country": "United States", "traffic": 1500, "keywords": 110}]
+cl.write_history(history)
+at.session_state["pj_open"] = pid
+at.run(); ok(at, "trends across the switch")
+has("the traffic chart is split at the switch, and says why", " ".join(c.value for c in at.caption),
+    "DataForSEO estimates traffic a new way from 1 November 2026, so the two lines aren't compared.")
 print("Projects page and daily update: OK")

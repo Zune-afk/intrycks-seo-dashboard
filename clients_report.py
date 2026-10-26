@@ -66,13 +66,15 @@ def health_cell(health):
     return cell("Health score", body)
 
 
-def metric_cell(label, snapshots, field, days, sub=None, color=ui.ACCENT):
+def metric_cell(label, snapshots, field, days, sub=None, color=ui.ACCENT, note=None):
     value, change, series = cl.trend(snapshots, field, days)
     if value is None:
         return cell(label, '<div class="pj-big pj-none">n/a</div><div class="pj-empty">Not measured yet</div>')
     body = f'<div class="pj-big">{number(value)}{change_html(change)}</div>'
     if sub:
         body += f'<div class="pj-sub">{sub}</div>'
+    if note:
+        body += f'<div class="pj-sub">{note}</div>'
     spark = ui.sparkline(series, width=120, height=34, color=color, label=f"{label} over the period")
     return cell(label, body + (f'<div class="pj-spark">{spark}</div>' if spark else ""))
 
@@ -105,7 +107,12 @@ def card_html(client, health, snapshots, summary, days):
             + health_cell(health)
             + metric_cell("Domain rank", snapshots, "rank", days)
             + metric_cell("Referring domains", snapshots, "refdomains", days)
-            + metric_cell("Organic traffic", snapshots, "traffic", days, sub=traffic_sub)
+            + metric_cell("Organic traffic", snapshots, "traffic", days, sub=traffic_sub,
+                          note=(f'<span title="DataForSEO estimates traffic a new way from '
+                                f'{core.ETV_SWITCH.strftime("%d %B %Y").lstrip("0")}, so the change is counted from '
+                                f'then, not across the switch.">Change since {core.ETV_SWITCH.day} '
+                                f'{core.ETV_SWITCH.strftime("%b")}: new estimate</span>')
+                          if cl.etv_switch_in_period(snapshots, days) else None)
             + metric_cell("Organic keywords", snapshots, "keywords", days, sub=keywords_sub)
             + tracked_cell(summary, client)
             + "</div>")
@@ -121,6 +128,9 @@ def latest_site_audit(domain, records):
     return max(found, key=lambda r: r.get("created") or "", default=None)
 
 
+ESTIMATES = {"earlier": "Earlier estimate", "new": "New estimate"}  # DataForSEO's two ways of estimating traffic
+
+
 def trend_chart(snapshots, field, label, key):
     """One number over time, from the refreshes so far: a line with a soft wash under it."""
     rows = [{"Date": s["date"], "Value": s.get(field)} for s in snapshots if s.get(field) is not None]
@@ -129,12 +139,24 @@ def trend_chart(snapshots, field, label, key):
                    "weekly.")
         return
     df = pd.DataFrame(rows)
+    df["Estimate"] = [ESTIMATES[core.etv_model(d)] for d in df["Date"]]
     df["Date"] = pd.to_datetime(df["Date"])
-    base = alt.Chart(df).encode(
-        x=alt.X("Date:T", title=None, axis=alt.Axis(format="%d %b")),
-        y=alt.Y("Value:Q", title=None,
-                  axis=alt.Axis(labelExpr="datum.value == 0 ? '0' : format(datum.value, '~s')")),
-        tooltip=[alt.Tooltip("Date:T", format="%d %b %Y"), alt.Tooltip("Value:Q", title=label, format=",.0f")])
+    y = alt.Y("Value:Q", title=None, axis=alt.Axis(labelExpr="datum.value == 0 ? '0' : format(datum.value, '~s')"))
+    tips = [alt.Tooltip("Date:T", format="%d %b %Y"), alt.Tooltip("Value:Q", title=label, format=",.0f")]
+    if field in cl.ETV_FIELDS and df["Estimate"].nunique() > 1:
+        # Two lines that don't join: the step at DataForSEO's switch is a new way of estimating, not a change
+        base = alt.Chart(df).encode(x=alt.X("Date:T", title=None, axis=alt.Axis(format="%d %b")), y=y,
+                                    color=alt.Color("Estimate:N", scale=alt.Scale(domain=list(ESTIMATES.values()),
+                                                                                  range=[ui.FAINT, ui.ACCENT]),
+                                                    legend=alt.Legend(orient="top", title=None)),
+                                    tooltip=tips + ["Estimate"])
+        switch = alt.Chart(pd.DataFrame({"Date": [pd.Timestamp(core.ETV_SWITCH)]})).mark_rule(
+            color=ui.FAINT, strokeDash=[4, 3]).encode(x="Date:T")
+        ui.altair((base.mark_line() + base.mark_point() + switch).properties(title=label, height=170), key)
+        st.caption(f"DataForSEO estimates traffic a new way from {core.ETV_SWITCH.day} "
+                   f"{core.ETV_SWITCH.strftime('%B %Y')}, so the two lines aren't compared.")
+        return
+    base = alt.Chart(df).encode(x=alt.X("Date:T", title=None, axis=alt.Axis(format="%d %b")), y=y, tooltip=tips)
     chart = (base.mark_area(color=ui.area_fill()) + base.mark_line(color=ui.ACCENT)
              + base.mark_point(color=ui.ACCENT)).properties(title=label, height=170)
     ui.altair(chart, key)

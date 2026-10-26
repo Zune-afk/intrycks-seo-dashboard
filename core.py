@@ -5,7 +5,7 @@ import json
 import os
 import re
 import time
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlunsplit
 
@@ -268,6 +268,26 @@ def _call_api_batch_once(path, payload, host, method):
         raise DataForSEOError(explain_error(top_code, body.get("status_message")),
                               auth_problem=top_code == 40100, code=top_code)
     return {"tasks": body.get("tasks") or [], "cost": float(body.get("cost") or 0)}
+
+
+# DataForSEO's new estimated traffic (ETV) becomes the default for every account on 1 November 2026: it allows for
+# AI Overviews, featured snippets, ads and search intent, so the same site's traffic and traffic value change on that
+# day without anything real changing. Endpoints returning past months keep the earlier estimate.
+# Source: dataforseo.com/update/new-etv-calculation-in-dataforseo-labs-api
+ETV_SWITCH = date(2026, 11, 1)
+
+
+def etv_model(when):
+    """Which estimate numbers fetched then use: "new" on or after the switch, "earlier" before it. when: a date, or
+    ISO text."""
+    if isinstance(when, str):
+        try:
+            when = date.fromisoformat(when[:10])
+        except ValueError:
+            return None
+    if isinstance(when, datetime):
+        when = when.date()
+    return None if when is None else ("new" if when >= ETV_SWITCH else "earlier")
 
 
 # Prices for the cost estimates, checked against DataForSEO's pricing pages (October 2026).

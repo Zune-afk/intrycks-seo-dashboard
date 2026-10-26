@@ -1520,6 +1520,30 @@ same("KD bands for numbers with decimals, as shown",
 same("a missing KD has no band (it was counted as Very hard)", [ui.kd_band(v) for v in (None, float("nan"), "n/a")],
      [(None, None)] * 3)
 
+# DataForSEO's new traffic estimate is the default from 1 November 2026
+same("which estimate numbers use, by the day they were fetched",
+     [core.etv_model(w) for w in ("2026-10-31T23:59:00", "2026-11-01T00:05:00", date(2026, 11, 2), "", None)],
+     ["earlier", "new", "new", None, None])
+across = [{"date": "2026-10-15", "traffic": 1000, "keywords": 100, "competitors": {"rival.com": {"traffic": 400}}},
+          {"date": "2026-10-29", "traffic": 1100, "keywords": 110, "competitors": {"rival.com": {"traffic": 420}}},
+          {"date": "2026-11-05", "traffic": 1500, "keywords": 120, "competitors": {"rival.com": {"traffic": 700}}},
+          {"date": "2026-11-12", "traffic": 1560, "keywords": 125, "competitors": {"rival.com": {"traffic": 690}}}]
+nov12 = date(2026, 11, 12)
+same("traffic over 30 days: only since the switch, 1,560 - 1,500 = +60 (across it, it would read +560)",
+     cl.trend(across, "traffic", 30, today=nov12), (1560, 60, [1500, 1560]))
+same("a competitor's traffic the same way: 690 - 700", cl.trend(across, "traffic", 30, today=nov12, who="rival.com"),
+     (690, -10, [700, 690]))
+same("keyword counts aren't estimates, so they compare across it: 125 - 100",
+     cl.trend(across, "keywords", 30, today=nov12)[:2], (125, 25))
+same("before the switch nothing changes: 1,100 - 1,000", cl.trend(across[:2], "traffic", 30, today=date(2026, 10, 30)),
+     (1100, 100, [1000, 1100]))
+same("the card says so while the period reaches back before the switch, and not after",
+     [cl.etv_switch_in_period(across, 30, today=nov12), cl.etv_switch_in_period(across, 7, today=nov12),
+      cl.etv_switch_in_period(across[:2], 30, today=date(2026, 10, 30))], [True, False, False])
+same("site audits after the switch explain the traffic history", (
+    "earlier way of estimating" in sa.history_note({"created": "2026-11-02T10:00:00"}),
+    sa.history_note({"created": "2026-10-20T10:00:00"})), (True, ""))
+
 # ---------------------------------------------------------------------------
 # 13. Look: tables fit their rows, and coloured labels stay readable on white
 # ---------------------------------------------------------------------------

@@ -75,6 +75,8 @@ It runs through Windows Task Scheduler while you're signed in to this computer, 
 
 So 10 clients with 50 keywords each come to about $19.40 a month. Competitors add very little (5 each for 10 clients: about $0.09 a month in all). Checking the top 100 results instead of the top 20 costs 5 times as much for rank checks. **Refresh numbers** refreshes every client's domain numbers now: about $0.06 for one client, $0.17 for 10.
 
+**DataForSEO's new traffic estimate (from 1 November 2026).** DataForSEO now estimates organic traffic a new way (it allows for AI Overviews, featured snippets, ads and search intent), so a client's traffic and its value can jump on that day without anything real changing. The dashboard doesn't compare across that day: a traffic change is counted from 1 November (the card says so), and the Trends chart shows the earlier and new estimates as two lines that don't join. In the Site audit, the 12-month traffic chart is DataForSEO's history, which keeps the earlier estimate, so it can differ from the traffic figure at the top; the audit says so.
+
 **Sandbox** shows made-up numbers that are kept only until the dashboard closes. Switch to Live to see your clients' real numbers.
 
 ## Keyword explorer

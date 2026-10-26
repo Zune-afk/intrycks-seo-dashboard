@@ -118,10 +118,24 @@ def as_date(text):
         return None
 
 
+ETV_FIELDS = ("traffic", "value")  # built on DataForSEO's estimated traffic, which changes method on core.ETV_SWITCH
+
+
+def etv_switch_in_period(snapshots, days, today=None):
+    """True when the period reaches back before DataForSEO's traffic estimate switch and there are numbers from
+    both sides of it, so traffic changes start from the switch instead of the period's start."""
+    dates = [d for d in (as_date(s.get("date")) for s in snapshots or []) if d]
+    start = (today or date.today()) - timedelta(days=days)
+    return bool(dates) and core.etv_model(dates[-1]) == "new" and start < core.ETV_SWITCH \
+        and any(core.etv_model(d) == "earlier" for d in dates)
+
+
 def trend(snapshots, field, days, today=None, who=None):
     """(value now, change over the period or None, values over the period for a trend line). The change compares
     the latest snapshot with the last one taken on or before the period's start, or with the earliest one when the
-    history is shorter than the period. who: a competitor's domain, to read its numbers instead of the client's."""
+    history is shorter than the period. who: a competitor's domain, to read its numbers instead of the client's.
+    Traffic and its value only compare numbers from the same side of DataForSEO's switch to a new traffic estimate
+    (core.ETV_SWITCH), so the switch never shows as a rise or a fall."""
     def get(s):
         source = (s.get("competitors") or {}).get(who) or {} if who else s
         return source.get(field)
@@ -130,6 +144,10 @@ def trend(snapshots, field, days, today=None, who=None):
     rows = [(d, v) for d, v in rows if d and v is not None]
     if not rows:
         return None, None, []
+    if field in ETV_FIELDS:
+        # Only numbers from the same side of DataForSEO's traffic estimate switch are compared
+        model = core.etv_model(rows[-1][0])
+        rows = [(d, v) for d, v in rows if core.etv_model(d) == model]
     today = today or date.today()
     start = today - timedelta(days=days)
     before = [v for d, v in rows if d <= start]

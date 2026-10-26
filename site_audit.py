@@ -304,10 +304,12 @@ def compute_signals(record):
             span = f"since {then['Month']:%b %Y}"
             if change >= 10:
                 add("Strength", f"Estimated organic traffic is up {change:.0f}% {span}",
-                    f"From {core.fmt_compact(then['Traffic'])} to {core.fmt_compact(now['Traffic'])} visits a month.")
+                    f"From {core.fmt_compact(then['Traffic'])} to {core.fmt_compact(now['Traffic'])} visits a month"
+                    + (" in DataForSEO's traffic history." if history_note(record) else "."))
             elif change <= -10:
                 add("Watch", f"Estimated organic traffic is down {abs(change):.0f}% {span}",
-                    f"From {core.fmt_compact(then['Traffic'])} to {core.fmt_compact(now['Traffic'])} visits a month.")
+                    f"From {core.fmt_compact(then['Traffic'])} to {core.fmt_compact(now['Traffic'])} visits a month"
+                    + (" in DataForSEO's traffic history." if history_note(record) else "."))
             else:
                 add("Note", f"Estimated organic traffic is roughly flat {span}",
                     f"{change:+.0f}% change over the period.")
@@ -442,7 +444,9 @@ def render_site_audit(record, ctx, how=None):
     with st.container(key=f"kpis-sa-{ctx}"):
         k1, k2, k3, k4 = st.columns(4)
         k1.metric("Est. monthly organic traffic", core.fmt_compact(org.get("etv")), delta=change("Traffic"),
-                  help="Estimated visits a month from Google organic results in this market")
+                  help="Estimated visits a month from Google organic results in this market."
+                       + (" The change is from the traffic history." if len(hist) >= 2 else "")
+                       + (" " + history_note(record) if history_note(record) and len(hist) >= 2 else ""))
         k2.metric("Ranking keywords", core.fmt_int(org.get("count")), delta=change("Keywords"))
         top10 = sum(org.get(k) or 0 for k in ("pos_1", "pos_2_3", "pos_4_10"))
         k3.metric("Keywords in top 10", core.fmt_int(top10),
@@ -499,6 +503,16 @@ def render_site_audit(record, ctx, how=None):
     tabs_card.__exit__(None, None, None)
 
 
+def history_note(record):
+    """For audits run after DataForSEO's switch to a new traffic estimate: its traffic history keeps the earlier
+    estimate, so the history and the traffic figure at the top use different estimates. Empty before the switch."""
+    if core.etv_model(record.get("created") or "") != "new":
+        return ""
+    return ("DataForSEO's traffic history keeps its earlier way of estimating traffic, while the traffic figure at the "
+            f"top uses its new estimate (from {core.ETV_SWITCH.day} {core.ETV_SWITCH.strftime('%B %Y')}), so the two "
+            "can differ.")
+
+
 def traffic_tab(record, ctx, org, hist):
     if not org:
         ui.empty_state("No visibility data", "DataForSEO has no ranking data for this domain in this market.")
@@ -512,6 +526,8 @@ def traffic_tab(record, ctx, org, hist):
                 y=alt.Y("Traffic:Q", title="Visits a month"),
                 tooltip=[alt.Tooltip("Month:T", format="%b %Y"), alt.Tooltip("Traffic:Q", format=",.0f")])
             ui.altair(chart.properties(height=240), f"{ctx}-{record['key']}-hist-t")
+            if history_note(record):
+                st.caption(history_note(record))
         with right:
             st.markdown("**Ranking keywords**")
             long = hist.melt(id_vars="Month", value_vars=["Keywords", "Top 10"], var_name="Series", value_name="Count")
