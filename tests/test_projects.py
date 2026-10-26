@@ -19,6 +19,7 @@ import clients as cl
 import core
 import daily_update as du
 import fixtures_rank as FRK
+import rank_tracker as rt
 import scheduler
 from checks import same, has, near
 from streamlit.testing.v1 import AppTest
@@ -193,4 +194,16 @@ kept = cl.HISTORY_FILE.read_text(encoding="utf-8")
 at.button(key="pj_refresh").click().run(); ok(at, "sandbox refresh")
 same("Sandbox numbers don't touch the saved history", cl.HISTORY_FILE.read_text(encoding="utf-8"), kept)
 has("and the page says they're samples", " ".join(c.value for c in at.caption), "Sandbox: rankings and domain numbers")
+
+# ---- Removing a client from its card's menu
+old = rt.create_project("Old Client", "oldclient.com", [], "United States", "English", None, "desktop", 20, "Standard",
+                        keywords_required=False)
+at.run(); ok(at, "old client added")
+same("the card is there", any(b.key == f"pjname-{old}" for b in at.button), True)
+same("remove waits for the tick", at.button(key=f"pjremove-{old}").disabled, True)
+at.checkbox(key=f"pjsure-{old}").check().run()
+at.button(key=f"pjremove-{old}").click().run(); ok(at, "removed")
+same("removed, the other client stays", (old in rt.load_projects(), pid in rt.load_projects()), (False, True))
+same("and its card is gone", any(b.key == f"pjname-{old}" for b in at.button), False)
+has("said so", toasts(at), "Old Client removed. Its saved checks and audits stay in Saved reports.")
 print("Projects page and daily update: OK")

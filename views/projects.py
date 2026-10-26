@@ -228,9 +228,19 @@ for c in sorted(sorted(picked, key=lambda c: c.get("created") or "", reverse=Tru
                 tag = f'<span class="tag saved">{html.escape(c["folder"])}</span>' if c.get("folder") else ""
                 st.markdown(f'<span class="pj-domain">{html.escape(c["domain"])}, {html.escape(rt.where(c))}</span> {tag}',
                             unsafe_allow_html=True, width="content")
-            st.button("", key=f"pjstar-{pid}", type="tertiary", on_click=toggle_star, args=(pid, bool(c.get("starred"))),
-                      icon=":material/star:" if c.get("starred") else ":material/star_border:",
-                      help="Unstar" if c.get("starred") else "Star this client")
+            with st.container(horizontal=True, vertical_alignment="center", width="content", gap="small"):
+                st.button("", key=f"pjstar-{pid}", type="tertiary", on_click=toggle_star,
+                          args=(pid, bool(c.get("starred"))),
+                          icon=":material/star:" if c.get("starred") else ":material/star_border:",
+                          help="Unstar" if c.get("starred") else "Star this client")
+                with st.popover("", icon=":material/more_vert:", type="tertiary", key=f"pjmenu-{pid}",
+                                help="More: remove this client"):
+                    st.markdown(f"**Remove {c['name']}?**")
+                    st.caption("It leaves the Projects page and the daily update stops checking it. Its rank checks, "
+                               "audits and other saved reports stay in Saved reports.")
+                    sure = st.checkbox("Yes, remove this client", key=f"pjsure-{pid}")
+                    st.button("Remove client", key=f"pjremove-{pid}", type="primary", icon=":material/delete:",
+                              on_click=cr.delete_client, args=(pid,), disabled=not sure)
         st.markdown(cr.card_html(c, healths[pid], snaps, cl.tracked(c, checks_of(pid), days), days),
                     unsafe_allow_html=True)
         if c.get("competitors"):

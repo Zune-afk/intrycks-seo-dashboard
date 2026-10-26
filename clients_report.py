@@ -345,9 +345,11 @@ def save_settings(pid, ctx):
 
 
 def delete_client(pid):
+    """Remove a client, from its card's menu or its Settings tab. Its saved checks and audits stay."""
+    name = (rt.load_projects().get(pid) or {}).get("name") or "Client"
     rt.delete_project(pid)
     st.session_state.pop("pj_open", None)
-    core.queue_toast("Client removed. Its saved checks and audits stay in Saved reports.", ":material/delete:")
+    core.queue_toast(f"{name} removed. Its saved checks and audits stay in Saved reports.", ":material/delete:")
 
 
 def settings_tab(client, ctx):
