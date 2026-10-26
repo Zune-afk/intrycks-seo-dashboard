@@ -303,12 +303,33 @@ def keyword_rows(project, checks):
     return rows
 
 
-def check_summary(check):
-    positions = [position(check, kw) for kw in check["extra"]["keywords"] if kw in (check.get("results") or {})]
+def checked_ok(check, keyword):
+    """True when the check looked this keyword up without an error (found or not)."""
+    res = (check.get("results") or {}).get(keyword)
+    return bool(res) and not res.get("error")
+
+
+def common_keywords(latest, previous):
+    """The keywords both checks looked up, so a change compares like with like: keywords added or removed in
+    between don't count as gains or losses."""
+    return [kw for kw in latest["extra"]["keywords"] if checked_ok(latest, kw) and checked_ok(previous, kw)]
+
+
+def check_summary(check, keywords=None):
+    """A check's numbers over its keywords, or over `keywords` only (to compare two checks like with like).
+    Keywords that couldn't be checked are left out. Average position counts a keyword that isn't in the results as
+    one past the last position checked (21 for the top 20), as Advanced Web Ranking does (Semrush counts it as 100),
+    so a keyword dropping out makes the average worse, never better. average_found is the average where the site
+    shows up, the way Ahrefs reports it."""
+    depth = int(check["extra"]["settings"]["depth"])
+    keywords = check["extra"]["keywords"] if keywords is None else keywords
+    positions = [position(check, kw) for kw in keywords if checked_ok(check, kw)]
     found = [p for p in positions if p]
+    counted = [p or depth + 1 for p in positions]
     return {"checked": len(positions), "found": len(found), "top3": len([p for p in found if p <= 3]),
             "top10": len([p for p in found if p <= 10]),
-            "average": round(sum(found) / len(found), 1) if found else None}
+            "average": sum(counted) / len(counted) if counted else None,
+            "average_found": sum(found) / len(found) if found else None}
 
 
 def movement_counts(rows):

@@ -75,16 +75,18 @@ same("each search tagged with its check and keyword", [t["tag"].split("|")[1] fo
 first = [r for r in core.list_saved() if r.get("module") == "rank_check"]
 same("check saved and finished", [(r["status"], len(r["results"])) for r in first], [("finished", 5)])
 near("cost: 5 keywords x 2 pages x $0.0006", first[0]["cost"], 0.006, 1e-9)
-# Check 1 positions: 5, 12, (not found), 7, 2
-same("first check", metrics(at), [("Average position", "6.5", ""), ("In the top 3", "1 of 5", ""),
+# Check 1 positions: 5, 12, (not found, counted as 21), 7, 2: 47 / 5 = 9.4
+same("first check", metrics(at), [("Average position", "9.4", ""), ("In the top 3", "1 of 5", ""),
                                   ("In the top 10", "3 of 5", ""), ("In the top 20", "4 of 5", "")])
 
 same("same day: the repeat guard is on", (any("already checked today" in i.value for i in at.info),
                                           at.button(key="rank_go").disabled), (True, True))
 at.checkbox(key="rank_again").check().run()
 at.button(key="rank_go").click().run(); ok(at, "check 2")
-# Check 2 positions: 3, 9, 18, (lost), 1 (the client holds the featured snippet); average 31 / 4 = 7.75, shown 7.8
-same("second check, with changes", metrics(at), [("Average position", "7.8", "+1.3"), ("In the top 3", "2 of 5", "+1"),
+# Check 2 positions: 3, 9, 18, (lost, counted as 21), 1 (the client holds the featured snippet): 52 / 5 = 10.4.
+# Losing dental implants (7 to 21) outweighs the gains, so the average is worse by 1.0; counting only the keywords
+# found it would have read 7.75, as if the loss weren't there.
+same("second check, with changes", metrics(at), [("Average position", "10.4", "+1.0"), ("In the top 3", "2 of 5", "+1"),
                                                  ("In the top 10", "3 of 5", "no change"),
                                                  ("In the top 20", "4 of 5", "no change")])
 kw = table(at, "Change")
@@ -105,9 +107,21 @@ at.button(key=f"rank_save_{pid}").click().run(); ok(at, "save keywords")
 same("project keywords saved", rt.load_projects()[pid]["keywords"], list(FRK.PLAN) + ["dental crowns"])
 same("a new keyword waits for the next check", table(at, "Change")["Change"].tolist()[-1], "Not checked yet")
 
+# ---- Check 3 with the new keyword: positions as in check 2, and dental crowns not in the top 20 (counted as 21).
+# Over all 6: (3 + 9 + 18 + 21 + 1 + 21) / 6 = 12.17. The change compares the 5 keywords both checks looked up, which
+# didn't move, so adding a keyword isn't shown as a fall (counting all 6 against 5 would have read +1.8).
+at.checkbox(key="rank_again").check().run()
+at.button(key="rank_go").click().run(); ok(at, "check 3")
+same("third check: like with like", metrics(at), [("Average position", "12.2", "no change"),
+                                                 ("In the top 3", "2 of 6", "no change"),
+                                                 ("In the top 10", "3 of 6", "no change"),
+                                                 ("In the top 20", "4 of 6", "no change")])
+has("and the page says what was compared", " ".join(m.help or "" for m in at.metric if m.label == "Average position"),
+    "The change compares the 5 keywords both checks looked up.")
+
 # ---- Library, then delete the project
 at.switch_page("views/saved.py"); at.run(); ok(at, "library")
-same("both Live checks in the library", sorted(table(at, "Search")["Type"].tolist()), ["Rank check", "Rank check"])
+same("the three Live checks in the library", sorted(table(at, "Search")["Type"].tolist()), ["Rank check"] * 3)
 at.switch_page("views/rank_tracker.py"); at.run()
 at.selectbox(key="rank_pid").set_value(pid).run()
 at.checkbox(key=f"rank_sure_{pid}").check().run()

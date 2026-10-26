@@ -29,24 +29,38 @@ def render_report(project, checks, ctx):
     previous = done[-2] if len(done) > 1 else None
     depth = int(latest["extra"]["settings"]["depth"])
     rows = rt.keyword_rows(project, checks)
-    now, before = rt.check_summary(latest), (rt.check_summary(previous) if previous else None)
+    now = rt.check_summary(latest)
+    # Changes compare the keywords both checks looked up, so adding or removing keywords isn't a gain or a loss
+    common = rt.common_keywords(latest, previous) if previous else []
+    now_same, before = (rt.check_summary(latest, common), rt.check_summary(previous, common)) if previous else (None, None)
     moved = rt.movement_counts(rows)
 
-    def delta(field, inverse=False):
-        if not before or now[field] is None or before[field] is None:
+    def delta(field, average=False):
+        if not before or now_same[field] is None or before[field] is None:
             return None
-        diff = now[field] - before[field]
-        return "no change" if not diff else (f"{diff:+.1f}" if inverse else f"{diff:+d}")
+        diff = now_same[field] - before[field]
+        if average:
+            diff = round(diff, 1)
+            return "no change" if not diff else f"{diff:+.1f}"
+        return "no change" if not diff else f"{diff:+d}"
 
+    like_for_like = (f" The change compares the {len(common)} keywords both checks looked up."
+                     if previous and len(common) != now["checked"] else "")
+    where = "" if now["average_found"] is None else \
+        f" Where the site shows up, it averages {now['average_found']:.1f}."
     with st.container(key=f"kpis-rank-{ctx}"):
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Average position", "n/a" if now["average"] is None else f"{now['average']:.1f}",
-                  delta=delta("average", inverse=True), delta_color="inverse",
-                  help="Across the keywords where the site shows up. Lower is better.")
-        c2.metric("In the top 3", f"{now['top3']} of {now['checked']}", delta=delta("top3"))
-        c3.metric("In the top 10", f"{now['top10']} of {now['checked']}", delta=delta("top10"))
+                  delta=delta("average", average=True), delta_color="inverse",
+                  help=f"Across all {now['checked']} keywords checked, lower is better. A keyword not in the top "
+                       f"{depth} counts as {depth + 1}, so dropping out makes it worse, never better.{where}"
+                       + like_for_like)
+        c2.metric("In the top 3", f"{now['top3']} of {now['checked']}", delta=delta("top3"),
+                  help=like_for_like.strip() or None)
+        c3.metric("In the top 10", f"{now['top10']} of {now['checked']}", delta=delta("top10"),
+                  help=like_for_like.strip() or None)
         c4.metric(f"In the top {depth}", f"{now['found']} of {now['checked']}", delta=delta("found"),
-                  help=f"Keywords where the site shows up anywhere in the first {depth} results")
+                  help=f"Keywords where the site shows up anywhere in the first {depth} results." + like_for_like)
     if previous:
         with st.container(horizontal=True, key=f"moves-{ctx}", vertical_alignment="center"):
             st.badge(f"{moved['Up']} up", color="green", icon=":material/arrow_upward:")
@@ -114,16 +128,21 @@ def history_tab(done, ctx):
     hist = pd.DataFrame([{"Checked": pd.to_datetime(c.get("finished") or c.get("created")),
                           "Date": core.format_date(c.get("finished") or c.get("created")), **rt.check_summary(c),
                           "Cost": float(c.get("cost") or 0)} for c in done])
+    depth = int(done[-1]["extra"]["settings"]["depth"])
     if len(hist) < 2:
         st.caption("The trend appears from the second check on. Run a check every week, and each one adds a point here.")
     else:
+        if hist["checked"].nunique() > 1:
+            st.caption("Keywords were added or removed between checks, so where the number of keywords changes, the "
+                       "averages cover different keywords.")
         left, right = st.columns(2, gap="large")
         with left:
             ui.altair(alt.Chart(hist.dropna(subset=["average"])).mark_line(point=True, color=ui.ACCENT).encode(
                 x=alt.X("Checked:T", title=None), y=alt.Y("average:Q", title="Average position",
                                                           scale=alt.Scale(reverse=True, zero=False)),
-                tooltip=["Date", alt.Tooltip("average:Q", title="Average position")]).properties(
-                title="Average position (lower is better)", height=220), f"{ctx}-rankavg")
+                tooltip=["Date", alt.Tooltip("average:Q", title="Average position", format=".1f")]).properties(
+                title=f"Average position (lower is better; not found counts as {depth + 1})", height=220),
+                f"{ctx}-rankavg")
         with right:
             long = hist.melt(id_vars=["Checked", "Date"], value_vars=["top3", "top10"], var_name="Group", value_name="Keywords")
             long["Group"] = long["Group"].map({"top3": "Top 3", "top10": "Top 10"})
@@ -134,9 +153,13 @@ def history_tab(done, ctx):
                 tooltip=["Date", "Group", "Keywords"]).properties(title="Keywords in the top 3 and top 10", height=220),
                 f"{ctx}-ranktops")
     table = hist.drop(columns=["Checked"]).rename(columns={"checked": "Keywords", "found": "Found", "top3": "Top 3",
-                                                           "top10": "Top 10", "average": "Average position"})
+                                                           "top10": "Top 10", "average": "Average position",
+                                                           "average_found": "Average where found"})
     st.dataframe(table.iloc[::-1], hide_index=True, width="stretch", key=f"{ctx}-rankhist",
-                 column_config={"Average position": st.column_config.NumberColumn(format="%.1f"),
+                 column_config={"Average position": st.column_config.NumberColumn(
+                                    format="%.1f", help=f"Every keyword checked; not found counts as {depth + 1}"),
+                                "Average where found": st.column_config.NumberColumn(
+                                    format="%.1f", help="Only the keywords where the site shows up, as Ahrefs counts it"),
                                 "Cost": st.column_config.NumberColumn(format="$%.4f")})
 
 

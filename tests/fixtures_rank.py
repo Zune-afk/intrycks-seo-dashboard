@@ -24,7 +24,7 @@ def slug(text):
 def serp(keyword, check):
     check = min(check, 2)
     snippet = (keyword, check) in SNIPPET
-    pos = None if snippet else PLAN[keyword][check - 1]
+    pos = None if snippet else PLAN.get(keyword, (None, None))[check - 1]  # a keyword not in PLAN isn't in the top 20
     items = []
     if "local_pack" in FEATURES.get(keyword, []):
         mine = keyword in IN_LOCAL_PACK

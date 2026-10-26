@@ -913,9 +913,35 @@ same("map pack and page features", (rows["dentist st louis park"]["Local pack"],
      ("Yes", ["AI overview"]))
 same("featured snippet held, and shown", (rows["invisalign"]["Snippet"], rows["invisalign"]["Features"],
                                           rows["dentist st louis park"]["Snippet"]), ("Yes", ["Featured snippet"], ""))
-same("first check: 5, 12, 7, 2 found", rt.check_summary(first), {"checked": 5, "found": 4, "top3": 1, "top10": 3, "average": 6.5})
-same("second check: 3, 9, 18 and 1 (the featured snippet) found; average 31 / 4 = 7.75",
-     rt.check_summary(second), {"checked": 5, "found": 4, "top3": 2, "top10": 3, "average": 7.8})
+# Average position counts a keyword not in the top 20 as 21, so every keyword checked is in it
+same("first check: 5, 12, 7 and 2 found, teeth whitening not; (5 + 12 + 21 + 7 + 2) / 5 = 9.4, found only 26 / 4 = 6.5",
+     rt.check_summary(first), {"checked": 5, "found": 4, "top3": 1, "top10": 3, "average": 9.4, "average_found": 6.5})
+same("second check: 3, 9, 18 and 1 (the featured snippet), dental implants dropped out; 52 / 5 = 10.4, found 31 / 4",
+     rt.check_summary(second), {"checked": 5, "found": 4, "top3": 2, "top10": 3, "average": 10.4, "average_found": 7.75})
+
+
+def mini(positions, keywords=None, error=()):
+    """A check of keywords a, b, c... at these positions (None: not in the top 20), some failed."""
+    keywords = keywords or [chr(97 + n) for n in range(len(positions))]
+    return {"extra": {"keywords": keywords, "settings": {"depth": 20}},
+            "results": {kw: ({"position": None, "error": "timeout"} if kw in error else {"position": p})
+                        for kw, p in zip(keywords, positions)}}
+
+
+before, after = mini([3, 5]), mini([3, None])
+same("a keyword dropping out: (3 + 5) / 2 = 4.0 becomes (3 + 21) / 2 = 12.0, worse, not better",
+     (rt.check_summary(before)["average"], rt.check_summary(after)["average"]), (4.0, 12.0))
+same("though counting found keywords only it would look better: 3.0, down from 4.0",
+     (rt.check_summary(before)["average_found"], rt.check_summary(after)["average_found"]), (4.0, 3.0))
+grown = mini([3, 5, None])
+same("a keyword added between checks isn't compared", rt.common_keywords(grown, before), ["a", "b"])
+same("so like with like nothing changed", (rt.check_summary(grown, ["a", "b"])["average"],
+                                           rt.check_summary(before, ["a", "b"])["average"]), (4.0, 4.0))
+failed = mini([3, 5, 9], error=("b",))
+same("a keyword that couldn't be checked is left out, not counted as not found",
+     (rt.check_summary(failed)["checked"], rt.check_summary(failed)["average"]), (2, 6.0))
+same("and left out of the comparison", rt.common_keywords(failed, mini([3, 5, 9])), ["a", "c"])
+same("nothing checked: no average", rt.check_summary(mini([], error=()))["average"], None)
 same("movement counts", rt.movement_counts(list(rows.values())), {"Up": 3, "Down": 0, "New": 1, "Lost": 1, "Same": 0})
 same("only one check: no movement yet", {r["Status"] for r in rt.keyword_rows(tracked, [first])}, {"", "Not checked yet"})
 # Second check: the client holds organic positions 3 and 9, so rival3 and rival9 each miss one keyword. For invisalign
