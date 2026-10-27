@@ -31,8 +31,16 @@ with st.container(key="hero-sa"):
 
     chosen = selected_modules()
     est = sa.estimate(chosen)
-    if core.is_live():
-        cost_text = f"Estimated cost: about ${est:.2f}. Sections already fetched for this domain are free."
+    typed = core.clean_domain(st.session_state.get("sa_domain"))
+    if core.is_live() and typed:
+        # Only what's still to fetch: sections saved for this domain reopen free (the estimate used to count them)
+        saved = sa.saved_sections(typed, chosen, m)
+        cost_text = f"Estimated cost for {typed}: about ${sa.unfetched_estimate(typed, chosen, m):.2f}."
+        if saved:
+            cost_text += (f" {len(saved)} of the {len(chosen)} are saved from earlier and reopen free; turn on Fetch "
+                          "fresh data in the sidebar to update them.")
+    elif core.is_live():
+        cost_text = f"Estimated cost: about ${est:.2f}, less any sections already saved for the domain."
     else:
         cost_text = f"Free in Sandbox, which returns sample data. On Live this would cost about ${est:.2f}."
     has_result = bool(st.session_state.get("record_sa"))

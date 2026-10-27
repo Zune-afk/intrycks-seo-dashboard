@@ -142,6 +142,7 @@ def route(url, payload):
     if "/on_page/force_stop" in path: return Resp(F.ok([], cost=0))
     if "historical_rank_overview" in path: return Resp(FA.HISTORY)
     if "relevant_pages" in path: return Resp(FA.PAGES)
+    if "backlinks/referring_domains" in path and payload and payload[0].get("filters"): return Resp(FA.CLEAN)
     if "backlinks/referring_domains" in path: return Resp(FA.REFDOMAINS)
     if "backlinks/anchors" in path: return Resp(FA.ANCHORS)
     if "backlinks/history" in path: return Resp(FA.LINK_HISTORY)

@@ -49,6 +49,9 @@ REFDOMAINS = ok([{"target": "client.com", "total_count": 210, "items": [
     {"type": "backlinks_referring_domain", "domain": d, "rank": r, "backlinks": b, "backlinks_spam_score": s, "first_seen": "2024-03-11 08:00:00 +00:00"}
     for d, r, b, s in [("yelp.com", 92, 4, 0), ("healthgrades.com", 88, 2, 0), ("bbb.org", 85, 1, 0), ("minnpost.com", 61, 3, 2),
                        ("localdentistlist.com", 22, 40, 38), ("chamber-stlouispark.org", 34, 1, 0)]]}])
+# Linking domains with a spam score under 30, as one row and the total: 181 of the 190 main domains
+CLEAN = ok([{"target": "client.com", "total_count": 181, "items": [
+    {"type": "backlinks_referring_domain", "domain": "yelp.com", "rank": 92, "backlinks_spam_score": 0}]}], cost=0.024)
 ANCHORS = ok([{"target": "client.com", "items": [
     {"type": "backlinks_anchor", "anchor": a, "referring_domains": rd, "backlinks": b}
     for a, rd, b in [("client dental", 61, 410), ("client.com", 44, 380), ("", 30, 610), ("teeth whitening st louis park", 9, 22), ("click here", 6, 14)]]}])

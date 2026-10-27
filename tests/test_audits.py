@@ -33,9 +33,13 @@ traffic_change = (now["etv"] - then["etv"]) / then["etv"] * 100
 ranked = [(i["keyword_data"]["keyword"], i["keyword_data"]["search_intent_info"]["main_intent"],
            round(i["ranked_serp_element"]["serp_item"]["etv"]), i["ranked_serp_element"]["serp_item"]["rank_group"])
           for i in items(FA.RANKED_RICH)]
-visits = sum(v for _, _, v, _ in ranked)
-branded = sum(v for k, _, v, _ in ranked if "client" in k)
-buyer = sum(v for _, intent, v, _ in ranked if intent in ("commercial", "transactional"))
+# Shares use the unrounded traffic (a small site has many keywords under 1 visit); "client" as a whole word is the
+# brand (the sample audit has no site title and no client on the Projects page)
+raw = [(i["keyword_data"]["keyword"], i["keyword_data"]["search_intent_info"]["main_intent"],
+        i["ranked_serp_element"]["serp_item"]["etv"]) for i in items(FA.RANKED_RICH)]
+visits = sum(v for _, _, v in raw)
+branded = sum(v for k, _, v in raw if "client" in k.split())
+buyer = sum(v for _, intent, v in raw if intent in ("commercial", "transactional"))
 gained = sum(i["new_referring_domains"] for i in items(FA.LINK_HISTORY))
 lost = sum(i["lost_referring_domains"] for i in items(FA.LINK_HISTORY))
 assert traffic_change >= 10 and gained > lost and branded / visits <= 0.2, "the sample data changed; rework the answers"
@@ -45,7 +49,7 @@ at = mk(); at.run(); ok(at, "load")
 at.switch_page("views/site_audit.py"); at.run(); ok(at, "sa page")
 hint = [m.value for m in at.markdown if "Free in Sandbox" in m.value][0]
 has("SA sections in the Standard preset", hint, "6 sections")
-has("SA cost: 0.012 + 0.136 + 0.015 + 0.024 + 0.016 + 0.024 = 0.227", hint, "about $0.23")
+has("SA cost: 0.012 + 0.136 + 0.015 + 0.024 + 0.016 + 0.048 = 0.251", hint, "about $0.25")
 at.button(key="sa_preset_Full audit").click().run(); ok(at, "preset")
 same("SA Full audit ticks every section", [at.checkbox(key=f"sa_mod_{m}").value for m in (
     "overview", "history", "pages", "keywords", "competitors", "backlinks", "refdomains", "linkgrowth", "tech")], [True] * 9)
@@ -72,22 +76,23 @@ same("SA what stands out", list(zip(kinds, titles)), [
     ("Opportunity", "100 keywords rank in positions 4 to 20"),   # 40 in 4 to 10, 60 in 11 to 20
     ("Strength", "More keywords gained (3) than lost (1)"),
     ("Strength", f"Estimated organic traffic is up {traffic_change:.0f}% since Oct 2025"),
-    ("Strength", f"Gained more linking domains ({gained}) than lost ({lost}) in 12 months"),
+    ("Strength", f"Gained more linking domains ({gained}) than lost ({lost}) since Oct 2025"),  # first month of data
     ("Note", f"{100 - branded / visits * 100:.0f}% of keyword traffic comes from non-branded searches"),
     ("Note", f"{buyer / visits * 100:.0f}% of keyword traffic has commercial or transactional intent"),
     ("Note", "Closest competitor: rival.com"),                    # client.com itself is left out
 ])
 same("SA headline numbers", [(m.label, m.value, m.delta) for m in at.metric][:4], [
-    ("Est. monthly organic traffic", "1.2K", f"{traffic_change:+.0f}% in 12 months"),
-    ("Ranking keywords", "189", "+34% in 12 months"),             # 140 keywords a year ago, 188 now
-    ("Keywords in top 10", "57", ""), ("Referring domains", "210", "")])
+    ("Est. monthly organic traffic", "1.2K", f"{traffic_change:+.0f}% since Oct 2025"),
+    ("Ranking keywords", "189", "+34% since Oct 2025"),           # 140 keywords a year ago, 188 now
+    ("Keywords in top 10", "57", ""), ("Referring domains", "210", "181 without spam")])  # FA.CLEAN: 181
 same("SA tabs", [t.label for t in at.tabs], ["Traffic", "Keywords", "Pages", "Competitors", "Backlinks", "Technology"])
 same("SA no section failed", [w.value for w in at.warning], [])
 # brand filter + striking toggle
 seg = [s for s in at.segmented_control if s.key and s.key.startswith("sa-brand")][0]
 seg.set_value("Branded").run(); ok(at, "branded")
 caption = " ".join(c.value for c in at.caption if "top keywords shown" in c.value)
-has("SA branded keywords", caption, f'2 of {len(ranked)} top keywords shown. 2 contain the brand name (matched on "client")')
+has("SA branded keywords", caption,
+    f"2 of {len(ranked)} top keywords shown. 2 are branded, bringing {branded / visits * 100:.0f}% of their estimated traffic.")
 tog = [t for t in at.toggle if t.key and t.key.startswith("sa-strike")][0]
 seg = [s for s in at.segmented_control if s.key and s.key.startswith("sa-brand")][0]; seg.set_value("All")
 tog.set_value(True).run(); ok(at, "striking")

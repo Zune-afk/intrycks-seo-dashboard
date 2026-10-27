@@ -205,9 +205,11 @@ Type a domain and press **Run audit**. Under **Sections to include**, tick what 
 - **Links**: backlink profile, top linking sites and anchors, and link growth month by month.
 - **Site facts**: technology on the site (CMS, analytics, plugins) and domain registration and expiry dates.
 
-**What stands out** turns the data into plain statements, each tagged Risk, Watch, Opportunity, Strength or Note. For example, a domain that expires soon, traffic up or down over 12 months, keywords sitting in positions 4 to 20, one page carrying most of the traffic, or the share of branded searches. It identifies; it doesn't prescribe.
+**What stands out** turns the data into plain statements, each tagged Risk, Watch, Opportunity, Strength or Note. For example, a domain that expires soon, traffic up or down since the first month with data, keywords sitting in positions 4 to 20, one page carrying most of the traffic, or the share of branded searches. It identifies; it doesn't prescribe.
 
-Every section is saved on its own. Adding a section later, or re-running the same audit, only pays for what hasn't been fetched yet. The whole audit appears in Saved reports as one entry.
+- **Branded searches**: the **Brand terms** box on the Keywords tab lists what counts as the brand. It's filled in from the site's title, the client's name on the Projects page and short forms people search (for kcfarmstand.com: "kc farm stand, kc farm", which also catches kcfarm, k c farm and kc farms, but not "kc farmers market"). Change it to suit; your terms are kept for that domain, and **Back to suggested** undoes them.
+- **Spam links**: the Backlink profile also counts the linking domains with a spam score under 30, shown as "without spam" next to the total. Gaining links is only a Strength when there's no sign of a link network; with a high spam score, few linking domains left once spam is out, or one anchor text on half the linking domains or more, it's a Risk and says why.
+- **Saved sections**: every section is saved on its own. Adding a section later, or re-running the same audit, only pays for what hasn't been fetched yet, and the cost shown before you run it leaves those out. Sections reused from an earlier day are named with their date at the top of the audit, because their numbers can differ from today's (a backlink summary from a week ago next to today's linking sites, say). Turn on **Fetch fresh data** to update them. The whole audit appears in Saved reports as one entry.
 
 ## Technical audit
 

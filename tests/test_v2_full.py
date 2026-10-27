@@ -159,12 +159,15 @@ at.button(key="FormSubmitter:sa_form-Run audit").click().run(); ok(at, "live sa"
 same("J site audit numbers", [(m.label, m.value) for m in at.metric][:4], [
     ("Est. monthly organic traffic", "1.2K"), ("Ranking keywords", "189"), ("Keywords in top 10", "57"),
     ("Referring domains", "210")])
+same("J the headline shows the linking domains without spam (181 of the 190 main domains in the sample)",
+     [m.delta for m in at.metric if m.label == "Referring domains"][:1], ["181 without spam"])
 at.switch_page("views/saved.py"); at.run(); ok(at, "saved")
 tbl = [d for d in at.dataframe if d.key == "saved-table"][0].value
 same("K saved library", (len(tbl), sorted(set(tbl["Type"]))), (1, ["Site audit"]))
-# Standard audit: 5 sections at $0.0123 each in the samples, plus the backlink profile at $0.024
-near("K credit the saved audit cost", float(tbl["Cost"][0]), 5 * 0.0123 + 0.024, 1e-9)
-near("K spent this session", at.session_state["spent"], 5 * 0.0123 + 0.024, 1e-9)
+# Standard audit: 5 sections at $0.0123 each in the samples, plus the backlink profile: its summary at $0.024 and
+# the count of linking domains without spam at $0.024
+near("K credit the saved audit cost", float(tbl["Cost"][0]), 5 * 0.0123 + 0.024 + 0.024, 1e-9)
+near("K spent this session", at.session_state["spent"], 5 * 0.0123 + 0.024 + 0.024, 1e-9)
 # error path
 harness.FAIL["/v3/dataforseo_labs/google/keyword_suggestions/live"] = harness.Resp({"status_code": 20000, "cost": 0, "tasks": [{"status_code": 40210, "status_message": "Not enough funds.", "result": None}]})
 at.switch_page("views/keywords.py"); at.run()

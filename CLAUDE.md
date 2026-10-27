@@ -30,7 +30,7 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 - `core.py`: DataForSEO client (`call_api`, `call_api_batch`), error meanings, saved results, helpers. Data folder is `INTRYCKS_DATA_DIR` or the app folder.
 - `ui.py`: design tokens, CSS, shared pieces (page header, cards, status line, empty states).
 - `keyword_engine.py` and `renderers.py`: keyword filters (sent to DataForSEO and mirrored locally), tables, charts.
-- `site_audit.py`: Site audit modules, signals ("What stands out"), tabs.
+- `site_audit.py`: Site audit modules, signals ("What stands out"), tabs, brand terms (typed ones in `brand_terms.json`, not in Git), spam signs in the backlinks (`link_health`).
 - `tech_audit.py` and `tech_report.py`: On-Page crawl lifecycle, findings engine, report screens.
 - `teamwork.py`: Teamwork V3 API, sends audit findings as tasks.
 - `competitor_engine.py` and `competitor_report.py`: finding competitors (Local, Country, Worldwide; the client's keywords or chosen keywords), the Match and visibility scores, the left-out list with reasons, tracking for a client. Used by the Competitors page, a client's Competitors tab, the Site audit and Saved reports.

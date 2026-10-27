@@ -205,9 +205,132 @@ same("spam score 29 isn't flagged", signals(audit(backlinks=backlinks(spam=29)))
 same("few referring domains", signals(audit(backlinks=backlinks(rds=9))), [("Watch", "Only 9 referring domains")])
 same("half the linking domains are nofollow only", signals(audit(backlinks=backlinks(nofollow=100))),
      [("Note", "50% of referring domains link with nofollow only")])
-same("brand name in a keyword", sa.is_branded("client dental reviews", "clientdental.com"), True)
-same("hyphenated brand, words in any order", sa.is_branded("dental client", "client-dental.com"), True)
-same("not a branded keyword", sa.is_branded("dentist near me", "clientdental.com"), False)
+# Brand terms: whole words, written with or without spaces, plural allowed
+same("a brand term in a keyword, however it's spaced",
+     [sa.is_branded(k, ["kc farm stand", "kc farm"]) for k in
+      ("kcfarm", "k c farm", "k c farms", "kc farm", "kc farms", "kcfarmstand.com", "kc farm stand hours",
+       "kc farmers market", "kc farming", "farm stand kc", "lamb near me")],
+     [True, True, True, True, True, True, True, False, False, False, False])
+same("the brand in a page title is the part matching the domain",
+     [sa.title_brand("Grass-Finished Beef, Lamb & Farm Fresh Flowers | KC Farm Stand", "kcfarmstand.com"),
+      sa.title_brand("Client Dental - Family Dentist in St Louis Park", "clientdental.com"),
+      sa.title_brand("Welcome", "clientdental.com")], ["KC Farm Stand", "Client Dental", None])
+farm_kw = {"items": [{"keyword_data": {"keyword": k}} for k in ("kcfarm", "where can i buy beef in bulk", "k c farms",
+                                                                    "kc blooms", "kc farmers market")]}
+farm = audit(domain="kcfarmstand.com", keywords={"main": [farm_kw]},
+             tech={"tech": [{"title": "Grass-Finished Beef | KC Farm Stand"}]})
+same("suggested from the title (its first two words too), each covered once: the domain and kcfarm are already in",
+     sa.brand_terms(farm), (["kc farm stand", "kc farm"], False))
+same("without a title: the domain, and searches that are its first half or more (kcfarm; k c farms is covered)",
+     sa.suggested_brand_terms(audit(domain="kcfarmstand.com"), ["kcfarm", "k c farms", "kc blooms", "kc"]),
+     ["kcfarmstand", "kcfarm"])
+same("a short brand isn't cut down", sa.suggested_brand_terms(audit(domain="ab.com"), ["a"]), ["ab"])
+sa.save_brand_terms("kcfarmstand.com", ["KC Farm Stand", " kcf ", ""])
+same("typed terms are kept, tidied, and win", sa.brand_terms(farm), (["kc farm stand", "kcf"], True))
+sa.save_brand_terms("kcfarmstand.com", [])
+same("an empty list goes back to the suggested ones", sa.brand_terms(farm)[1], False)
+
+
+def ranked(rows):
+    return {"main": [{"items": [{"keyword_data": {"keyword": k, "search_intent_info": {"main_intent": "commercial"}},
+                                 "ranked_serp_element": {"serp_item": {"etv": v, "rank_group": 5}}} for k, v in rows]}]}
+
+
+# Branded share on unrounded traffic: 0.4 + 0.4 of 0.4 + 0.4 + 0.1 = 89% (rounded, all would be 0 visits)
+same("branded share from unrounded traffic", signals(audit(domain="kcfarmstand.com", keywords=ranked(
+    [("kcfarm", 0.4), ("kc farms", 0.4), ("lamb near me", 0.1)])))[0], ("Watch", "89% of keyword traffic comes from branded searches"))
+same("not branded at all: 100% non-branded", signals(audit(domain="kcfarmstand.com", keywords=ranked(
+    [("lamb near me", 3.0), ("beef in bulk", 1.0)])))[0], ("Note", "100% of keyword traffic comes from non-branded searches"))
+
+# Spam: the link network seen on kcfarmstand.com (spam score 44, one anchor on 2,679 of 2,706 linking domains)
+def growth(rows):
+    return {"main": [{"items": [{"date": f"2026-{m:02d}-28 00:00:00 +00:00", "new_referring_domains": n,
+                                 "lost_referring_domains": l, "referring_domains": t} for m, n, l, t in rows]}]}
+
+
+def refdomains(total, anchors):
+    return {"domains": [{"total_count": total, "items": []}],
+            "anchors": [{"items": [{"anchor": a, "referring_domains": n} for a, n in anchors]}]}
+
+
+months = [(2, 0, 0, 0), (3, 1, 0, 1), (8, 9, 0, 12), (9, 183, 0, 196)]
+same("links gained with nothing odd: a strength, since the month the data starts (March, not 12 months)",
+     signals(audit(growth_test=None, linkgrowth=growth(months))),
+     [("Strength", "Gained more linking domains (193) than lost (0) since Mar 2026")])
+spammy = audit(domain="kcfarmstand.com", backlinks=backlinks(rds=2051, spam=44),
+               refdomains=refdomains(2706, [("Premium Backlinks to Strengthen SEO Authority kcfarmstand.com", 2679),
+                                             ("kcfarmstand.com", 2)]), linkgrowth=growth(months))
+same("the same gains with spam signs: a risk, and the anchor is named; 2,679 / 2,706 = 99%", signals(spammy), [
+    ("Risk", "Backlink spam score is 44 out of 100"), ("Risk", "One anchor text is on 99% of linking domains"),
+    ("Risk", "Gained 193 linking domains since Mar 2026, with signs of a link network")])
+same("and says why", sa.compute_signals(spammy)[2]["detail"],
+     "Backlink spam score 44 out of 100; one anchor text on 99% of linking domains.")
+same("the site's own address as the main anchor isn't a sign", signals(audit(
+    domain="kcfarmstand.com", refdomains=refdomains(100, [("kcfarmstand.com", 80), ("https:" + "/" * 2 + "kcfarmstand.com", 5)]))), [])
+same("nor a long address on the site, nor an empty anchor (an image link)", [signals(audit(
+    domain="kcfarmstand.com", refdomains=refdomains(100, [(text, 80)]))) for text in (
+        "https:" + "/" * 2 + "kcfarmstand.com/collections/grass-fed-beef-quarter-share", "")], [[], []])
+clean = audit(domain="kcfarmstand.com", backlinks={**backlinks(rds=2051, spam=20),
+                                                    "clean": [{"total_count": 6, "items": []}]})
+clean["parts"]["backlinks"]["main"][0]["referring_main_domains"] = 2049
+same("few linking domains left once spam is out: 6 of 2,049", signals(clean),
+     [("Watch", "Only 6 referring domains once spam is left out")])
+same("the spam check reads the count", (sa.link_health(clean)["clean"], sa.link_health(clean)["why"]),
+     (6, ["Only 6 of 2,049 linking domains score under 30"]))
+
+# Labels people read
+same("shares never round to 100% or 0% unless they are",
+     [sa.share_text(2048, 2051), sa.share_text(2051, 2051), sa.share_text(50, 100), sa.share_text(99994, 100000),
+      sa.share_text(1, 1000), sa.share_text(0, 5)], ["99.9%", "100%", "50%", ">99.9%", "0.1%", "0%"])
+same("how long ago, in months under two years",
+     [sa.age_text(date(2026, 2, 9), today=date(2026, 10, 27)), sa.age_text(date(2026, 10, 20), today=date(2026, 10, 27)),
+      sa.age_text(date(2025, 10, 27), today=date(2026, 10, 27)), sa.age_text(date(2009, 5, 14), today=date(2026, 10, 27))],
+     ["8 months ago", "less than a month ago", "12 months ago", "17 years ago"])
+same("each tool once, in its first group, with every category",
+     sa.tech_groups({"marketing": {"marketing_automation": ["HighLevel"], "crm": ["HighLevel"]},
+                     "business_tools": {"crm": ["HighLevel"]}, "sales": {"ecommerce": ["Shopify"]}}),
+     {"Marketing": {"HighLevel": ["marketing automation", "crm"]}, "Sales": {"Shopify": ["ecommerce"]}})
+young = sa.history_frame(audit(history={"main": [{"items": [
+    {"year": 2026, "month": m, "metrics": {"organic": {"etv": v, "count": c}}}
+    for m, v, c in ((6, 0, 0), (7, 0.3, 1), (8, 11.8, 15), (10, 18.6, 93))]}]}))
+same("changes start from the first month with data, named by it; small starts in numbers",
+     (sa.change_text(young, "Traffic"), sa.change_text(young, "Keywords")), ("+18 since Jul 2026", "+92 since Jul 2026"))
+same("a young site's traffic change in visits, not a percentage of almost nothing",
+     signals(audit(history={"main": [{"items": [{"year": 2026, "month": m, "metrics": {"organic": {"etv": v}}}
+                                                for m, v in ((7, 0.3), (10, 18.6))]}]})),
+     [("Note", "Estimated organic traffic went from 0.3 to 19 visits a month since Jul 2026")])
+
+# The estimate counts only what's still to fetch, request by request
+saved_dir = core.SAVE_DIR
+mkt = {"loc_code": 2840, "lang_code": "en"}
+reqs = sa.requests_for("backlinks", "estimate-test.com", mkt)
+near("nothing saved: both backlink requests", sa.unfetched_estimate("estimate-test.com", ["backlinks"], mkt), 0.048, 1e-9)
+core.save_record({"key": core.request_key(*reqs["main"]), "module": "sa_backlinks", "result": []})
+near("the summary saved: only the spam count is left", sa.unfetched_estimate("estimate-test.com", ["backlinks"], mkt),
+     0.024, 1e-9)
+same("so the section isn't fully saved yet", sa.saved_sections("estimate-test.com", ["backlinks"], mkt), [])
+core.save_record({"key": core.request_key(*reqs["clean"]), "module": "sa_backlinks", "result": []})
+same("both saved: free, and listed as saved", (sa.unfetched_estimate("estimate-test.com", ["backlinks"], mkt),
+                                              sa.saved_sections("estimate-test.com", ["backlinks"], mkt)), (0.0, ["backlinks"]))
+same("the spam count asks for one row, spam score under 30", reqs["clean"][1][0]["filters"],
+     [["backlinks_spam_score", "<", 30]])
+same("sections from saved copies of earlier days are named with their day", sa.older_sections(
+    {"created": "2026-10-27T18:37:15", "fetched": {"overview": {"main": "2026-10-20T22:44:38"},
+                                                   "refdomains": {"domains": "2026-10-27T18:37:09"}}}),
+     [("Visibility snapshot", "2026-10-20")])
+# An audit saved before sections kept their fetch time: worked out from the saved sections' labels and times
+for label, when in (("Backlink profile for older.com", "2026-10-20T22:44:59"),
+                    ("Top linking sites and anchors for older.com", "2026-10-27T18:37:09"),
+                    ("Top linking sites and anchors for older.com", "2026-10-27T18:37:10"),
+                    ("Backlink profile for older.com", "2026-10-28T09:00:00")):  # after the audit: not it
+    core.save_record({"key": f"older-{when[:10]}-{when[11:13]}{when[14:16]}{when[17:19]}", "module": "sa_x",
+                      "label": label, "created": when})
+older_audit = {"mode": "live", "created": "2026-10-27T18:37:15", "extra": {"domain": "older.com"},
+               "parts": {"backlinks": {"main": []}, "refdomains": {"domains": [], "anchors": []}}}
+same("older audits: each section's day from its saved copy", sa.fetch_days(older_audit),
+     {"backlinks": "2026-10-20", "refdomains": "2026-10-27"})
+same("and the reused one is named", sa.older_sections(older_audit), [("Backlink profile", "2026-10-20")])
+same("Sandbox audits aren't looked up", sa.fetch_days({**older_audit, "mode": "sandbox"}), {})
 
 full = audit(overview={"main": result_of(F.OVERVIEW)}, history={"main": result_of(FA.HISTORY)},
              pages={"main": result_of(FA.PAGES)}, keywords={"main": result_of(FA.RANKED_RICH)},
@@ -1507,10 +1630,12 @@ print("Competitors: OK")
 # $0.12 + $0.0012 = $0.1212, plus technologies at the higher listed price, $0.012 + $0.0012 = $0.0132
 assert sa.MODULES["history"]["est"] >= 0.12 + 13 * 0.0012, "the traffic history estimate is under what it costs"
 assert sa.MODULES["tech"]["est"] >= 0.1212 + 0.0132, "the technology and domain facts estimate is under what it costs"
-near("Standard audit: 0.012 + 0.136 + 0.015 + 0.024 + 0.016 + 0.024",
-     sum(sa.MODULES[m]["est"] for m in sa.PRESETS["Standard"]), 0.227, 1e-9)
+near("Standard audit: 0.012 + 0.136 + 0.015 + 0.024 + 0.016 + 0.048 (backlink summary and its spam count)",
+     sum(sa.MODULES[m]["est"] for m in sa.PRESETS["Standard"]), 0.251, 1e-9)
 near("Full audit: Standard + 0.05 + 0.025 + 0.135", sum(sa.MODULES[m]["est"] for m in sa.PRESETS["Full audit"]),
-     0.437, 1e-9)
+     0.461, 1e-9)
+for mod, parts_est in sa.PART_EST.items():
+    near(f"{mod}: its requests add up to the section's price", sum(parts_est.values()), sa.MODULES[mod]["est"], 1e-9)
 # KD is shown rounded to a whole number, so its band follows the rounded number (Python rounds a half to even,
 # as the shown number does: 29.5 shows as 30, 14.5 as 14)
 same("KD bands for numbers with decimals, as shown",

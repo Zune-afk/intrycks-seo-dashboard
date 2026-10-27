@@ -132,9 +132,9 @@ at.session_state["balance"] = 0.05
 before = calls("dataforseo_labs")
 at.button(key="FormSubmitter:sa_form-Run audit").click().run(); ok(at, "blocked audit")
 # Standard: visibility 0.012, history 0.136 ($0.12 + 13 months x $0.0012), pages 0.015, keywords 0.024,
-# competitors 0.016 (30 candidates), backlinks 0.024
-has("site audit blocked up front: Standard sections cost about $0.227", error_text(at),
-    "This would cost about $0.2270, but your DataForSEO balance is $0.05.")
+# competitors 0.016 (30 candidates), backlinks 0.048 (the summary and the count without spam, 0.024 each)
+has("site audit blocked up front: Standard sections cost about $0.251", error_text(at),
+    "This would cost about $0.2510, but your DataForSEO balance is $0.05.")
 same("no section was fetched", calls("dataforseo_labs"), before)
 at.session_state["balance"] = 1.0
 at.button(key="FormSubmitter:sa_form-Run audit").click().run(); ok(at, "audit")
