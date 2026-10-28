@@ -77,7 +77,9 @@ So 10 clients with 50 keywords each come to about $19.40 a month. Competitors ad
 
 **DataForSEO's new traffic estimate (from 1 November 2026).** DataForSEO now estimates organic traffic a new way (it allows for AI Overviews, featured snippets, ads and search intent), so a client's traffic and its value can jump on that day without anything real changing. The dashboard doesn't compare across that day: a traffic change is counted from 1 November (the card says so), and the Trends chart shows the earlier and new estimates as two lines that don't join. In the Site audit, the 12-month traffic chart is DataForSEO's history, which keeps the earlier estimate, so it can differ from the traffic figure at the top; the audit says so.
 
-**Sandbox** shows made-up numbers that are kept only until the dashboard closes. Switch to Live to see your clients' real numbers.
+**Your numbers are kept.** Every Live refresh is saved, and the Projects page shows the last saved numbers whenever you open it, in Sandbox or Live, without spending anything. The top line says when they were last refreshed. You only need **Refresh numbers** when you want newer ones (DataForSEO's numbers change every few weeks). Once every client has been refreshed today, the button waits for a tick in **Again today**, so a second refresh the same day isn't paid for by accident.
+
+**Sandbox** shows made-up numbers only after you press Refresh numbers in Sandbox; they're kept until the dashboard closes.
 
 ## Keyword explorer
 

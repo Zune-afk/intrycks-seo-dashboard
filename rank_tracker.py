@@ -234,12 +234,17 @@ def poll(record, max_fetch=60):
     return record
 
 
+def saved_checks(pid):
+    """This project's saved Live checks, oldest first. Free to read in either mode."""
+    found = [r for r in core.list_saved() if r.get("module") == "rank_check" and r.get("project") == pid]
+    return sorted(found, key=lambda r: r.get("created") or "")
+
+
 def checks_for(pid):
     """This project's checks, oldest first: saved Live checks on Live, this session's checks in Sandbox."""
     if core.is_live():
-        found = [r for r in core.list_saved() if r.get("module") == "rank_check" and r.get("project") == pid]
-    else:
-        found = [r for r in st.session_state.get("rank_sandbox_checks") or [] if r.get("project") == pid]
+        return saved_checks(pid)
+    found = [r for r in st.session_state.get("rank_sandbox_checks") or [] if r.get("project") == pid]
     return sorted(found, key=lambda r: r.get("created") or "")
 
 

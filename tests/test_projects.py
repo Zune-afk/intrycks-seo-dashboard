@@ -153,6 +153,10 @@ same("starred", (cl.load()[pid]["starred"], len(cards(at))), (True, 1))
 at.segmented_control(key="pj_folder").set_value("All").run()
 
 # ---- Refresh the numbers by hand
+# The daily update above already refreshed today, so a second paid refresh asks for a tick first
+same("refreshed today: the button waits for a tick", at.button(key="pj_refresh").disabled, True)
+has("and says the numbers are kept", md(at), "and kept until the next refresh.")
+at.checkbox(key="pj_again").check().run()
 before = calls("bulk_ranks")
 at.button(key="pj_refresh").click().run(); ok(at, "refresh")
 same("one bulk request for links", calls("bulk_ranks") - before, 1)
@@ -188,8 +192,15 @@ same("over the balance: skipped, sends nothing paid (only the free balance check
 has("and says why: the numbers are due again ($0.072576 estimated)", short["problems"][0],
     "Skipped: today's update would cost about $0.0726, but the balance is $0.00.")
 
-# ---- Sandbox: made-up numbers stay in the session
-at.segmented_control(key="mode").set_value("Sandbox").run()
+# ---- Sandbox: the saved numbers still show (the dashboard reopens in Sandbox); made-up ones stay in the session
+live_cards = cards(at)
+same("there are saved numbers to show", any("n/a" not in b for card in live_cards for b, _ in bigs(card)), True)
+sent = len(harness.CALLS)
+at.segmented_control(key="mode").set_value("Sandbox").run(); ok(at, "sandbox")
+same("in Sandbox the saved Live numbers show, not n/a", cards(at), live_cards)
+has("and the page says so", " ".join(c.value for c in at.caption), "Sandbox: showing your saved numbers")
+same("nothing paid was sent to show them",
+     [c[0] for c in harness.CALLS[sent:] if "appendix" not in c[0] and "sandbox" not in c[0]], [])
 kept = cl.HISTORY_FILE.read_text(encoding="utf-8")
 at.button(key="pj_refresh").click().run(); ok(at, "sandbox refresh")
 same("Sandbox numbers don't touch the saved history", cl.HISTORY_FILE.read_text(encoding="utf-8"), kept)

@@ -91,11 +91,27 @@ clients = cl.load()
 days = cl.PERIODS[st.session_state.pj_period]
 live = core.is_live()
 records = core.list_saved()
-history = cl.load_history() if live else st.session_state.get("pj_sandbox_history", {})
+# The saved numbers from the last Live refresh show in both modes (reading them is free), so closing the dashboard,
+# which reopens in Sandbox, never hides them. Sandbox samples show only after Refresh numbers is pressed in Sandbox.
+sandbox_history = None if live else st.session_state.get("pj_sandbox_history")
+saved_history = cl.load_history()
+history = saved_history if sandbox_history is None else sandbox_history
 
 
 def checks_of(pid):
-    return rt.checks_for(pid)
+    """Saved Live rank checks, or this session's Sandbox checks of the client once there are any."""
+    return rt.checks_for(pid) if live else (rt.checks_for(pid) or rt.saved_checks(pid))
+
+
+def showing_note():
+    if live:
+        return
+    if sandbox_history is None:
+        st.caption("Sandbox: showing your saved numbers and rank checks from Live, free. Refresh numbers here would "
+                   "show made-up samples instead.")
+    else:
+        st.caption("Sandbox: rankings and domain numbers on this page are made-up samples from this session. Switch "
+                   "to Live to see your clients' real numbers.")
 
 
 # One client's full picture ------------------------------------------------------------------
@@ -103,9 +119,7 @@ open_pid = st.session_state.get("pj_open")
 if open_pid in clients:
     st.button("All projects", key="pj_back", icon=":material/arrow_back:", type="tertiary", on_click=close_client)
     period_picker()
-    if not live:
-        st.caption("Sandbox: rankings and domain numbers here are made-up samples from this session. Switch to Live "
-                   "to see your client's real numbers.")
+    showing_note()
     cr.render_client(clients[open_pid], checks_of(open_pid), records, history.get(open_pid) or [], days)
     st.stop()
 
@@ -135,16 +149,31 @@ with ui.card("pj-toolbar"):
             text = f"**Daily update on.** Next run: {task.get('next') or 'n/a'}."
         else:
             text = "**Daily update off.** Rankings and numbers update only when you refresh them."
+        refreshed = max((s.get("date") or "" for c in shown for s in saved_history.get(c["id"]) or []), default="")
+        if refreshed:
+            text += f" Numbers last refreshed {cl.as_date(refreshed):%d %b %Y}, and kept until the next refresh."
         if last:
             text += (f" Last run {core.format_date(last.get('started'))}, cost ${last.get('cost') or 0:.4f}"
                      + (f", {len(last['problems'])} problem{'s' if len(last['problems']) != 1 else ''}"
                         if last.get("problems") else "") + ".")
         st.markdown(text)
         with st.container(horizontal=True, vertical_alignment="center", width="content"):
+            # Every client already refreshed today on Live: DataForSEO's numbers change every few weeks, so a second
+            # refresh the same day pays again for the same numbers. It needs a tick first.
+            today = date.today().isoformat()
+            done_today = live and bool(shown) and all(
+                (saved_history.get(c["id"]) or [{}])[-1].get("date") == today for c in shown)
+            if done_today:
+                st.checkbox("Again today", key="pj_again",
+                            help="Every client's numbers were already refreshed today. Tick to refresh them again.")
             st.button("Refresh numbers", key="pj_refresh", icon=":material/refresh:", on_click=refresh_now,
-                      args=(shown,), disabled=not shown,
-                      help=f"Domain rank, referring domains, organic traffic and keywords for every client now. "
-                           f"About ${cl.refresh_estimate(shown):.4f} on Live, free in Sandbox.")
+                      args=(shown,), disabled=not shown or (done_today and not st.session_state.get("pj_again")),
+                      help=(f"Already refreshed today. DataForSEO updates these numbers every few weeks, so "
+                            f"refreshing again today would cost about ${cl.refresh_estimate(shown):.4f} for the same "
+                            "numbers." if done_today else
+                            f"Domain rank, referring domains, organic traffic and keywords for every client now. "
+                            f"About ${cl.refresh_estimate(shown):.4f} on Live, free in Sandbox. The numbers are kept, "
+                            "so you only need this when you want newer ones."))
             with st.popover("Daily update", icon=":material/schedule:", key="pj_daily"):
                 st.markdown("Every day, for each client with the daily update on: a **rank check**. Every week: the "
                             "**domain numbers** and a **crawl** for the health score. Runs on Live.")
@@ -182,9 +211,7 @@ with ui.card("pj-toolbar"):
                                  hide_index=True, width="stretch", key="pj_runs",
                                  column_config={"Cost": st.column_config.NumberColumn(format="$%.4f", width="small")})
 ui.show_error("pj")
-if not live:
-    st.caption("Sandbox: rankings and domain numbers on this page are made-up samples from this session. Switch to "
-               "Live to see your clients' real numbers.")
+showing_note()
 
 if not clients:
     ui.empty_state(
