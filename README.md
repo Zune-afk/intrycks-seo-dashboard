@@ -217,20 +217,32 @@ Type a domain and press **Run audit**. Under **Sections to include**, tick what 
 
 1. Type a domain (or a start URL) and open **Crawl settings**.
 2. Choose how many pages to crawl and a crawl mode. Prices per 1,000 pages: Standard $0.15, With resources $0.45, JavaScript $1.50, Browser rendering $5.10. Optional: Lighthouse on the home page ($0.005), structured data checks, reading the sitemap, and spelling.
-3. Press **Start crawl**. Progress updates on its own every few seconds. **Stop crawl now** ends it early and builds the report from the pages crawled so far.
+   - **Crawl as**: DataForSEO's own crawler, or Googlebot (smartphone or desktop), to see what Google is served. Some sites and firewalls block crawlers that say they're Googlebot but don't come from Google, so such a crawl can come back empty.
+   - **Leave out URLs matching**: one pattern per line, `*` matches anything (for example `/author/*` or `*?replytocom=*`). Patterns that start with `/` are sent to the crawler as robots.txt rules, so those pages aren't crawled or charged; every pattern also keeps matching pages out of the report.
+   - **Page types left out of the content checks**: author, category, tag, date and paginated archives, search results and feeds are lists of other pages, so the title, description, heading, thin and duplicate content checks skip them. Pages kept out of search (noindex, blocked, or with a canonical pointing elsewhere) are skipped by those checks too.
+3. Press **Start crawl**. Progress updates on its own every few seconds. You can start crawls of other sites while one runs: each shows its own progress bar and **Stop** button (which builds the report from the pages crawled so far). Starting the same crawl twice is refused with a message.
 
-DataForSEO reserves the estimated cost when the crawl starts and refunds pages that aren't crawled. Opening the report is free, and every crawl is listed under **Your crawls** at the bottom of the page.
+DataForSEO reserves the cost of the whole page limit when a crawl starts and refunds the pages it didn't crawl. Once a crawl finishes, the dashboard shows what was charged (pages crawled at the mode's price, plus Lighthouse), with the reserved amount beside it. A crawl that comes back without any pages says why in plain words (DataForSEO's crawl status, such as a noindex header on the start page or a firewall), costs nothing, isn't counted in a client's health score, and has a **Retry this crawl** button.
+
+Every crawl is kept under **Your crawls** at the bottom of the page, with its health score and what it cost. Tick a row to open it. Opening a report is free.
+
+**Compare two crawls** (below Your crawls) picks a site and two of its crawls and lists every issue as new, fixed or still open, by finding and by URL. Findings the newer crawl didn't check (another mode or setting) are "not checked", not fixed. Comparing a JavaScript crawl with one without JavaScript also lists what only exists after JavaScript runs: text, internal links, canonicals, titles, H1s and descriptions that change, and pages found only when JavaScript ran.
 
 **The report**
-- **Health score**: the share of crawled pages with no Critical or High finding, the way Ahrefs scores site health. Medium and Low findings are listed but don't lower it. A site-wide Critical or High finding counts against the home page.
+- **Health score**: the share of crawled pages with no Critical or High finding, the way Ahrefs scores site health. Medium and Low findings are listed but don't lower it. A site-wide Critical or High finding counts against the home page. A broken link in the site template (on half the crawled pages or more, like a header icon) is one site-wide finding, **Broken links in the site template**, so it counts once instead of against every page.
 - **Category grades** (A to F) use the Intrycks rule within each category: start at 100 and deduct 15 (Critical), 8 (High), 3 (Medium) or 1 (Low) per finding, whatever the number of pages affected.
+- **Leave out of this report**: change the URL patterns, page types and the noindex rule on a finished report. The health score and findings update, and the choice is saved with the report.
+- **Evidence details**: each finding's evidence names what was found: the broken link's target, status and anchor text (and when it's a WordPress link by post id, like `?p=1007`, that it usually points to an unpublished post), the links to redirects and http pages, the images without alt text, the frame's address, the near-copy page, the structured data errors, the readability score. A report from before this was added shows a **Load evidence details** button (free, while DataForSEO keeps the crawl, 30 days).
 - **Priority table**: findings by severity, pages affected and an **Owner** column you can assign. Owners are saved with the audit and included in **Download action plan**.
-- **Finding cards**: What, Impact, and Where (full URLs with evidence such as the title text, status code or load time).
+- **Finding cards**: What, Impact, and Where (full URLs with evidence).
 - **What's working**: every check that ran and passed.
-- **Needs confirmation**: things to check by hand, such as pages blocked from indexing (often intentional) and anything the crawl settings didn't cover.
-- **Pages**: every crawled page with status, title, H1, word count, load time, size and issue count. Filter by any finding.
-- **Indexing and links**: broken links, redirect chains, and duplicate title and description groups.
-- **Performance**: Lighthouse scores and Core Web Vitals for the home page, plus load times across all pages.
+- **Needs confirmation**: things to check by hand, such as pages kept out of search (often intentional), pages left out of the content checks, and anything the crawl settings didn't cover.
+- **Pages**: every crawled page with status, page type, indexable or why not, title, H1, words, links in, click depth, load time, structured data types, canonical, whether it's in the sitemap and issue count. Pick more columns (first byte, size, OnPage score and others) under **Columns**, and filter by any finding.
+- **Indexing and links**: broken links grouped by where they point (pages linking, anchor text, followed or nofollow, and whether the link sits in the site template or the page's content), internal links to redirects, links to http pages, nofollowed internal links, **Links on a page** (every link on one page, free), pages kept out of search, the **sitemap against the crawl**, hreflang annotations, redirect chains, and duplicate title and description groups. DataForSEO doesn't say where on a page a link sits, so "site template" is worked out from how many pages carry it.
+- **Structured data**: pages with and without schema markup, the types used across the site, and each page's types, errors and warnings from DataForSEO's validator (stricter than Google's rich result rules).
+- **Performance**: Lighthouse scores and Core Web Vitals for the home page, plus load times across all pages. With resources crawls return 0 for the server's response time, so their first byte shows n/a, their load times leave out the server's response, and the slow page checks don't run.
+
+The sitemap and the frame addresses are read from the site itself, from your computer (free). Findings from the sitemap: listed URLs that don't return 200, listed URLs kept out of search, indexable pages missing from it, and listed URLs the crawl didn't reach (only when the page limit didn't end the crawl).
 
 ## Schema checker
 

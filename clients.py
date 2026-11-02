@@ -365,7 +365,7 @@ def crawls_for(domain, records=None):
     """Finished crawls of this domain (Live, saved), oldest first."""
     records = core.list_saved() if records is None else records
     domain = core.clean_domain(domain)
-    found = [r for r in records if r.get("module") == "technical" and r.get("report")
+    found = [r for r in records if r.get("module") == "technical" and r.get("report") and not ta.failed(r)
              and core.clean_domain((r.get("extra") or {}).get("domain")) == domain]
     return sorted(found, key=lambda r: r.get("created") or "")
 
@@ -373,11 +373,12 @@ def crawls_for(domain, records=None):
 def crawl_summary(record):
     """Health score and page counts of one finished crawl, counted the way Ahrefs' card counts them: crawled,
     redirects (3xx), broken (anything but 2xx and 3xx, failed loads included) and blocked by robots.txt."""
-    cache_key = (record.get("key"), (record.get("report") or {}).get("fetched"))
+    cache_key = (record.get("key"), (record.get("report") or {}).get("fetched"),
+                 (record.get("report") or {}).get("details"), json.dumps(ta.view_of(record), sort_keys=True))
     if cache_key in _HEALTH_CACHE:
         return _HEALTH_CACHE[cache_key]
     report = record.get("report") or {}
-    pages = [p for p in report.get("pages") or [] if p]
+    pages = ta.report_pages(record)
     findings, _ = ta.build_findings(record)
     codes = [p.get("status_code") or 0 for p in pages]
     summary = {"score": ta.health(findings, pages), "crawled": len(pages),

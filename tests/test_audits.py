@@ -119,34 +119,98 @@ for i in range(4):
 rec = at.session_state["record_ta"]
 same("TA crawl finished", rec["status"], "finished")
 same("TA report parts", (sorted(rec["report"].keys()), rec["report"]["notes"]), (
-    ["broken_links", "dup_desc", "dup_titles", "fetched", "lighthouse", "non_indexable", "notes", "pages", "redirects",
+    ["broken_links", "details", "dup_desc", "dup_titles", "fetched", "hreflang_links", "http_links", "lighthouse",
+     "nofollow_links", "non_indexable", "notes", "page_details", "pages", "redirect_links", "redirects", "sitemap",
      "summary"], []))
 tiles = re.findall(r'tile-label">([^<]+)</div><div class="tile-value"[^>]*>([^<]+)', md(at))
-# Worked out by hand in test_rules.py: 19 of 30 pages have no Critical or High finding, so 63
-same("TA score tiles", tiles[:7], [("Health score", "63"), ("Critical", "2"), ("High", "7"), ("Medium", "13"),
-                                   ("Low", "12"), ("OnPage score", "87"), ("Mobile performance", "58")])
-has("TA health score explained on its tile", md(at), "19 of 30 pages with no Critical or High issue")
+# Worked out by hand in test_rules.py: 20 of 30 pages have no Critical or High finding, so 67. The sitemap adds
+# two Medium and two Low findings to the 2 Critical, 6 High, 14 Medium and 14 Low found there.
+same("TA score tiles", tiles[:7], [("Health score", "67"), ("Critical", "2"), ("High", "6"), ("Medium", "16"),
+                                   ("Low", "16"), ("OnPage score", "87"), ("Mobile performance", "58")])
+has("TA health score explained on its tile", md(at), "20 of 30 pages with no Critical or High issue")
+has("TA cost line in Sandbox", md(at), "Sandbox sample data, free.")
 same("TA category grades", re.findall(r'cat-name">([^<]+)</div><div class="cat-sub">([^<]+)', md(at)), [
     ("Site-wide setup", "99 / 100, 1 finding"), ("Status codes and redirects", "80 / 100, 4 findings"),
-    ("Indexing and canonicals", "88 / 100, 3 findings"), ("Titles and metadata", "64 / 100, 9 findings"),
-    ("Content", "81 / 100, 3 findings"), ("Links", "89 / 100, 2 findings"), ("Images", "97 / 100, 1 finding"),
-    ("Performance", "76 / 100, 7 findings"), ("Security", "91 / 100, 2 findings"), ("HTML and URLs", "98 / 100, 2 findings")])
-same("TA tabs", [t.label for t in at.tabs][:6], ["Findings (34)", "What's working (31)", "Needs confirmation", "Pages (30)",
-                                                 "Indexing and links", "Performance"])
+    ("Indexing and canonicals", "80 / 100, 7 findings"), ("Titles and metadata", "63 / 100, 10 findings"),
+    ("Content", "89 / 100, 2 findings"), ("Links", "89 / 100, 2 findings"), ("Images", "97 / 100, 1 finding"),
+    ("Structured data", "96 / 100, 2 findings"), ("Performance", "76 / 100, 7 findings"),
+    ("Security", "91 / 100, 2 findings"), ("HTML and URLs", "98 / 100, 2 findings")])
+same("TA tabs", [t.label for t in at.tabs][:7], ["Findings (40)", "What's working (33)", "Needs confirmation", "Pages (30)",
+                                                 "Indexing and links", "Structured data", "Performance"])
 cards = [e.label for e in at.expander if "-badge[" in e.label]
-same("TA finding cards", len(cards), 34)
+same("TA finding cards", len(cards), 40)
 same("TA cards sorted by severity, then pages affected", cards[:3], [
     ":red-badge[Critical] Pages returning 4xx errors, 1 page", ":red-badge[Critical] Missing title tags, 1 page",
     ":orange-badge[High] Pages with broken links, 3 pages"])
+# each card has a Where and evidence table, in the order of the cards
+titles = [re.sub(r"^:[a-z]+-badge\[[A-Za-z]+\] (.*), [^,]+$", r"\1", c) for c in cards]
+evidence = dict(zip(titles, [d.value for d in at.dataframe if list(d.value.columns) == ["URL", "Evidence"]]))
+same("TA evidence in the alt text card: images without alt, from each page's image list",
+     list(evidence["Images without alt text"]["Evidence"])[-1],
+     f"3 of 14 images have no alt text: {SITE}/img/gallery-0.jpg, {SITE}/img/gallery-1.jpg, {SITE}/img/gallery-2.jpg")
+same("TA evidence in the frames card: the frame's address, read from the page", list(
+    evidence["Frames or iframes"]["Evidence"]), ["Frame: " + HTTPS + "www.google.com/maps/embed?pb=1"])
+same("TA evidence in the structured data card", list(evidence["Structured data with errors"]["Evidence"]),
+     ["Dentist > telephone: missing field 'telephone'"] * 2)
 same("TA needs confirmation", re.findall(r"\*\*([^*]+)\.\*\*", " ".join(m.value for m in at.markdown)),
-     ["Pages blocked from indexing"])
-same("TA what's working", len(re.findall(r'class="tag ok"', md(at))), 31)
-# page filter: all pages, plus one option per page-level finding (34 minus 4 site-wide and 3 Lighthouse)
+     ["Pages kept out of search", "Pages left out of the content checks", "No hreflang annotations"])
+same("TA what's working", len(re.findall(r'class="tag ok"', md(at))), 33)
+# page filter: all pages, plus one option per page-level finding (40 minus 4 site-wide and 3 Lighthouse)
 sel = [s for s in at.selectbox if s.key and s.key.endswith("-pagefilter")][0]
-same("TA page filter options", len(sel.options), 28)
+same("TA page filter options", len(sel.options), 34)
 sel.set_value("Missing title tags").run(); ok(at, "page filter")
-pages = [d.value for d in at.dataframe if list(d.value.columns)[:3] == ["URL", "Status", "Title"]][0]
+pages = [d.value for d in at.dataframe if "Indexable" in d.value.columns][0]
 same("TA pages with a missing title", list(pages["URL"]), [SITE + "/faq/"])
+same("TA pages table columns", list(pages.columns), ["URL", "Status", "Type", "Indexable", "Title", "H1", "Words",
+                                                     "Links in", "Click depth", "Load time (s)", "Schema", "Canonical",
+                                                     "Issues", "In sitemap"])
+same("TA the page's indexability, canonical, structured data and sitemap", pages.iloc[0][
+    ["Indexable", "Canonical", "Schema", "In sitemap"]].tolist(), ["Yes", "None", "WebPage", "Yes"])
+broken = [d.value for d in at.dataframe if "Pages linking" in d.value.columns][0]  # the first: broken links
+same("TA broken links grouped by where they point", list(zip(broken["Links to"], broken["Pages linking"], broken["Where"])),
+     [(SITE + "/old-offer/", 2, "Page content"), (HTTPS + "partner-insurer.com/plans", 1, "Page content")])
+same("TA blocked pages are in the Indexing and links tab, as the note says",
+     len([d.value for d in at.dataframe if list(d.value.columns) == ["URL", "Reason"]][0]), 3)
+# 27 listed in 3 files, all crawled but /sedation-dentistry/; indexable pages that aren't listed: /careers/,
+# /privacy-policy/ and /sitemap/ (/blog/page/2/ is a paginated list, left out)
+same("TA sitemap against the crawl", [(m.label, m.value) for m in at.metric
+                                      if m.label in ("URLs in the sitemap", "Of those, crawled", "Indexable pages not in it",
+                                                     "Sitemap files")],
+     [("URLs in the sitemap", "27"), ("Of those, crawled", "26"), ("Indexable pages not in it", "3"), ("Sitemap files", "3")])
+# 28 pages load (30 minus the 404 and the redirect); /contact/, /thank-you/, /gallery/ and /privacy-policy/ have none
+same("TA structured data tab", [(m.label, m.value) for m in at.metric if m.label in (
+    "Pages with structured data", "Pages without any", "Pages with validator errors")],
+     [("Pages with structured data", "24 of 28"), ("Pages without any", "4"), ("Pages with validator errors", "2")])
+
+# Leave the blog out of the report: 25 pages, 16 of them clean (worked out in test_rules.py)
+at.text_area(key=f"ta-{rec['key']}-view-exclude").input("/blog/*")
+at.button(key=f"FormSubmitter:ta-{rec['key']}-view-form-Apply").click().run(); ok(at, "leave out")
+tiles = dict(re.findall(r'tile-label">([^<]+)</div><div class="tile-value"[^>]*>([^<]+)', md(at)))
+same("TA health without the blog", tiles["Health score"], "64")
+has("TA and the pattern is named", " ".join(m.value for m in at.markdown),
+    "5 crawled pages match /blog/* and aren't in this report.")
+at.text_area(key=f"ta-{rec['key']}-view-exclude").input("")
+at.button(key=f"FormSubmitter:ta-{rec['key']}-view-form-Apply").click().run(); ok(at, "back")
+
+# Crawls side by side: the same crawl again is refused while it runs
+at.text_input(key="ta_target").input("client.com")
+at.button(key="FormSubmitter:ta_form-Start crawl").click().run(); ok(at, "second crawl")
+second = at.session_state["record_ta"]
+at.button(key="FormSubmitter:ta_form-Start crawl").click().run(); ok(at, "same again")
+has("TA the same crawl isn't started twice", " ".join(e.value for e in at.error),
+    "A With resources crawl of client.com is already running.")
+listed = [d for d in at.dataframe if d.key == "ta-crawls"][0].value
+same("TA two crawls in the list, one running", list(zip(listed["Site"], listed["Status"])),
+     [("client.com", "Crawling"), ("client.com", "Finished")])
+for i in range(4):
+    at.run(); ok(at, f"second poll {i}")
+    if at.session_state["record_ta"]["status"] == "finished":
+        break
+same("TA second crawl finished", (at.session_state["record_ta"]["key"], at.session_state["record_ta"]["status"]),
+     (second["key"], "finished"))
+same("TA compare: the sample data is the same both times, so nothing is new or fixed",
+     re.findall(r'tile-label">(New issues|Fixed)</div><div class="tile-value"[^>]*>([^<]+)', md(at)),
+     [("New issues", "0"), ("Fixed", "0")])
 # library
 at.switch_page("views/saved.py"); at.run(); ok(at, "saved")
 same("Sandbox reports aren't saved", [d.value.shape for d in at.dataframe if d.key == "saved-table"], [])

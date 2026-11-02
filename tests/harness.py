@@ -53,6 +53,8 @@ def route(url, payload):
         return FAIL[path]
     if url in FS.PAGES or url in FS.REDIRECTS:
         return PageResp(url)
+    if url in FA.WEB:
+        return FA.WebResp(url)
     if path.startswith("/projects/api/v3/"):
         if path.startswith("/projects/api/v3/me.json"): return Resp({"person": {"id": 1, "firstName": "Zun", "lastName": "Nurain"}})
         if path.startswith("/projects/api/v3/people.json"):
@@ -127,7 +129,11 @@ def route(url, payload):
     if path.endswith("user_data"): return Resp(F.USER)
     if "/on_page/task_post" in path:
         SUMMARY_CALLS["n"] = 0
-        return Resp(FA.TASK_POST)
+        SUMMARY_CALLS["posts"] = SUMMARY_CALLS.get("posts", 0) + 1
+        reply = json.loads(json.dumps(FA.TASK_POST))
+        if SUMMARY_CALLS["posts"] > 1:  # each crawl gets its own id, the first one the sample's
+            reply["tasks"][0]["id"] += f"-{SUMMARY_CALLS['posts']}"
+        return Resp(reply)
     if "/on_page/summary/" in path:
         SUMMARY_CALLS["n"] += 1
         n = SUMMARY_CALLS["n"]
@@ -137,7 +143,15 @@ def route(url, payload):
         return Resp(FA.DUP_TITLES if payload[0]["type"] == "duplicate_title" else FA.DUP_DESC)
     if "/on_page/redirect_chains" in path: return Resp(FA.REDIRECTS)
     if "/on_page/non_indexable" in path: return Resp(FA.NON_INDEX)
-    if "/on_page/links" in path: return Resp(FA.BROKEN)
+    if "/on_page/links" in path:
+        wanted = json.dumps(payload[0].get("filters"))
+        if "is_broken" in wanted: return Resp(FA.BROKEN)
+        if "page_to_status_code" in wanted: return Resp(FA.REDIRECT_LINKS)
+        if "page_to_scheme" in wanted: return Resp(FA.HTTP_LINKS)
+        return Resp(FA.NO_LINKS)  # nofollowed internal links and hreflang: none on the sample site
+    if "/on_page/resources" in path: return Resp(FA.resources(payload[0]["url"]))
+    if "/on_page/duplicate_content" in path: return Resp(FA.duplicates(payload[0]["url"]))
+    if "/on_page/microdata" in path: return Resp(FA.microdata(payload[0]["url"]))
     if "/on_page/lighthouse/live" in path: return Resp(FA.LIGHTHOUSE)
     if "/on_page/force_stop" in path: return Resp(F.ok([], cost=0))
     if "historical_rank_overview" in path: return Resp(FA.HISTORY)

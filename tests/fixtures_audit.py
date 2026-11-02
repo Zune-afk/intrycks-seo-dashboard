@@ -113,9 +113,16 @@ def page(i, path):
               "no_content_encoding": False, "is_http": False, "flash": False, "no_doctype": False, "deprecated_html_tags": False,
               "frame": path == "/contact/", "no_favicon": False, "no_encoding_meta_tag": False,
               "seo_friendly_url": path != "/blog/page/2/"}
+    score = 100 - sum(1 for v in checks.values() if v) * 3
+    # structured data: none on four pages, validator errors on two
+    checks["has_micromarkup"] = path not in ("/contact/", "/thank-you/", "/gallery/", "/privacy-policy/")
+    checks["has_micromarkup_errors"] = path in ("/", "/services/crowns/")
+    social = {} if path == "/faq/" else {"og:title": title, "og:description": "Gentle family dentistry in St Louis Park."}
+    if path not in ("/faq/", "/gallery/"):
+        social["og:image"] = SITE + "/og.jpg"
     return {"resource_type": "html", "status_code": status, "location": SITE + "/" if status == 301 else None, "url": url,
             "size": 1_400_000 if path == "/gallery/" else 62000 + i * 900, "click_depth": path.count("/") - 1,
-            "onpage_score": 100 - sum(1 for v in checks.values() if v) * 3, "checks": checks,
+            "onpage_score": score, "checks": checks,
             "broken_links": path in ("/blog/", "/services/", "/insurance/"), "broken_resources": False,
             "duplicate_title": path in ("/contact/", "/about/"), "duplicate_description": path in ("/services/crowns/", "/services/cleanings/"),
             "duplicate_content": path == "/blog/page/2/", "url_length": len(url),
@@ -124,6 +131,7 @@ def page(i, path):
                      "htags": {"h1": [] if checks["no_h1_tag"] else (["Teeth Whitening", "Book a whitening visit"] if path == "/teeth-whitening/" else [path.strip("/").replace("-", " ").title() or "Client Dental"])},
                      "internal_links_count": 40, "inbound_links_count": 0 if path == "/careers/" else 12, "images_count": 14 if path == "/gallery/" else 4,
                      "render_blocking_scripts_count": 3, "render_blocking_stylesheets_count": 2,
+                     "social_media_tags": social,
                      "content": {"plain_text_word_count": 90 if checks["low_character_count"] else 640}},
             "page_timing": {"duration_time": 4200 if checks["high_loading_time"] else 900 + i * 40, "waiting_time": 1900 if checks["high_waiting_time"] else 210 + i * 5}}
 
@@ -137,9 +145,80 @@ REDIRECTS = ok([{"items": [{"is_redirect_loop": False, "chain": [
 NON_INDEX = ok([{"items": [{"url": SITE + "/thank-you/", "reason": "meta_tag"}, {"url": SITE + "/wp-admin/", "reason": "robots_txt"},
                            {"url": SITE + "/cart/", "reason": "http_header"}]}], cost=0)
 BROKEN = ok([{"items": [
-    {"type": "anchor", "link_from": SITE + "/blog/", "link_to": SITE + "/old-offer/", "page_to_status_code": 404, "direction": "internal"},
-    {"type": "anchor", "link_from": SITE + "/services/", "link_to": SITE + "/old-offer/", "page_to_status_code": 404, "direction": "internal"},
-    {"type": "anchor", "link_from": SITE + "/insurance/", "link_to": HTTPS + "partner-insurer.com/plans", "page_to_status_code": 410, "direction": "external"}]}], cost=0)
+    {"type": "anchor", "link_from": SITE + "/blog/", "link_to": SITE + "/old-offer/", "page_to_status_code": 404, "direction": "internal",
+     "text": "Spring offer", "dofollow": True},
+    {"type": "anchor", "link_from": SITE + "/services/", "link_to": SITE + "/old-offer/", "page_to_status_code": 404, "direction": "internal",
+     "text": "Spring offer", "dofollow": True},
+    {"type": "anchor", "link_from": SITE + "/insurance/", "link_to": HTTPS + "partner-insurer.com/plans", "page_to_status_code": 410, "direction": "external",
+     "text": "Partner plans", "dofollow": False, "link_attribute": ["nofollow"]}]}], cost=0)
+# Links to redirects and to http pages (the pages flagged has_links_to_redirects and https_to_http_links)
+REDIRECT_LINKS = ok([{"items": [
+    {"type": "anchor", "link_from": SITE + "/", "link_to": SITE + "/specials/", "page_to_status_code": 301, "direction": "internal",
+     "text": "Specials", "dofollow": True},
+    {"type": "anchor", "link_from": SITE + "/blog/", "link_to": SITE + "/specials/", "page_to_status_code": 301, "direction": "internal",
+     "text": "This month's specials", "dofollow": True}]}], cost=0)
+HTTP_LINKS = ok([{"items": [
+    {"type": "anchor", "link_from": SITE + "/insurance/", "link_to": "http:" + "/" * 2 + "partner-insurer.com/claims",
+     "page_to_status_code": 200, "direction": "external", "text": "Claim form", "dofollow": True}]}], cost=0)
+NO_LINKS = ok([{"items": []}], cost=0)
+
+
+def resources(url):
+    """The images on a page flagged for missing alt text: one missing on each, three on the gallery."""
+    count, missing = (14, 3) if url.endswith("/gallery/") else (4, 1)
+    items = [{"resource_type": "image", "url": f"{SITE}/img/{url.rstrip('/').rsplit('/', 1)[-1] or 'home'}-{n}.jpg",
+              "status_code": 200, "meta": {"alternative_text": "" if n < missing else f"Photo {n}"}} for n in range(count)]
+    items.append({"resource_type": "stylesheet", "url": SITE + "/style.css", "status_code": 200, "meta": {}})
+    return ok([{"items": items}], cost=0)
+
+
+def duplicates(url):
+    return ok([{"items": [{"url": url, "total_count": 1, "pages": [{"similarity": 9, "page": [{"url": SITE + "/blog/"}]}]}]}], cost=0)
+
+
+def microdata(url):
+    """Every page with markup has a WebPage; the home page and Crowns have a Dentist missing its telephone."""
+    if url in (SITE + "/", SITE + "/services/crowns/"):
+        items = [{"type": "json_ld", "inspection_info": {"types": [HTTPS + "schema.org/Dentist"], "fields": [
+            {"name": "telephone", "types": ["Text"], "value": None,
+             "test_results": [{"level": "error", "message": "missing field 'telephone'"}]},
+            {"name": "image", "types": ["URL"], "value": None,
+             "test_results": [{"level": "warning", "message": "missing field 'image'"}]}]}}]
+    else:
+        items = [{"type": "json_ld", "inspection_info": {"types": [HTTPS + "schema.org/WebPage"], "fields": []}}]
+    return ok([{"crawl_progress": "finished", "items": items}], cost=0)
+
+
+# The site itself, read from this PC: robots.txt, the sitemap index and its two sitemaps, and the contact page
+# (its frame is a Google map). The sitemaps list 27 addresses: 4xx /old-offer/, the /specials/ redirect, the noindex
+# /thank-you/ and /sedation-dentistry/, which the crawl never reached; /careers/, /blog/page/2/, /privacy-policy/
+# and /sitemap/ were crawled but aren't listed.
+def urlset(paths):
+    return ('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="' + "http:" + "/" * 2 + 'www.sitemaps.org/schemas/sitemap/0.9">'
+            + "".join(f"<url><loc>{SITE}{p}</loc></url>" for p in paths) + "</urlset>")
+
+
+SITEMAP_PAGES = ["/", "/teeth-whitening/", "/emergency-dentist/", "/dental-implants/", "/invisalign/", "/contact/", "/about/",
+                 "/pricing/", "/services/", "/services/cleanings/", "/services/crowns/", "/services/veneers/", "/new-patients/",
+                 "/insurance/", "/team/dr-smith/", "/team/dr-lee/", "/old-offer/", "/specials/", "/thank-you/", "/gallery/",
+                 "/faq/", "/reviews/", "/sedation-dentistry/"]
+SITEMAP_POSTS = ["/blog/", "/blog/how-long-does-whitening-last/", "/blog/is-whitening-safe/", "/blog/braces-vs-invisalign/"]
+WEB = {
+    SITE + "/robots.txt": "User-agent: *\nDisallow: /wp-admin/\nSitemap: " + SITE + "/sitemap_index.xml\n",
+    SITE + "/sitemap_index.xml": ('<?xml version="1.0" encoding="UTF-8"?><sitemapindex>'
+                                  f"<sitemap><loc>{SITE}/page-sitemap.xml</loc></sitemap>"
+                                  f"<sitemap><loc>{SITE}/post-sitemap.xml</loc></sitemap></sitemapindex>"),
+    SITE + "/page-sitemap.xml": urlset(SITEMAP_PAGES),
+    SITE + "/post-sitemap.xml": urlset(SITEMAP_POSTS),
+    SITE + "/contact/": ('<html><body><h2>Find us</h2><iframe src="' + HTTPS + 'www.google.com/maps/embed?pb=1" '
+                         'width="600"></iframe></body></html>'),
+}
+
+
+class WebResp:
+    def __init__(self, url):
+        self.url, self.status_code, self.headers = url, 200, {}
+        self.content = WEB[url].encode("utf-8")
 LIGHTHOUSE = ok([{"requestedUrl": SITE + "/", "finalUrl": SITE + "/",
                   "categories": {"performance": {"score": 0.58}, "accessibility": {"score": 0.91}, "best-practices": {"score": 0.96}, "seo": {"score": 0.92}},
                   "audits": {"largest-contentful-paint": {"numericValue": 3900}, "cumulative-layout-shift": {"numericValue": 0.04},

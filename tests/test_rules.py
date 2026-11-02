@@ -99,29 +99,44 @@ same("site-wide findings point at the home page", urls("soft_404"), [SITE + "/"]
 same("Lighthouse findings (score 58, LCP 3.9 s, TBT 420 ms; CLS 0.04 passes)",
      sorted((f["id"], f["severity"]) for f in findings if f["id"].startswith("lh_")),
      [("lh_lcp", "Medium"), ("lh_performance", "Medium"), ("lh_tbt", "Medium")])
+# Left out of the content checks: /thank-you/ (noindex) and /blog/page/2/ (a paginated list), so /blog/page/2/'s
+# duplicate content (High), missing description and short title no longer count, and /thank-you/ isn't thin
+same("pages left out of the content checks", ta.context(crawl)["skip"],
+     {SITE + "/thank-you/": "Kept out of search: noindex tag", SITE + "/blog/page/2/": "Paginated list"})
+same("thin pages, without the noindex thank-you page", urls("thin_content"), sorted([SITE + "/contact/", SITE + "/gallery/"]))
+same("missing descriptions, without the paginated list", urls("no_description"),
+     sorted([SITE + "/faq/", SITE + "/gallery/", SITE + "/team/dr-lee/"]))
+same("duplicate content on a paginated list isn't a finding", "duplicate_content" in by_id, False)
+same("Open Graph: /faq/ has none, /gallery/ no image", [(a["URL"], a["Evidence"]) for a in by_id["og_tags"]["affected"]],
+     [(SITE + "/gallery/", "No og:image"), (SITE + "/faq/", "No og:title, og:description, og:image")])
+same("structured data errors on the home page and Crowns", urls("schema_errors"), [SITE + "/", SITE + "/services/crowns/"])
+same("no structured data: /contact/, /gallery/, /privacy-policy/ (/thank-you/ is left out)", urls("no_schema"),
+     sorted([SITE + "/contact/", SITE + "/gallery/", SITE + "/privacy-policy/"]))
 same("findings per severity", {s: len([f for f in findings if f["severity"] == s]) for s in ta.SEVERITY_ORDER},
-     {"Critical": 2, "High": 7, "Medium": 13, "Low": 12})
-same("checks that ran and passed", len(passed), 31)
+     {"Critical": 2, "High": 6, "Medium": 14, "Low": 14})
+# 31 as before, plus duplicate content and the broken links in the site template (none on the sample site)
+same("checks that ran and passed", len(passed), 33)
 same("category scores and finding counts", {c["Category"]: (c["Score"], c["Findings"])
                                             for c in ta.category_scores(findings, passed)}, {
     "Site-wide setup": (99, 1),             # site loads on its bare IP address (Low)
     "Status codes and redirects": (80, 4),  # 4xx (Critical), soft 404 (Medium), redirecting URL and links to it (Low)
     "Indexing and canonicals": (88, 3),     # canonical to a redirect (High), orphan (Medium), missing canonical (Low)
-    "Titles and metadata": (64, 9),         # 15 + 8 + 3 + 3 + 3 + 1 + 1 + 1 + 1 = 36 points
-    "Content": (81, 3),                     # duplicate content and lorem ipsum (High), thin pages (Medium)
+    "Titles and metadata": (63, 10),        # 15 + 8 + 3 + 3 + 3 + 1 + 1 + 1 + 1 + 1 (Open Graph) = 37 points
+    "Content": (89, 2),                     # lorem ipsum (High), thin pages (Medium)
     "Links": (89, 2),                       # broken links (High), https pages linking to http (Medium)
     "Images": (97, 1),                      # images without alt text (Medium)
+    "Structured data": (96, 2),             # validator errors (Medium), pages without markup (Low)
     "Performance": (76, 7),                 # slow pages (High), 5 Medium, render-blocking files (Low)
     "Security": (91, 2),                    # SSL expiring within 30 days (High), server software visible (Low)
     "HTML and URLs": (98, 2),               # frames, unfriendly URL (Low)
 })
-same("category points still follow the Intrycks rule: 137 deducted, floored at 0", ta.score(findings), 0)
+same("category points still follow the Intrycks rule: 134 deducted, floored at 0", ta.score(findings), 0)
 # Pages with a Critical or High finding: /old-offer/ (4xx), /faq/ (no title), /about/ and /contact/ (duplicate title),
-# /blog/, /services/ and /insurance/ (broken links), / and /gallery/ (slow, and /gallery/ canonical to a redirect),
-# /blog/page/2/ (duplicate content) and /services/veneers/ (lorem ipsum): 11 of 30
+# /blog/, /services/ and /insurance/ (broken links), / and /gallery/ (slow, and /gallery/ canonical to a redirect)
+# and /services/veneers/ (lorem ipsum): 10 of 30
 crawled_pages = crawl["report"]["pages"]
 same("health score: share of pages with no Critical or High finding",
-     (ta.page_health(findings, crawled_pages), ta.health(findings, crawled_pages)), ((19, 30), 63))
+     (ta.page_health(findings, crawled_pages), ta.health(findings, crawled_pages)), ((20, 30), 67))
 home, a, b = ({"url": f"{SITE}{path}"} for path in ("/", "/a/", "/b/"))
 same("only Medium and Low findings: full health", ta.health([finding("Medium"), finding("Low")], [home, a]), 100)
 same("a site-wide High finding counts against the home page",
@@ -129,7 +144,14 @@ same("a site-wide High finding counts against the home page",
 same("a finding on a page that wasn't crawled doesn't count",
      ta.health([{"severity": "Critical", "affected": [{"URL": SITE + "/elsewhere/"}]}], [home, a]), 100)
 same("nothing crawled: no score", ta.health([], []), None)
-same("needs confirmation", [t for t, _ in ta.needs_confirmation(crawl)], ["Pages blocked from indexing"])
+same("needs confirmation", [t for t, _ in ta.needs_confirmation(crawl)],
+     ["Pages kept out of search", "Pages left out of the content checks", "Evidence details not loaded"])
+has("the blocked list's place is named right", dict(ta.needs_confirmation(crawl))["Pages kept out of search"],
+    "3 URLs are blocked by robots.txt, a noindex tag or a header. These are often intentional (thank-you pages, filters, "
+    "admin areas). The list is in the Indexing and links tab.")
+has("and what's left out of the content checks is counted", dict(ta.needs_confirmation(crawl))[
+    "Pages left out of the content checks"], "2 pages aren't checked for titles, descriptions, headings, thin or "
+    "duplicate content: 1 kept out of search, 1 paginated list.")
 
 standard = {**crawl, "extra": {**crawl["extra"], "settings": {**crawl["extra"]["settings"], "mode": "Standard",
                                                               "lighthouse": False}}}
@@ -138,7 +160,8 @@ same("broken images only checked when resources are loaded", "broken_resources" 
 same("LCP and CLS only checked in Browser rendering mode", {"slow_lcp", "high_cls"} & checked, set())
 same("spelling only checked when turned on", "misspelling" in checked, False)
 same("needs confirmation, Standard crawl without Lighthouse", [t for t, _ in ta.needs_confirmation(standard)],
-     ["Pages blocked from indexing", "Core Web Vitals not measured", "Images, scripts and stylesheets not loaded"])
+     ["Pages kept out of search", "Pages left out of the content checks", "Core Web Vitals not measured",
+      "Images, scripts and stylesheets not loaded", "Evidence details not loaded"])
 near("estimate: 200 pages with resources plus Lighthouse", ta.estimate(200, "With resources", True), 0.095, 1e-9)
 near("estimate: 100 pages, Standard", ta.estimate(100, "Standard", False), 0.015, 1e-9)
 
@@ -146,6 +169,178 @@ for spec in ta.PAGE_FINDINGS:
     identifies_only(spec["id"], " ".join((spec["title"], spec["what"], spec["impact"])))
 for f in findings + passed:
     identifies_only(f["id"], " ".join((f["title"], f["what"], f["impact"])))
+
+# ---- Evidence from the crawl's link lists
+same("broken links: where each points, its status and anchor text", [(a["URL"], a["Evidence"]) for a in
+                                                                     by_id["broken_links"]["affected"]],
+     [(SITE + "/blog/", SITE + "/old-offer/ (404), “Spring offer”"),
+      (SITE + "/services/", SITE + "/old-offer/ (404), “Spring offer”"),
+      (SITE + "/insurance/", HTTPS + "partner-insurer.com/plans (410), “Partner plans”, nofollow")])
+same("duplicate titles name the page they share it with", [a["Evidence"] for a in by_id["duplicate_title"]["affected"]],
+     ['"Contact" (7 chars); shared with ' + SITE + "/about/", '"Contact" (7 chars); shared with ' + SITE + "/contact/"])
+same("orphan evidence", by_id["orphan"]["affected"][0]["Evidence"],
+     "No internal links point here; found without a link from a crawled page")
+same("without the image lists, alt text evidence says what it knows",
+     [a["Evidence"] for a in by_id["no_image_alt"]["affected"] if a["URL"] == SITE + "/gallery/"],
+     ["At least one of the 14 images has no alt text (the crawl didn't list which)"])
+details = {**crawl, "report": {**crawl["report"], "page_details": {
+    SITE + "/gallery/": {"resources": {"images": 14, "missing_alt": [SITE + "/g1.jpg", SITE + "/g2.jpg", SITE + "/g3.jpg",
+                                                                     SITE + "/g4.jpg"], "missing_alt_count": 4}},
+    SITE + "/contact/": {"frames": [HTTPS + "www.google.com/maps/embed?pb=1"]}}}}
+dby = {f["id"]: f for f in ta.build_findings(details)[0]}
+same("with them, it counts the images without alt", [a["Evidence"] for a in dby["no_image_alt"]["affected"]
+                                                     if a["URL"] == SITE + "/gallery/"],
+     [f"4 of 14 images have no alt text: {SITE}/g1.jpg, {SITE}/g2.jpg, {SITE}/g3.jpg and 1 more"])
+same("frames are named from the page's code", dby["frames"]["affected"][0]["Evidence"],
+     "Frame: " + HTTPS + "www.google.com/maps/embed?pb=1")
+
+# ---- Broken links in the site template count once. Ten pages all link to /pages/compare (404), /p3/ also links
+# to an unpublished post, and /p10/ is flagged by DataForSEO but its links weren't in the (cut) list.
+
+
+def tpage(path, depth=1, **extra):
+    return {"resource_type": "html", "status_code": 200, "url": SITE + path, "click_depth": depth, "checks": {},
+            "meta": {}, **extra}
+
+
+paths = ["/"] + [f"/p{n}/" for n in range(1, 10)]
+template_crawl = {"key": "t", "mode": "sandbox", "extra": {"domain": "client.com", "settings": {"pages": 20, "mode": "Standard"}},
+                  "report": {"summary": {}, "pages": [tpage(p, 0 if p == "/" else 1, broken_links=True)
+                                                      for p in paths + ["/p10/"]],
+                             "broken_links": [{"type": "anchor", "link_from": SITE + p, "link_to": SITE + "/pages/compare",
+                                               "page_to_status_code": 404, "text": "View compare"} for p in paths]
+                             + [{"type": "anchor", "link_from": SITE + "/p3/", "link_to": SITE + "/?p=1007",
+                                 "page_to_status_code": 404, "text": "Smile Makeover"}]}}
+tf, tp = ta.build_findings(template_crawl)
+tby = {f["id"]: f for f in tf}
+same("a broken link on 10 of 11 pages is one site-wide finding", [(a["URL"], a["Evidence"]) for a in
+                                                                  tby["template_broken_links"]["affected"]],
+     [(SITE + "/pages/compare", "Status 404, “View compare”, linked from 10 of 11 crawled pages")])
+same("each page lists only its own broken links", [(a["URL"], a["Evidence"]) for a in tby["broken_links"]["affected"]],
+     [(SITE + "/p3/", SITE + "/?p=1007 (404), “Smile Makeover” (a WordPress link by post id, usually to an "
+                       "unpublished or deleted post)"),
+      (SITE + "/p10/", "The crawl's broken link list didn't include this page's links")])
+# Unhealthy: the home page (the template finding), /p3/ and /p10/: 8 of 11
+same("the template issue counts against the home page only", ta.page_health(tf, ta.report_pages(template_crawl)), (8, 11))
+identifies_only("template_broken_links", " ".join(tby["template_broken_links"][k] for k in ("title", "what", "impact")))
+
+# ---- Page types, exclude patterns and the crawler's robots rules
+same("page types from the address", [ta.page_type(SITE + p) for p in [
+    "/", "/author/zun/", "/category/news/", "/blog/tag/whitening/", "/product-category/beef/", "/collections/all/",
+    "/collections/all/products/beef-box", "/blog/page/3/", "/2024/05/", "/?s=teeth", "/feed/", "/blogs/news/spring",
+    "/about/"]],
+     ["Home page", "Author archive", "Category archive", "Tag archive", "Shop category", "Shop category", "Product",
+      "Paginated list", "Date archive", "Search results", "Feed", "Blog post", "Page"])
+same("exclude patterns with wildcards", [ta.excluded(SITE + u, ["/author/*", "*?replytocom=*"])
+                                         for u in ("/author/zun/", "/blog/x/?replytocom=5", "/about/")], [True, True, False])
+same("patterns typed one per line or with commas", ta.clean_patterns(" /author/*\n\n/tag/, /author/* "), ["/author/*", "/tag/"])
+same("path patterns become robots.txt rules, so the crawler skips them",
+     ta.robots_rules(["/author/*", "*?replytocom=*", SITE + "/tag/"]), "User-agent: *\nDisallow: /author/*\nDisallow: /tag/")
+blogless = {**crawl, "view": {"exclude": ["/blog/*"]}}
+bf, _ = ta.build_findings(blogless)
+# 25 pages without the five under /blog/; unhealthy: /old-offer/, /faq/, /about/, /contact/, /services/, /insurance/,
+# /, /gallery/ and /services/veneers/: 16 of 25
+same("excluded pages leave the whole report", (len(ta.report_pages(blogless)), ta.page_health(bf, ta.report_pages(blogless))),
+     (25, (16, 25)))
+same("and their links", sorted(a["URL"] for a in {f["id"]: f for f in bf}["broken_links"]["affected"]),
+     [SITE + "/insurance/", SITE + "/services/"])
+
+# ---- What a crawl was charged, and crawls that came back empty
+older = {"mode": "sandbox", "cost": 0.38, "extra": {"settings": {"pages": 250, "mode": "JavaScript", "lighthouse": True}},
+         "report": {"summary": {"crawl_status": {"pages_crawled": 75}}, "pages": [], "lighthouse": {"finalUrl": SITE}}}
+same("charged: 75 JavaScript pages at $0.0015, plus $0.005 for Lighthouse", ta.charged(older), 0.1175)
+same("an older record keeps what was reserved beside what was charged", (ta.settle(older), older["reserved"], older["cost"]),
+     (True, 0.38, 0.1175))
+same("and is settled once", ta.settle(older), False)
+empty = {"status": "finished", "extra": {"settings": {"pages": 100, "mode": "With resources"}},
+         "report": {"summary": {"domain_info": {"extended_crawl_status": "forbidden_http_header"},
+                                "crawl_status": {"pages_crawled": 0}}, "pages": []}}
+same("a crawl without a single page failed", ta.failed(empty), True)
+has("and says why in plain words", ta.failure_text(empty),
+    "The start page sent an X-Robots-Tag noindex header, so the crawler stopped there.")
+same("pages that weren't crawled are refunded, so it cost nothing", ta.charged(empty), 0.0)
+same("first byte 0 on every page means it wasn't measured", ta.timings_unmeasured(
+    [{"resource_type": "html", "status_code": 200, "page_timing": {"waiting_time": 0}}] * 3), True)
+same("the sample crawl measured it", ta.timings_unmeasured(crawl["report"]["pages"]), False)
+unmeasured = json.loads(json.dumps(crawl))
+for page in unmeasured["report"]["pages"]:
+    page["page_timing"]["waiting_time"] = 0
+same("not measured: the slow page and slow server checks don't run (so a comparison shows them as not checked)",
+     {"high_loading_time", "high_waiting_time"} & {f["id"] for f in sum(ta.build_findings(unmeasured), [])}, set())
+
+# ---- Sitemap against the crawl (tests/fixtures_audit.py: 27 addresses in two sitemaps)
+sitemap = ta.read_sitemap({"extra": {"domain": "client.com"}})
+same("the sitemap is found through robots.txt, index first", (sitemap["files"], len(sitemap["urls"]), sitemap["problem"]),
+     ([SITE + "/sitemap_index.xml", SITE + "/page-sitemap.xml", SITE + "/post-sitemap.xml"], 27, None))
+mapped = {**crawl, "report": {**crawl["report"], "sitemap": sitemap}}
+mby = {f["id"]: f for f in ta.build_findings(mapped)[0]}
+
+
+def rows(found, fid):
+    return [(a["URL"], a["Evidence"]) for a in found[fid]["affected"]]
+
+
+same("sitemap URLs that don't return 200", rows(mby, "sitemap_errors"),
+     [(SITE + "/old-offer/", "Status 404"), (SITE + "/specials/", f"Status 301, redirects to {SITE}/")])
+same("sitemap URLs kept out of search", rows(mby, "sitemap_noindex"), [(SITE + "/thank-you/", "In the sitemap, noindex tag")])
+same("indexable pages missing from it (the paginated list is left out)", rows(mby, "not_in_sitemap"),
+     [(SITE + p, "Found through links only") for p in ("/careers/", "/privacy-policy/", "/sitemap/")])
+same("and listed pages the crawl never reached", rows(mby, "sitemap_not_crawled"),
+     [(SITE + "/sedation-dentistry/", "Listed in the sitemap, not reached")])
+
+# ---- hreflang: / names /fr/ (which doesn't name it back) and /uk/ (an invalid code, and a redirect)
+hreflang_crawl = {"extra": {"domain": "client.com", "settings": {"pages": 10, "mode": "Standard"}},
+                  "report": {"summary": {}, "pages": [tpage("/", 0), tpage("/fr/")], "hreflang_links": [
+                      {"type": "alternate", "link_from": SITE + "/", "link_to": SITE + "/fr/", "hreflang": "fr",
+                       "is_valid_hreflang": True, "page_to_status_code": 200},
+                      {"type": "alternate", "link_from": SITE + "/", "link_to": SITE + "/uk/", "hreflang": "en-uk",
+                       "is_valid_hreflang": False, "page_to_status_code": 301}]}}
+hby = {f["id"]: f for f in ta.build_findings(hreflang_crawl)[0]}
+same("hreflang findings", (rows(hby, "hreflang_invalid"), rows(hby, "hreflang_broken"), rows(hby, "hreflang_no_return")),
+     ([(SITE + "/", f"“en-uk” for {SITE}/uk/")], [(SITE + "/", f"{SITE}/uk/ (301, en-uk)")],
+      [(SITE + "/", f"{SITE}/fr/ (fr) doesn't link back")]))
+for f in list(mby.values()) + list(hby.values()):
+    identifies_only(f["id"], " ".join((f["title"], f["what"], f["impact"])))
+
+# ---- Comparing crawls: in the newer one /faq/ has a title and /reviews/ returns 404
+newer = json.loads(json.dumps(crawl))
+for page in newer["report"]["pages"]:
+    if page["url"] == SITE + "/faq/":
+        page["meta"].update(title="Frequently Asked Questions | Client Dental", title_length=42)
+        page["checks"]["no_title"] = False
+    if page["url"] == SITE + "/reviews/":
+        page["status_code"] = 404
+        page["checks"]["is_4xx_code"] = True
+diff = ta.compare(crawl, newer)
+changed = [(r["Change"], r["Finding"], r["URL"]) for r in diff["rows"] if r["Change"] != "Still open"]
+same("new and fixed issues by URL", changed, [("New", "Pages returning 4xx errors", SITE + "/reviews/"),
+                                              ("Fixed", "Missing title tags", SITE + "/faq/")])
+same("counted by finding", [(s["Finding"], s["New"], s["Fixed"], s["Still open"]) for s in diff["by_finding"]
+                            if s["Severity"] == "Critical"],
+     [("Missing title tags", 0, 1, 0), ("Pages returning 4xx errors", 1, 0, 1)])
+# /faq/ is healthy now and /reviews/ isn't: still 20 of 30
+same("health before and after", diff["health"], (67, 67))
+no_lighthouse = {**standard, "report": {**crawl["report"], "lighthouse": None}}
+lh_rows = {r["Change"] for r in ta.compare(crawl, no_lighthouse)["rows"] if r["Finding"].startswith("Home page")}
+same("Lighthouse findings a newer crawl didn't run are 'not checked', not fixed", lh_rows, {"Not checked"})
+
+rendered = json.loads(json.dumps(crawl))
+rendered["extra"]["settings"]["mode"] = "JavaScript"
+for page in rendered["report"]["pages"]:
+    if page["url"] == SITE + "/about/":
+        page["meta"]["content"]["plain_text_word_count"] = 900
+        page["meta"]["internal_links_count"] = 52
+    if page["url"] == SITE + "/pricing/":
+        page["meta"]["canonical"] = SITE + "/prices/"
+rendered["report"]["pages"].append(tpage("/book-online/"))
+same("which crawl ran JavaScript", (ta.renders_js(crawl), ta.renders_js(rendered)), (False, True))
+js = ta.render_diff(crawl, rendered)
+same("only after JavaScript: text and links on /about/, a new canonical on /pricing/",
+     [(r["URL"], r["What differs"], r["Without JavaScript"], r["With JavaScript"]) for r in js["rows"]],
+     [(SITE + "/about/", "Text only after JavaScript", "640 words", "900 words"),
+      (SITE + "/about/", "Links only after JavaScript", "40 internal links", "52 internal links"),
+      (SITE + "/pricing/", "Canonical changes with JavaScript", SITE + "/pricing/", SITE + "/prices/")])
+same("and a page found only with JavaScript", js["only_rendered"], [SITE + "/book-online/"])
 print("Technical audit: OK")
 
 # ---------------------------------------------------------------------------
@@ -1416,9 +1611,9 @@ same("position 21 and later are #21+", [cl.bucket_of(p) for p in (1, 3, 4, 10, 1
 
 standard_crawl = {**standard, "module": "technical", "key": "crawl-a", "created": "2026-10-06T07:00:00"}
 same("crawl summary as Ahrefs counts it: 30 crawled, /specials/ redirects, /old-offer/ is broken (404), /wp-admin/ "
-     "is blocked by robots.txt (the noindex and header pages aren't), health 63 (19 of 30 pages clean)",
+     "is blocked by robots.txt (the noindex and header pages aren't), health 67 (20 of 30 pages clean)",
      {k: v for k, v in cl.crawl_summary(standard_crawl).items() if k in ("score", "crawled", "redirects", "broken", "blocked")},
-     {"score": 63, "crawled": 30, "redirects": 1, "broken": 1, "blocked": 1})
+     {"score": 67, "crawled": 30, "redirects": 1, "broken": 1, "blocked": 1})
 clean = {**standard_crawl, "key": "crawl-b", "created": "2026-10-13T07:00:00",
          "report": {**standard_crawl["report"], "fetched": "later",
                     "pages": [p for p in standard_crawl["report"]["pages"] if p["status_code"] == 200][:10]}}
@@ -1426,8 +1621,8 @@ both = [{**standard_crawl, "extra": {**standard_crawl["extra"], "domain": "clien
         {**clean, "extra": {**clean["extra"], "domain": "www.client.com"}}]
 latest_health = cl.health("client.com", both)
 same("health: the latest crawl (its first 10 pages; /, /contact/, /about/ and /blog/ have a Critical or High finding, "
-     "so 6 of 10 are clean), down 3 points from 63", (latest_health["score"], latest_health["change"],
-                                                       latest_health["crawled"]), (60, -3, 10))
+     "so 6 of 10 are clean), down 7 points from 67", (latest_health["score"], latest_health["change"],
+                                                       latest_health["crawled"]), (60, -7, 10))
 same("no crawl yet", cl.health("other.com", both), None)
 
 client_a = {"id": "a", "name": "Client Dental", "domain": "clientdental.com", "country": "United States",
@@ -1485,10 +1680,10 @@ card = cr.card_html({**client_a}, cl.crawl_summary(standard_crawl), [
      "keywords": 150, "value": 4000},
     {"date": date.today().isoformat(), "rank": 31, "refdomains": 132, "traffic": 1235, "keywords": 189, "value": 5679,
      "country": "United States"}], moved, 3650)
-same("the card: health 63 with its page counts, rank 31 (+1), 132 referring domains (+12), traffic 1.2K (+235) worth "
+same("the card: health 67 with its page counts, rank 31 (+1), 132 referring domains (+12), traffic 1.2K (+235) worth "
      "$5,679, 189 keywords (+39), 5 tracked (4 up, 1 down) in their groups",
      re.findall(r'pj-big">(?:<span class="pj-badge"[^>]*>)?([^<]+)(?:</span>)?(?:<small class="pj-(?:up|down)">([^<]+)</small>)*',
-                card), [("63", ""), ("31", "+1"), ("132", "+12"), ("1.2K", "+235"), ("189", "+39"), ("5", "&#9660;1")])
+                card), [("67", ""), ("31", "+1"), ("132", "+12"), ("1.2K", "+235"), ("189", "+39"), ("5", "&#9660;1")])
 has("the value under the traffic", card, '<div class="pj-sub">Value: $5,679</div>')
 has("up and down arrows on tracked keywords", card, '<small class="pj-up">&#9650;4</small><small class="pj-down">&#9660;1</small>')
 
