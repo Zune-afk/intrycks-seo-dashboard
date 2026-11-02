@@ -9,6 +9,7 @@ import streamlit as st
 
 import core
 import tech_audit as ta
+import tech_pdf
 import teamwork as tw
 import ui
 
@@ -224,6 +225,7 @@ def findings_tab(record, ctx, findings, total_pages):
     with st.container(horizontal=True):
         ui.download(plan, record, f"{ctx}-plan", f"action-plan-{domain}", label="Download action plan")
         ui.download(detail, record, f"{ctx}-urls", f"affected-urls-{domain}", label="Download every affected URL")
+        pdf_button(record, ctx)
 
     teamwork_panel(record, ctx, findings, new_owners)
 
@@ -246,6 +248,18 @@ def findings_tab(record, ctx, findings, total_pages):
                          height=ui.table_height(min(len(df), 100), 320))
             if n > 100:
                 st.caption(f"Showing the first 100 of {n}. The affected URLs download has all of them.")
+
+
+def pdf_button(record, ctx):
+    """The client-ready PDF, drawn when the button is pressed (it takes a second or two for a big crawl)."""
+    if not tech_pdf.available():
+        st.caption("Run setup.bat once to switch on the client PDF report.")
+        return
+    st.download_button("Download client report (PDF)", lambda: tech_pdf.build(record), file_name=tech_pdf.file_name(record),
+                       mime="application/pdf", key=f"dl-{ctx}-{record['key']}-pdf", on_click="ignore",
+                       icon=":material/picture_as_pdf:",
+                       help="The health score, grades and every finding with what, where and impact, in the Intrycks "
+                            "look, ready to send to the client. Owners and Teamwork aren't in it.")
 
 
 def working_tab(passed):

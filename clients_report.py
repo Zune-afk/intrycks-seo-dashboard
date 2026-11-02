@@ -10,11 +10,13 @@ import clients as cl
 import competitor_engine as ce
 import competitor_report
 import core
+import daily_update as du
 import keyword_lists as kl
 import project_form
 import rank_report
 import rank_tracker as rt
 import site_audit as sa
+import tech_audit as ta
 import tech_report
 import ui
 
@@ -330,7 +332,11 @@ def rankings_tab(client, checks, ctx):
 
 def audit_tab(client, records, ctx):
     crawls = cl.crawls_for(client["domain"], records)
-    st.caption(f"The daily update crawls up to {client.get('crawl_pages') or 100} pages every week (Standard mode).")
+    every = {v: k for k, v in cl.CRAWL_SCHEDULES.items()}.get(du.crawl_every(client), "on a schedule").lower()
+    st.caption(f"Scheduled crawls: up to {client.get('crawl_pages') or 100} pages {every} "
+               f"({du.crawl_settings(client)['mode']} mode), with the daily update. Change it in Settings."
+               if du.crawl_every(client) and client.get("daily", True) else
+               "Scheduled crawls are off for this client. Switch them on in Settings.")
     st.button("Open the Technical audit", key=f"{ctx}-ta", icon=":material/construction:", on_click=open_page,
               args=("views/technical_audit.py",), kwargs={"ta_target": client["domain"]},
               help="For a bigger crawl, another crawl mode or Lighthouse.")
@@ -359,7 +365,9 @@ def save_settings(pid, ctx):
     s = st.session_state
     try:
         cl.update(pid, folder=s.get(f"{ctx}-folder"), competitors=s.get(f"{ctx}-rivals") or "",
-                  daily=bool(s.get(f"{ctx}-daily")), crawl_pages=int(s.get(f"{ctx}-pages") or 100))
+                  daily=bool(s.get(f"{ctx}-daily")), crawl_pages=int(s.get(f"{ctx}-pages") or 100),
+                  crawl_every=cl.CRAWL_SCHEDULES[s.get(f"{ctx}-every") or "Every week"],
+                  crawl_mode=s.get(f"{ctx}-mode") or "Standard")
         rt.set_keywords(pid, s.get(f"{ctx}-keywords") or "", required=False)
         core.queue_toast("Saved.", ":material/check_circle:")
     except ValueError as err:
@@ -380,6 +388,9 @@ def settings_tab(client, ctx):
     st.session_state.setdefault(f"{ctx}-rivals", ", ".join(client.get("competitors") or []))
     st.session_state.setdefault(f"{ctx}-daily", bool(client.get("daily", True)))
     st.session_state.setdefault(f"{ctx}-pages", int(client.get("crawl_pages") or 100))
+    st.session_state.setdefault(f"{ctx}-every", {v: k for k, v in cl.CRAWL_SCHEDULES.items()}.get(
+        du.crawl_every(client), "Every week"))
+    st.session_state.setdefault(f"{ctx}-mode", du.crawl_settings(client)["mode"])
     st.session_state.setdefault(f"{ctx}-keywords", "\n".join(client["keywords"]))
     a, b = st.columns(2)
     a.text_input("Folder", key=f"{ctx}-folder", placeholder="Like: Alaina's Clients")
@@ -393,11 +404,21 @@ def settings_tab(client, ctx):
         k2.button("Add them", key=f"{ctx}-fromlist", on_click=project_form.add_list,
                   args=(f"{ctx}-keywords", f"{ctx}-list"), disabled=not st.session_state.get(f"{ctx}-list"),
                   icon=":material/playlist_add:", width="stretch")
-    c, d = st.columns(2, vertical_alignment="bottom")
-    c.toggle("Include in the daily update", key=f"{ctx}-daily",
-             help="A rank check every day, and the domain numbers and a crawl every week, on Live.")
-    d.number_input("Pages to crawl each week", 10, 1000, step=10, key=f"{ctx}-pages",
-                   help="Standard mode costs $0.15 per 1,000 pages crawled.")
+    st.toggle("Include in the daily update", key=f"{ctx}-daily",
+              help="A rank check every day, the domain numbers every week, and the scheduled crawl, on Live.")
+    c, d, e = st.columns(3, vertical_alignment="bottom")
+    c.selectbox("Scheduled crawl", list(cl.CRAWL_SCHEDULES), key=f"{ctx}-every",
+                help="How often the daily update crawls the site for its health score. A crawl you start yourself "
+                     "counts too, so the next one waits.")
+    d.selectbox("Crawl mode", list(ta.CRAWL_MODES), key=f"{ctx}-mode",
+                format_func=lambda k: f"{k} (${ta.CRAWL_MODES[k]['price'] * 1000:.2f} per 1,000 pages)")
+    e.number_input("Pages to crawl, at most", 10, 1000, step=10, key=f"{ctx}-pages")
+    every = cl.CRAWL_SCHEDULES[st.session_state.get(f"{ctx}-every") or "Every week"]
+    if every:
+        each = ta.estimate(int(st.session_state.get(f"{ctx}-pages") or 100), st.session_state.get(f"{ctx}-mode")
+                           or "Standard", False)
+        st.caption(f"Each crawl costs up to ${each:.3f} (less when the site has fewer pages), about "
+                   f"${each * 30 / every:.2f} a month.")
     st.caption(f"{rt.where(client)}, {client['device']}, top {client['depth']}: these stay fixed so every check "
                "compares like with like.")
     st.button("Save settings", key=f"{ctx}-save", type="primary", icon=":material/save:", on_click=save_settings,

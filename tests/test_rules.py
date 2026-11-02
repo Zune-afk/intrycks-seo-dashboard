@@ -341,6 +341,20 @@ same("only after JavaScript: text and links on /about/, a new canonical on /pric
       (SITE + "/about/", "Links only after JavaScript", "40 internal links", "52 internal links"),
       (SITE + "/pricing/", "Canonical changes with JavaScript", SITE + "/pricing/", SITE + "/prices/")])
 same("and a page found only with JavaScript", js["only_rendered"], [SITE + "/book-online/"])
+
+# ---- The client PDF: what it says, then the file itself
+import tech_pdf  # noqa: E402
+told = tech_pdf.outline(crawl)
+same("the PDF's cover: health 67 (20 of 30 pages) and the findings by severity",
+     (told["domain"], told["health"], told["healthy"], told["crawled"], told["counts"]),
+     ("client.com", 67, 20, 30, {"Critical": 2, "High": 6, "Medium": 14, "Low": 14}))
+# render-blocking files are on 28 pages, so it lists the first 8 and says how many more
+same("every finding, each with up to 8 of its URLs", (len(told["findings"]), max(len(f["examples"]) for f in told["findings"])),
+     (36, 8))
+same("the first finding as the client reads it", told["findings"][0]["title"], "Pages returning 4xx errors")
+same("notes meant for the team are left out", [t for t, _ in told["confirm"]],
+     ["Pages kept out of search", "Pages left out of the content checks"])
+same("and the file is a PDF", tech_pdf.build(crawl)[:5], b"%PDF-")
 print("Technical audit: OK")
 
 # ---------------------------------------------------------------------------
@@ -1703,6 +1717,23 @@ same("checked today, numbers 4 days old, crawled 5 days ago: nothing to do", don
 month = du.monthly_cost({"a": client_a, "b": client_b})
 near("a month for the one client on the daily update: $0.006 x 30 + $0.072576 x 30 / 7 + $0.015 x 30 / 7",
      month["total"], 0.18 + 0.072576 * 30 / 7 + 0.015 * 30 / 7, 1e-9)
+
+# Scheduled crawls: how often and in which mode, per client. The last crawl was 10 days before TODAY (10 October).
+crawled_before = [{**standard_crawl, "mode": "live", "created": "2026-10-10T07:00:00",
+                   "extra": {**standard_crawl["extra"], "domain": "clientdental.com"}}]
+fortnightly = {**client_a, "crawl_every": 14, "crawl_mode": "JavaScript", "crawl_pages": 200}
+same("every 2 weeks: not due 10 days after the last crawl", du.plan({"a": fortnightly}, crawled_before, {}, TODAY)["crawl"], [])
+same("every week: due", du.plan({"a": client_a}, crawled_before, {}, TODAY)["crawl"], ["a"])
+same("off: never", du.plan({"a": {**client_a, "crawl_every": 0}}, [], {}, TODAY)["crawl"], [])
+empty_crawl = [{**crawled_before[0], "created": f"{TODAY}T06:00:00", "report": {"summary": {}, "pages": []}}]
+same("a crawl that came back empty today doesn't count as the latest", du.plan({"a": client_a}, empty_crawl, {}, TODAY)["crawl"],
+     ["a"])
+same("the scheduled crawl's settings: the client's pages and mode, with structured data and the sitemap",
+     du.crawl_settings(fortnightly), {"pages": 200, "mode": "JavaScript", "lighthouse": False, "schema": True,
+                                      "sitemap": True, "spell": False})
+near("a month of it: 200 pages x $0.0015 = $0.30 a crawl, 30 / 14 crawls",
+     du.monthly_cost({"a": fortnightly})["crawls"], 0.30 * 30 / 14, 1e-9)
+same("no crawls a month when they're off", du.monthly_cost({"a": {**client_a, "crawl_every": 0}})["crawls"], 0)
 
 xml = scheduler.task_xml("06:30", python="C:\\Windows\\pyw.exe", user="PC\\me")
 same("the scheduled task: daily at 06:30 from tomorrow, run late if the computer was off, never twice at once, "

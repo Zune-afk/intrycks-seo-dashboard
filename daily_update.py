@@ -3,7 +3,7 @@
 For every client with the daily update on, on Live:
   - checks its rankings, once a day, if it has keywords
   - refreshes its domain rank, referring domains, organic traffic and keywords, once a week
-  - crawls the site for its health score (Standard mode, up to the client's page limit), once a week
+  - crawls the site for its health score on the client's schedule (every week unless changed in its Settings)
 It adds up what the day will cost first and sends nothing if that's more than the balance. Rankings and crawls are
 collected for free as they finish, for up to half an hour; anything still running is picked up by the next run or
 when the dashboard opens. What happened goes into daily_update_log.json in the data folder, which the Projects page
@@ -26,7 +26,7 @@ import tech_audit as ta  # noqa: E402
 
 LOG_FILE = core.DATA_DIR / "daily_update_log.json"
 METRICS_EVERY = 7   # days between refreshes of the domain numbers
-CRAWL_EVERY = 7     # days between crawls
+CRAWL_EVERY = 7     # days between crawls, unless the client's settings say otherwise (0 is off)
 CRAWL_MODE = "Standard"
 WAIT_MINUTES = 30
 LOG_KEEP = 60       # runs kept in the log
@@ -37,8 +37,16 @@ def live_checks(pid, records):
                    and r.get("mode") == "live"], key=lambda r: r.get("created") or "")
 
 
+def crawl_every(client):
+    value = client.get("crawl_every")
+    return CRAWL_EVERY if value is None else int(value)
+
+
 def crawl_settings(client):
-    return {"pages": int(client.get("crawl_pages") or 100), "mode": CRAWL_MODE, "lighthouse": False, "schema": False,
+    """A scheduled crawl: the client's page limit and crawl mode. Structured data checks and the sitemap are
+    included, as on the Technical audit page, so scheduled and manual crawls compare like with like."""
+    mode = client.get("crawl_mode") if client.get("crawl_mode") in ta.CRAWL_MODES else CRAWL_MODE
+    return {"pages": int(client.get("crawl_pages") or 100), "mode": mode, "lighthouse": False, "schema": True,
             "sitemap": True, "spell": False}
 
 
@@ -56,10 +64,11 @@ def plan(clients, records, history, today=None):
         last = cl.last_refresh(history.get(pid) or [])
         if not last or (today - last).days >= METRICS_EVERY:
             todo["metrics"].append(pid)
-        crawls = [r for r in records if r.get("module") == "technical" and r.get("mode") == "live"
+        crawls = [r for r in records if r.get("module") == "technical" and r.get("mode") == "live" and not ta.failed(r)
                   and core.clean_domain((r.get("extra") or {}).get("domain")) == core.clean_domain(c["domain"])]
         newest = max((cl.as_date(r.get("created")) for r in crawls), default=None)
-        if not newest or (today - newest).days >= CRAWL_EVERY:
+        every = crawl_every(c)
+        if every and (not newest or (today - newest).days >= every):
             todo["crawl"].append(pid)
             s = crawl_settings(c)
             todo["cost"] += ta.estimate(s["pages"], s["mode"], s["lighthouse"])
@@ -70,11 +79,12 @@ def plan(clients, records, history, today=None):
 
 
 def monthly_cost(clients):
-    """About what the daily update costs a month for these clients: a rank check a day, and the domain numbers and
-    a crawl every week."""
+    """About what the daily update costs a month for these clients: a rank check a day, the domain numbers every
+    week, and each client's scheduled crawls."""
     on = [c for c in clients.values() if c.get("daily", True)]
     ranks = sum(rt.estimate(len(c.get("keywords") or []), c["depth"], c["queue"]) for c in on) * 30
-    crawls = sum(ta.estimate(crawl_settings(c)["pages"], CRAWL_MODE, False) for c in on) * 30 / CRAWL_EVERY
+    crawls = sum(ta.estimate(crawl_settings(c)["pages"], crawl_settings(c)["mode"], False) * 30 / crawl_every(c)
+                 for c in on if crawl_every(c))
     metrics = cl.refresh_estimate(on) * 30 / METRICS_EVERY if on else 0.0
     return {"ranks": ranks, "metrics": metrics, "crawls": crawls, "total": ranks + metrics + crawls}
 
@@ -144,7 +154,9 @@ def run(today=None, wait_minutes=WAIT_MINUTES, sleep=time.sleep, poll_every=60):
             core.save_record(record)
             entry["cost"] += record["cost"]
             crawls.append(record)
-            entry["done"].append(f"{c['name']}: crawl started (up to {crawl_settings(c)['pages']} pages)")
+            mode = crawl_settings(c)["mode"]
+            entry["done"].append(f"{c['name']}: crawl started (up to {crawl_settings(c)['pages']} pages"
+                                 f"{'' if mode == CRAWL_MODE else ', ' + mode})")
         except core.DataForSEOError as err:
             entry["problems"].append(f"{c['name']}: crawl: {err}")
 

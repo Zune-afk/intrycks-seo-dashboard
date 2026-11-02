@@ -530,7 +530,7 @@ def meta(page):
 
 
 def title_text(page):
-    t = meta(page).get("title")
+    t = " ".join(str(meta(page).get("title") or "").split())  # some themes put line breaks in the title
     return f'"{t}" ({meta(page).get("title_length") or len(t or "")} chars)' if t else "No title"
 
 

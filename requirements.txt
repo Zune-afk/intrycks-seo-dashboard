@@ -5,3 +5,4 @@ streamlit==1.65.0
 requests>=2.31,<3
 pandas>=2.1,<4
 altair>=5.0,<7
+fpdf2>=2.8,<3

@@ -54,12 +54,12 @@ Every client on one screen, laid out like Ahrefs' dashboard. A client is a Rank 
    - Green and red numbers are the change since the start of the period picked at the top (**Last 7 days**, **Last 30 days** or **Last 3 months**), with a trend line. Until there are that many days of numbers, changes compare with the first ones.
 3. **Show competitors** puts the competitors' domain rank, referring domains, traffic and keywords next to the client's.
 4. The folder buttons show one folder, or the **Starred** clients (press the star on a card). **Sort** orders the cards. To remove a client, press the **three dots** at the top right of its card, tick **Yes, remove this client**, then **Remove client**. Its rank checks, audits and other saved reports stay in Saved reports.
-5. Click a client's name for its full picture: the same numbers, then **Rankings** (every keyword, what moved, history, competing domains), **Trends** (charts of every number over time), **Technical audit**, **Site audit**, **Competitors** and **Settings** (folder, competitors, keywords, the daily update and pages to crawl, or remove the client). **Competitors** shows the tracked competitors' numbers, then finds more: **Local** reads the client's latest rank check, so it costs nothing and stays up to date with the daily update; **Country** and **Worldwide** search DataForSEO (about $0.024 and $0.09, reopened free afterwards). Tick sites and press **Track** to add them.
+5. Click a client's name for its full picture: the same numbers, then **Rankings** (every keyword, what moved, history, competing domains), **Trends** (charts of every number over time), **Technical audit**, **Site audit**, **Competitors** and **Settings** (folder, competitors, keywords, the daily update, the scheduled crawl, or remove the client). **Competitors** shows the tracked competitors' numbers, then finds more: **Local** reads the client's latest rank check, so it costs nothing and stays up to date with the daily update; **Country** and **Worldwide** search DataForSEO (about $0.024 and $0.09, reopened free afterwards). Tick sites and press **Track** to add them.
 
 **The daily update** (the **Daily update** button). Once a day, at the time you pick, for each client with the daily update on:
 - a **rank check** of its keywords (every day)
 - its **domain numbers** (every week: DataForSEO's traffic data only changes every few weeks, so daily would pay for repeats)
-- a **crawl** of up to 100 pages for the health score (every week, Standard mode; change the pages per client under Settings)
+- a **crawl** for the health score, on each client's schedule: every week, every 2 weeks, every month or off, in the crawl mode and up to the pages you pick under the client's Settings (every week, Standard mode, 100 pages unless changed). A crawl you start yourself counts, so the next scheduled one waits. Scheduled crawls check structured data and read the sitemap, like crawls from the Technical audit page, so the two compare like with like
 
 It runs through Windows Task Scheduler while you're signed in to this computer, even with the dashboard closed. If the computer is off at that time, it runs as soon as it's back on. Before sending anything it adds up the day's cost and stops if that's more than your balance. Each run is listed under **Recent runs** in the same menu. **Run today's update now** runs it straight away. **Turn the daily update off** stops it.
 
@@ -70,7 +70,7 @@ It runs through Windows Task Scheduler while you're signed in to this computer, 
 | Rank check, each keyword, top 20, Standard queue | $0.0012 a day, about $0.036 a month |
 | 50 keywords checked daily | about $1.80 a month |
 | Domain numbers, weekly | about $0.26 a month for one client on its own, about $0.07 each with 10 clients (the link numbers for every client come from one shared request) |
-| Crawl of 100 pages, weekly | about $0.06 a month |
+| Crawl of 100 pages, weekly (Standard mode) | about $0.06 a month; With resources about $0.19, JavaScript about $0.64 |
 | **50 keywords, everything** | **about $2.10 a month for one client, about $1.95 each with 10** |
 
 So 10 clients with 50 keywords each come to about $19.40 a month. Competitors add very little (5 each for 10 clients: about $0.09 a month in all). Checking the top 100 results instead of the top 20 costs 5 times as much for rank checks. **Refresh numbers** refreshes every client's domain numbers now: about $0.06 for one client, $0.17 for 10.
@@ -235,6 +235,7 @@ Every crawl is kept under **Your crawls** at the bottom of the page, with its he
 - **Evidence details**: each finding's evidence names what was found: the broken link's target, status and anchor text (and when it's a WordPress link by post id, like `?p=1007`, that it usually points to an unpublished post), the links to redirects and http pages, the images without alt text, the frame's address, the near-copy page, the structured data errors, the readability score. A report from before this was added shows a **Load evidence details** button (free, while DataForSEO keeps the crawl, 30 days).
 - **Priority table**: findings by severity, pages affected and an **Owner** column you can assign. Owners are saved with the audit and included in **Download action plan**.
 - **Finding cards**: What, Impact, and Where (full URLs with evidence).
+- **Download client report (PDF)**: the health score, grades and every finding (What, Impact and up to 8 of its URLs with evidence), what's working and what to confirm, in the Intrycks look, ready to send. Owners, Teamwork and notes for the team aren't in it. It needs the PDF library from `requirements.txt`: after this update, double-click **setup.bat** once on each computer.
 - **What's working**: every check that ran and passed.
 - **Needs confirmation**: things to check by hand, such as pages kept out of search (often intentional), pages left out of the content checks, and anything the crawl settings didn't cover.
 - **Pages**: every crawled page with status, page type, indexable or why not, title, H1, words, links in, click depth, load time, structured data types, canonical, whether it's in the sitemap and issue count. Pick more columns (first byte, size, OnPage score and others) under **Columns**, and filter by any finding.

@@ -25,7 +25,9 @@ HISTORY_FILE = core.DATA_DIR / "client_history.json"
 PERIODS = {"Last 7 days": 7, "Last 30 days": 30, "Last 3 months": 91}
 BUCKETS = [("#1-3", 1, 3), ("#4-10", 4, 10), ("#11-20", 11, 20), ("#21+", 21, None)]
 MAX_COMPETITORS = 5
-SETTINGS = {"folder": None, "starred": False, "competitors": [], "daily": True, "crawl_pages": 100}
+SETTINGS = {"folder": None, "starred": False, "competitors": [], "daily": True, "crawl_pages": 100,
+            "crawl_mode": "Standard", "crawl_every": 7}
+CRAWL_SCHEDULES = {"Every week": 7, "Every 2 weeks": 14, "Every month": 30, "Off": 0}  # days between crawls
 
 
 # ---------------------------------------------------------------------------
@@ -38,7 +40,7 @@ def load():
 
 
 def update(pid, **fields):
-    """Change a client's settings (folder, star, competitors, daily update, pages to crawl)."""
+    """Change a client's settings (folder, star, competitors, daily update, scheduled crawl)."""
     projects = rt.load_projects()
     if pid not in projects:
         raise ValueError("That client no longer exists.")

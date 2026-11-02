@@ -137,9 +137,19 @@ same("the technical audit from the weekly crawl", re.findall(r'tile-label">Healt
                                                            md(at)), ["67"])
 at.text_input(key=f"pj-{pid}-set-folder").input("Brooke's Clients")
 at.text_area(key=f"pj-{pid}-set-keywords").input("\n".join(list(FRK.PLAN) + ["Dentist Edina"]))
+has("the scheduled crawl starts weekly, Standard, 100 pages", " ".join(c.value for c in at.caption),
+    "Each crawl costs up to $0.015 (less when the site has fewer pages), about $0.06 a month.")
+at.selectbox(key=f"pj-{pid}-set-every").set_value("Every 2 weeks")
+at.selectbox(key=f"pj-{pid}-set-mode").set_value("JavaScript")
+at.number_input(key=f"pj-{pid}-set-pages").set_value(200)
+at.run(); ok(at, "schedule")
+has("200 JavaScript pages: up to $0.30 a crawl, 30 / 14 crawls a month is $0.64", " ".join(c.value for c in at.caption),
+    "Each crawl costs up to $0.300 (less when the site has fewer pages), about $0.64 a month.")
 at.button(key=f"pj-{pid}-set-save").click().run(); ok(at, "settings")
 same("settings saved: folder and keywords (tidied)", (cl.load()[pid]["folder"], cl.load()[pid]["keywords"][-1]),
      ("Brooke's Clients", "dentist edina"))
+same("and the scheduled crawl", {k: cl.load()[pid][k] for k in ("crawl_every", "crawl_mode", "crawl_pages")},
+     {"crawl_every": 14, "crawl_mode": "JavaScript", "crawl_pages": 200})
 at.button(key="pj_back").click().run()
 
 # ---- Folders and stars
