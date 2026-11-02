@@ -1478,8 +1478,11 @@ same("health colours, Ahrefs' bands: 91 excellent, 71 good, 31 fair, under that 
      ["Excellent", "Excellent", "Good", "Good", "Fair", "Fair", "Weak", "Weak", "Not crawled"])
 same("changes: up in green, down in red, none shown for no change", [cr.change_html(v) for v in (303, -18, 0, None)],
      ['<small class="pj-up">+303</small>', '<small class="pj-down">-18</small>', "", ""])
+# Both snapshots on the same side of DataForSEO's 1 November 2026 traffic estimate switch (yesterday and today),
+# so the traffic change is shown (across the switch it isn't, as checked in section 12d)
 card = cr.card_html({**client_a}, cl.crawl_summary(standard_crawl), [
-    {"date": "2026-10-01", "rank": 30, "refdomains": 120, "traffic": 1000, "keywords": 150, "value": 4000},
+    {"date": (date.today() - timedelta(days=1)).isoformat(), "rank": 30, "refdomains": 120, "traffic": 1000,
+     "keywords": 150, "value": 4000},
     {"date": date.today().isoformat(), "rank": 31, "refdomains": 132, "traffic": 1235, "keywords": 189, "value": 5679,
      "country": "United States"}], moved, 3650)
 same("the card: health 63 with its page counts, rank 31 (+1), 132 referring domains (+12), traffic 1.2K (+235) worth "
@@ -1644,6 +1647,23 @@ same("KD bands for numbers with decimals, as shown",
       "Very hard", "Very hard"])
 same("a missing KD has no band (it was counted as Very hard)", [ui.kd_band(v) for v in (None, float("nan"), "n/a")],
      [(None, None)] * 3)
+
+# Spent today, from the saved records: survives reloads, counts a site audit through its sections only, and a
+# crawl at what it was charged
+day = date(2026, 11, 2)
+spend = [{"mode": "live", "created": "2026-11-02T09:00:00", "module": "keywords", "cost": 0.0132},
+         {"mode": "live", "created": "2026-11-02T10:00:00", "module": "sa_overview", "cost": 0.0121},
+         {"mode": "live", "created": "2026-11-02T10:00:05", "module": "site_audit", "cost": 0.0121},  # its section
+         {"mode": "live", "created": "2026-11-02T11:00:00", "module": "technical", "cost": 0.1185},
+         {"mode": "sandbox", "created": "2026-11-02T12:00:00", "module": "keywords", "cost": 0.0},
+         {"mode": "live", "created": "2026-11-01T23:59:00", "module": "keywords", "cost": 0.5}]
+near("spent on 2 Nov: 0.0132 + 0.0121 + 0.1185 (the audit itself, Sandbox and 1 Nov left out)",
+     core.spent_on(day, spend), 0.1438, 1e-9)
+core.save_app_state(mode="Live", fresh=False)
+core.save_app_state(fresh=True)
+same("the switches are remembered, each change kept", core.load_app_state(), {"mode": "Live", "fresh": True})
+core.STATE_FILE.unlink()
+same("nothing remembered yet: an empty state", core.load_app_state(), {})
 
 # DataForSEO's new traffic estimate is the default from 1 November 2026
 same("which estimate numbers use, by the day they were fetched",

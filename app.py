@@ -35,7 +35,10 @@ if core.get_credentials() is None:
     st.stop()
 
 # Session defaults ------------------------------------------------------------------
-st.session_state.setdefault("mode", core.SANDBOX)
+if "mode" not in st.session_state:  # a new visit: open the way the switches were left
+    remembered = core.load_app_state()
+    st.session_state.mode = remembered.get("mode") if remembered.get("mode") in (core.SANDBOX, core.LIVE) else core.SANDBOX
+    st.session_state.fresh = bool(remembered.get("fresh"))
 st.session_state.setdefault("spent", 0.0)
 st.session_state.setdefault("country", "United States")
 st.session_state.setdefault("language", "English")
@@ -86,11 +89,12 @@ if goto:
 with st.sidebar:
     st.markdown('<p class="side-label">Data source</p>', unsafe_allow_html=True)
     st.segmented_control("Data source", [core.SANDBOX, core.LIVE], key="mode", required=True,
-                         label_visibility="collapsed", persist_state="session", width="stretch")
+                         label_visibility="collapsed", persist_state="session", width="stretch",
+                         on_change=core.remember_switches)
     if core.is_live():
         st.markdown('<div class="side-mode live">Live searches use your DataForSEO credit. '
                     'Each is saved, so opening the same search again is free.</div>', unsafe_allow_html=True)
-        st.toggle("Fetch fresh data", key="fresh", persist_state="session",
+        st.toggle("Fetch fresh data", key="fresh", persist_state="session", on_change=core.remember_switches,
                   help="Off: reuse a saved copy when you repeat a search. On: always ask DataForSEO again (uses credit).")
     else:
         st.markdown('<div class="side-mode sandbox">Sandbox returns made-up sample data for free. '
@@ -115,7 +119,7 @@ with st.sidebar:
                 st.session_state.pop("balance", None)
                 st.rerun()
         st.markdown(f'<div class="side-balance{" low" if low else ""}">{balance_text}</div>'
-                    f'<p class="side-note">Spent this session: ${st.session_state.spent:.4f}</p>'
+                    f'<p class="side-note">Spent today: ${core.spent_on():.4f}</p>'
                     + ('<p class="side-note warn">Low balance. Add funds at app.dataforseo.com.</p>' if low else ""),
                     unsafe_allow_html=True)
     if balance_error:

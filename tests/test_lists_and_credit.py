@@ -169,4 +169,15 @@ posts = harness.LG["post_calls"]
 at.button(key="lg_go").click().run(); ok(at, "blocked scan")
 has("grid scan blocked: 25 points cost about $0.015", error_text(at), "This would cost about $0.0150")
 same("no points were sent", harness.LG["post_calls"], posts)
+
+# ---- The sidebar remembers its switches across visits, and Spent today comes from the saved searches
+at.segmented_control(key="mode").set_value("Live").run(); ok(at, "live")
+again = AppTest.from_file(APP, default_timeout=120)
+again.secrets["dataforseo"] = {"login": "a", "password": "b"}
+again.run(); ok(again, "a new visit")
+same("a new visit (a reload or a restart) opens in Live, as it was left", again.session_state["mode"], "Live")
+spent = core.spent_on()
+has("the sidebar shows what the saved Live searches cost today",
+    " ".join(m.value for m in again.markdown), f"Spent today: ${spent:.4f}")
+same("and that's more than nothing: this test ran Live searches", spent > 0, True)
 print("Ticking keywords, keyword lists and the balance check: OK")

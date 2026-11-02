@@ -389,6 +389,38 @@ def list_saved(include_internal=False):
     return sorted(records, key=lambda r: r.get("created", ""), reverse=True)
 
 
+STATE_FILE = DATA_DIR / "app_state.json"  # the sidebar's switches, kept between visits and restarts (not in Git)
+
+
+def load_app_state():
+    try:
+        return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_app_state(**changes):
+    state = {**load_app_state(), **changes}
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(json.dumps(state), encoding="utf-8")
+
+
+def remember_switches():
+    """Keep the Data source and Fetch fresh data switches, so a reload or a restart opens the way they were left."""
+    save_app_state(mode=st.session_state.get("mode"), fresh=bool(st.session_state.get("fresh")))
+
+
+def spent_on(day=None, records=None):
+    """Live credit spent on a day (today by default), added up from the saved records, so it survives reloads.
+    A site audit counts through its sections (each saved on its own), and a crawl counts what it was charged once
+    finished (DataForSEO refunds pages that weren't crawled)."""
+    day = (day or datetime.now().date()).isoformat()
+    records = list_saved(include_internal=True) if records is None else records
+    return round(sum(float(r.get("cost") or 0) for r in records
+                     if r.get("mode") == "live" and (r.get("created") or "")[:10] == day
+                     and r.get("module") != "site_audit"), 6)
+
+
 def url_for(domain_or_url, path="/"):
     """A full https address for a domain, without typing the scheme separator by hand."""
     value = (domain_or_url or "").strip()
