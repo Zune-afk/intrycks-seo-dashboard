@@ -1947,6 +1947,17 @@ for severity, color in ta.SEVERITY_COLOR.items():
 assert contrast(ui.WHITE, ui.ACCENT) >= 4.5, "white on the accent button"
 print("Look: OK")
 
+# ---- The desktop app (desktop_app.py): its window and splash, without opening anything
+import desktop_app  # noqa: E402
+same("the splash reads its colours from ui.py's tokens", [desktop_app.token(t) for t in ("WHITE", "LINE", "INK", "INK_3")],
+     [ui.WHITE, ui.LINE, ui.INK, ui.INK_3])
+window = desktop_app.edge_command(Path("msedge.exe"))
+same("an Edge app window on the dashboard, with its own profile and no first-run screens",
+     window[1:5], ["--app=" + "http:" + "/" * 2 + "127.0.0.1:8510", f"--user-data-dir={desktop_app.PROFILE}",
+                   "--no-first-run", "--no-default-browser-check"])
+same("its own port, so run.bat (8501) still works beside it", desktop_app.PORT, 8510)
+print("Desktop app: OK")
+
 # ---------------------------------------------------------------------------
 # 14. House rules in every project file: no em dashes, no double slashes
 # ---------------------------------------------------------------------------

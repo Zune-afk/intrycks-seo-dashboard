@@ -28,6 +28,16 @@ Changes are made in this folder with Claude Code, and each one is saved in Git, 
 
 If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**.
 
+## Open it as an app
+
+The dashboard can open in its own window, like any program: the Intrycks icon on the taskbar, no browser tabs or address bar.
+
+1. Double-click **make_shortcut.bat** once. It puts an **Intrycks SEO** shortcut on the desktop and in the Start menu.
+2. Double-click **Intrycks SEO** to open the dashboard. A small Intrycks card shows while it starts (a few seconds), then the window opens. To keep it on the taskbar, right-click its icon there and pick **Pin to taskbar**.
+3. Close the window to stop the dashboard. Opening the shortcut again while it's open gives a second window.
+
+It still runs on your computer in the background, and only your computer can reach it. The window is Microsoft Edge without its toolbar, so downloads (CSV and PDF) go to your Downloads folder as usual, and links to client sites open in Edge. **run.bat** still opens the dashboard in your browser, as before, and both can be open at once. If the window ever doesn't open, the details are in `%LOCALAPPDATA%\IntrycksSEO\dashboard.log`.
+
 ## The sidebar
 
 **Data source** switches between **Sandbox** and **Live**.

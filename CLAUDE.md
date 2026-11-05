@@ -8,6 +8,7 @@ Read `docs/HANDOVER.md` before larger changes. It has the feature history, decis
 - First time or after a dependency change: `setup.bat` (installs `requirements.txt`).
 - Use `py`, not `python`: this PC has two Pythons, and only `py` (the one `setup.bat` and `run.bat` use) has the packages.
 - Start: `run.bat`, or `py -m streamlit run app.py`. Opens at localhost:8501.
+- As a desktop app: the Intrycks SEO shortcut (made by `make_shortcut.bat`) runs `desktop_app.py` with `pyw`: Streamlit on 127.0.0.1:8510, out of sight, in an Edge app window with its own profile in `%LOCALAPPDATA%\IntrycksSEO` (background mode off there, so closing the last window stops the dashboard). Don't open it while testing on the real data folder: set `INTRYCKS_DATA_DIR` to a scratch folder first.
 - Tests (no credit used, simulated DataForSEO and Teamwork): `py tests/run_all.py`. Run them after every change and before saying a change works.
 - Previewing in Claude's browser: `.claude/launch.json` has `dashboard-preview` (port 8502, the real data folder) and `dashboard-preview-scratch-data` (port 8503, an empty temporary data folder, for trying things without touching the user's lists or projects). Stay in Sandbox there.
 - Streamlit is pinned in `requirements.txt` (see the note there). Before raising it, check the local grid map still draws.
