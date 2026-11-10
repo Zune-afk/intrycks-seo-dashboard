@@ -48,11 +48,18 @@ at = mk(); at.run(); ok(at, "load")
 # ---------------- Site audit
 at.switch_page("views/site_audit.py"); at.run(); ok(at, "sa page")
 hint = [m.value for m in at.markdown if "Free in Sandbox" in m.value][0]
-has("SA sections in the Standard preset", hint, "6 sections")
+has("SA sections in the Standard preset", hint, "6 of 9 sections selected")
 has("SA cost: 0.012 + 0.136 + 0.015 + 0.024 + 0.016 + 0.048 = 0.251", hint, "about $0.25")
+n0 = len(harness.CALLS)
+at.text_input(key="sa_domain").input("not a domain")
+at.button(key="FormSubmitter:sa_form-Run audit").click().run(); ok(at, "sa not a domain")
+has("SA text that isn't a domain is stopped", " ".join(e.value for e in at.error), "That doesn't look like a domain.")
+same("SA and nothing is sent", len(harness.CALLS), n0)
 at.button(key="sa_preset_Full audit").click().run(); ok(at, "preset")
 same("SA Full audit ticks every section", [at.checkbox(key=f"sa_mod_{m}").value for m in (
     "overview", "history", "pages", "keywords", "competitors", "backlinks", "refdomains", "linkgrowth", "tech")], [True] * 9)
+has("SA and the count under the boxes says so", [m.value for m in at.markdown if "Free in Sandbox" in m.value][0],
+    "9 of 9 sections selected")
 n0 = len(harness.CALLS)
 at.text_input(key="sa_domain").input(HTTPS + "www.client.com/")
 at.button(key="FormSubmitter:sa_form-Run audit").click().run(); ok(at, "sa run")

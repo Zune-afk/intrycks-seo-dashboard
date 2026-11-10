@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
 from datetime import date, datetime
 from pathlib import Path
@@ -228,6 +229,8 @@ def _call_api_once(path, payload, host, method, timeout):
     if top_code != 20000:
         raise DataForSEOError(explain_error(top_code, body.get("status_message")),
                               auth_problem=top_code == 40100, code=top_code)
+    if host == LIVE_HOST:
+        log_spend(body.get("cost"), path)  # a task that failed can still be charged
     tasks = body.get("tasks") or []
     if not tasks:
         raise DataForSEOError("DataForSEO answered, but the reply had no data in it.")
@@ -267,6 +270,8 @@ def _call_api_batch_once(path, payload, host, method):
     if top_code != 20000:
         raise DataForSEOError(explain_error(top_code, body.get("status_message")),
                               auth_problem=top_code == 40100, code=top_code)
+    if host == LIVE_HOST:
+        log_spend(body.get("cost"), path)
     return {"tasks": body.get("tasks") or [], "cost": float(body.get("cost") or 0)}
 
 
@@ -410,15 +415,58 @@ def remember_switches():
     save_app_state(mode=st.session_state.get("mode"), fresh=bool(st.session_state.get("fresh")))
 
 
-def spent_on(day=None, records=None):
-    """Live credit spent on a day (today by default), added up from the saved records, so it survives reloads.
-    A site audit counts through its sections (each saved on its own), and a crawl counts what it was charged once
-    finished (DataForSEO refunds pages that weren't crawled)."""
+SPEND_FILE = DATA_DIR / "spend_log.jsonl"  # every Live charge as DataForSEO reported it, one line each (not in Git)
+_SPEND_LOCK = threading.Lock()
+
+
+def log_spend(cost, what):
+    """Add a Live charge to the spending log the moment DataForSEO reports it. Saved results can be replaced when a
+    search is run again, so they can't be the record of what was spent. A crawl's refund is a negative charge."""
+    cost = float(cost or 0)
+    if not cost:
+        return
+    now = datetime.now().isoformat(timespec="seconds")
+    with _SPEND_LOCK:
+        SPEND_FILE.parent.mkdir(parents=True, exist_ok=True)
+        lines = [] if SPEND_FILE.exists() else [json.dumps({"started": now})]
+        lines.append(json.dumps({"time": now, "cost": round(cost, 6), "what": what}))
+        with open(SPEND_FILE, "a", encoding="utf-8") as log:
+            log.write("".join(line + "\n" for line in lines))
+
+
+def spend_entries():
+    try:
+        text = SPEND_FILE.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    out = []
+    for line in text.splitlines():
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
+
+
+def ledger_started(entries=None):
+    """When the spending log began (None before the first Live charge was logged)."""
+    entries = spend_entries() if entries is None else entries
+    return next((e["started"] for e in entries if e.get("started")), None)
+
+
+def spent_on(day=None, records=None, entries=None):
+    """Live credit spent on a day (today by default), from the spending log. Charges from before the log began come
+    from the saved records: a site audit through its sections (each saved on its own), a crawl at what it was
+    charged once finished (DataForSEO refunds pages that weren't crawled)."""
     day = (day or datetime.now().date()).isoformat()
+    entries = spend_entries() if entries is None else entries
+    started = ledger_started(entries)
+    logged = sum(float(e.get("cost") or 0) for e in entries if (e.get("time") or "")[:10] == day)
     records = list_saved(include_internal=True) if records is None else records
-    return round(sum(float(r.get("cost") or 0) for r in records
-                     if r.get("mode") == "live" and (r.get("created") or "")[:10] == day
-                     and r.get("module") != "site_audit"), 6)
+    before = sum(float(r.get("cost") or 0) for r in records
+                 if r.get("mode") == "live" and (r.get("created") or "")[:10] == day
+                 and r.get("module") != "site_audit" and (started is None or (r.get("created") or "") < started))
+    return round(logged + before, 6)
 
 
 def url_for(domain_or_url, path="/"):
@@ -562,6 +610,23 @@ def location_label(place):
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
+
+DOMAIN = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{2,59})$")
+
+
+def valid_domain(value):
+    """True for something shaped like a domain (yourclient.com, shop.client.co.uk), checked before any paid
+    request: DataForSEO can charge for a request it then can't run ("not a domain" was charged $0.12)."""
+    value = clean_domain(value)
+    try:
+        value = value.encode("idna").decode("ascii")  # domains in other alphabets, like münchen.de
+    except UnicodeError:
+        return False
+    return bool(DOMAIN.match(value))
+
+
+DOMAIN_HINT = "That doesn't look like a domain. Type one like yourclient.com, with no spaces."
+
 
 def clean_domain(value):
     value = (value or "").strip().lower()

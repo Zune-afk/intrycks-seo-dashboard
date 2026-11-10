@@ -1884,7 +1884,18 @@ spend = [{"mode": "live", "created": "2026-11-02T09:00:00", "module": "keywords"
          {"mode": "sandbox", "created": "2026-11-02T12:00:00", "module": "keywords", "cost": 0.0},
          {"mode": "live", "created": "2026-11-01T23:59:00", "module": "keywords", "cost": 0.5}]
 near("spent on 2 Nov: 0.0132 + 0.0121 + 0.1185 (the audit itself, Sandbox and 1 Nov left out)",
-     core.spent_on(day, spend), 0.1438, 1e-9)
+     core.spent_on(day, spend, entries=[]), 0.1438, 1e-9)
+# With the spending log from 10:30: the records before then (0.0132 + 0.0121), then the log, which keeps a charge
+# even when its saved result was replaced (0.05 twice for the same search) and a crawl's refund (-0.021)
+log = [{"started": "2026-11-02T10:30:00"}, {"time": "2026-11-02T10:30:00", "cost": 0.05},
+       {"time": "2026-11-02T10:40:00", "cost": 0.05}, {"time": "2026-11-02T11:00:00", "cost": 0.045},
+       {"time": "2026-11-02T11:20:00", "cost": -0.021}, {"time": "2026-11-03T08:00:00", "cost": 0.3}]
+near("spent on 2 Nov with the log: 0.0132 + 0.0121 + 0.05 + 0.05 + 0.045 - 0.021", core.spent_on(day, spend, log),
+     0.1493, 1e-9)
+same("when the log began", core.ledger_started(log), "2026-11-02T10:30:00")
+same("what counts as a domain", [core.valid_domain(d) for d in (
+    "not a domain", "client.com", HTTPS + "www.shop.client.co.uk/page", "localhost", "client", "-bad.com", "kc_farm.com",
+    "1.2.3.4", "münchen.de")], [False, True, True, False, False, False, False, False, True])
 core.save_app_state(mode="Live", fresh=False)
 core.save_app_state(fresh=True)
 same("the switches are remembered, each change kept", core.load_app_state(), {"mode": "Live", "fresh": True})

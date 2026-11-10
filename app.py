@@ -92,8 +92,10 @@ with st.sidebar:
                          label_visibility="collapsed", persist_state="session", width="stretch",
                          on_change=core.remember_switches)
     if core.is_live():
-        st.markdown('<div class="side-mode live">Live searches use your DataForSEO credit. '
-                    'Each is saved, so opening the same search again is free.</div>', unsafe_allow_html=True)
+        again = ("Fetch fresh data is on, so every search is fetched and charged again, even ones run before."
+                 if st.session_state.get("fresh") else "Each is saved, so opening the same search again is free.")
+        st.markdown(f'<div class="side-mode live">Live searches use your DataForSEO credit. {again}</div>',
+                    unsafe_allow_html=True)
         st.toggle("Fetch fresh data", key="fresh", persist_state="session", on_change=core.remember_switches,
                   help="Off: reuse a saved copy when you repeat a search. On: always ask DataForSEO again (uses credit).")
     else:

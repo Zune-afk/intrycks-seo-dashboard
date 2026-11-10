@@ -1,7 +1,7 @@
 """Site audit: an SEO health check of a whole domain, built from modules you choose.
 
 Each module is one or two DataForSEO requests. Live requests are saved one by one, so running the
-audit again (or adding a module later) only pays for what hasn't been fetched before.
+audit again (or adding a module later) only pays for what hasn't been fetched before, unless Fetch fresh data is on.
 """
 
 import html
@@ -147,27 +147,55 @@ def saved_sections(domain, selected, m):
             if all(core.load_saved(core.request_key(path, payload)) for path, payload in requests_for(mod, domain, m).values())]
 
 
-def run_site_audit(domain, selected, m):
-    # Checked once up front, so an audit never stops halfway for lack of credit.
-    problem = core.short_of_funds(unfetched_estimate(domain, selected, m))
-    if problem:
-        st.session_state.error_sa = problem
+def matching_audit(domain, selected, m, fetched):
+    """The saved audit made from exactly these section copies, so reopening it shows that audit (its date and cost)
+    instead of saving a new one over it."""
+    for r in core.list_saved():  # newest first
+        extra = r.get("extra") or {}
+        if (r.get("module") == "site_audit" and extra.get("domain") == domain and extra.get("country") == m["country"]
+                and extra.get("language") == m["language"] and sorted(extra.get("modules") or []) == sorted(selected)
+                and r.get("fetched") == fetched):
+            return r
+    return None
+
+
+def run_site_audit(domain, selected, m, job=None):
+    """Fetch the chosen sections and put the audit together. job: this run's progress, kept in the session, so a
+    page rerun part way through carries on without paying again for the sections it already fetched."""
+    if not core.valid_domain(domain):
+        st.session_state.error_sa = core.DOMAIN_HINT
         return None
+    job = {} if job is None else job
+    already = job.setdefault("done", {})  # request key: fetched (and paid for) earlier in this run
+    if not job.get("checked"):
+        # Checked once up front, so an audit never stops halfway for lack of credit.
+        problem = core.short_of_funds(unfetched_estimate(domain, selected, m))
+        if problem:
+            st.session_state.error_sa = problem
+            return None
+        job["checked"] = True
     parts, errors, cost, hows, fetched = {}, {}, 0.0, set(), {}
-    with st.status(f"Auditing {domain}", expanded=True) as status:
+    with st.status(f"Auditing {domain}: {len(selected)} sections", expanded=True) as status:
         for mod in [x for x in MODULES if x in selected]:
             st.write(f"{MODULES[mod]['label']}...")
             parts[mod] = {}
             for sub, (path, payload) in requests_for(mod, domain, m).items():
-                try:
-                    rec, how = core.run_query(f"sa_{mod}", f"{MODULES[mod]['label']} for {domain}", path, payload)
-                except core.DataForSEOError as err:
-                    errors[mod] = str(err)
-                    if err.auth_problem:
-                        status.update(label="DataForSEO didn't accept your login", state="error")
-                        st.session_state.error_sa = str(err)
-                        return None
-                    continue
+                key = core.request_key(path, payload)
+                rec = core.load_saved(key) if key in already else None
+                if rec:
+                    how = "live"
+                else:
+                    try:
+                        rec, how = core.run_query(f"sa_{mod}", f"{MODULES[mod]['label']} for {domain}", path, payload)
+                    except core.DataForSEOError as err:
+                        errors[mod] = str(err)
+                        if err.auth_problem:
+                            status.update(label="DataForSEO didn't accept your login", state="error")
+                            st.session_state.error_sa = str(err)
+                            return None
+                        continue
+                    if how == "live":
+                        already[key] = True
                 parts[mod][sub] = rec.get("result") or []
                 fetched.setdefault(mod, {})[sub] = rec.get("created")  # a saved copy keeps the day it was fetched
                 hows.add(how)
@@ -177,26 +205,36 @@ def run_site_audit(domain, selected, m):
         status.update(label=f"Audit finished: {done} of {len(selected)} sections loaded",
                       state="complete" if not errors else "error", expanded=bool(errors))
 
+    if errors and not any(parts.values()):
+        st.session_state.error_sa = f"None of the sections loaded, so nothing was saved. {next(iter(errors.values()))}"
+        return None
     how = "sandbox" if not core.is_live() else ("live" if "live" in hows else "saved")
-    today = date.today().isoformat()
+    now = datetime.now().isoformat(timespec="seconds")
     record = {
-        "key": core.request_key("site_audit", {"domain": domain, "market": [m["country"], m["language"]], "day": today}),
+        # each run its own entry in the library, so running a domain again doesn't replace the earlier audit
+        "key": core.request_key("site_audit", {"domain": domain, "market": [m["country"], m["language"]],
+                                               "at": datetime.now().isoformat()}),
         "module": "site_audit",
         "label": f"Site audit: {domain} ({m['country']})",
         "mode": "sandbox" if how == "sandbox" else "live",
-        "created": datetime.now().isoformat(timespec="seconds"),
+        "created": now,
         "cost": round(cost, 6),
         "extra": {"domain": domain, "country": m["country"], "language": m["language"], "modules": list(selected)},
         "parts": parts,
         "errors": errors,
         "fetched": fetched,
     }
-    if how != "sandbox":
-        core.save_record(record)
-    if how == "live":
-        core.queue_toast(f"Site audit done. Cost ${cost:.4f}, saved to your library.", ":material/check_circle:")
-    elif how == "saved":
+    if how == "saved":
+        # Nothing new was fetched: show the saved audit as it was, with the day its data was fetched
         core.queue_toast("Every section came from saved copies. No credit used.", ":material/bookmark:")
+        earlier = matching_audit(domain, selected, m, fetched)
+        if earlier:
+            return earlier, "saved"
+        record["created"] = max(t for subs in fetched.values() for t in subs.values() if t)
+        return record, "saved"
+    if how == "live":
+        core.save_record(record)
+        core.queue_toast(f"Site audit done. Cost ${cost:.4f}, saved to your library.", ":material/check_circle:")
     return record, how
 
 
@@ -734,8 +772,13 @@ def signal_html(sig):
 
 
 def not_included(mod):
-    st.info(f"{MODULES[mod]['label']} wasn't part of this audit. Tick it and run the audit again. "
-            "Sections already fetched are reused, so you only pay for the new one.", icon=":material/info:")
+    if core.is_live() and st.session_state.get("fresh"):
+        cost = ("Fetch fresh data is on, so every ticked section is fetched and charged again. Turn it off to "
+                "reuse the sections already fetched and pay only for the new one.")
+    else:
+        cost = "Sections already fetched are reused, so you only pay for the new one."
+    st.info(f"{MODULES[mod]['label']} wasn't part of this audit. Tick it and run the audit again. {cost}",
+            icon=":material/info:")
 
 
 def render_site_audit(record, ctx, how=None):

@@ -256,6 +256,10 @@ def finish(record):
     record.setdefault("reserved", float(record.get("cost") or 0))
     record["cost"] = charged(record)
     if record.get("mode") == "live":
+        started = core.ledger_started()
+        if started and (record.get("created") or "") >= started:  # its reservation is in the spending log
+            pages_part = record["cost"] - (LIGHTHOUSE_PRICE if record["report"].get("lighthouse") else 0)
+            core.log_spend(pages_part - float(record["reserved"]), "on_page refund for pages not crawled")
         core.save_record(record)
     return record
 

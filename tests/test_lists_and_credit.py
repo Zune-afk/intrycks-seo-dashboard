@@ -12,7 +12,8 @@ import harness
 sys.path.insert(0, str(ROOT))
 import core
 import keyword_lists as kl
-from checks import same, has
+import site_audit as sa
+from checks import same, near, has
 from streamlit.testing.v1 import AppTest
 
 APP = str(ROOT / "app.py")
@@ -143,6 +144,56 @@ at.session_state["balance"] = 0.01
 at.button(key="FormSubmitter:sa_form-Run audit").click().run(); ok(at, "audit again")
 same("the same audit again comes from saved copies, so a small balance doesn't stop it",
      (calls("dataforseo_labs"), error_text(at)), (fetched, ""))
+
+
+def audits():
+    return sorted((r["created"], r["cost"], r["key"]) for r in core.list_saved() if r["module"] == "site_audit")
+
+
+# Standard: overview, history, pages, keywords and competitors at $0.0123 each, then the backlink summary and the
+# count without spam at $0.024 each
+STANDARD = 5 * 0.0123 + 2 * 0.024
+first_audit = audits()
+same("reopening it from saved copies leaves the paid audit as it was: one entry", len(first_audit), 1)
+near("at what the run cost", first_audit[0][1], STANDARD, 1e-9)
+has("the banner gives the day its data was fetched", " ".join(m.value for m in at.markdown),
+    f"From {core.format_date(first_audit[0][0])}. No credit used.")
+
+# Fetch fresh data on: the messages say every section is charged again, and it is, as a new entry
+at.session_state["balance"] = 1.0
+at.toggle(key="fresh").set_value(True).run(); ok(at, "fresh on")
+has("the estimate says saved sections are charged again", " ".join(m.value for m in at.markdown),
+    "Fetch fresh data is on, so every section is fetched and charged again, even ones saved earlier.")
+has("the sidebar too", " ".join(m.value for m in at.sidebar.markdown),
+    "Fetch fresh data is on, so every search is fetched and charged again")
+spent_before, labs_before = core.spent_on(), calls("dataforseo_labs")
+at.button(key="FormSubmitter:sa_form-Run audit").click().run(); ok(at, "fresh audit")
+same("every Labs section fetched again (overview, history, pages, keywords, competitors)",
+     calls("dataforseo_labs") - labs_before, 5)
+second_audit = audits()
+same("a second entry; the first is untouched", (len(second_audit), first_audit[0] in second_audit), (2, True))
+near("Spent today goes up by the second run's charge and still counts the first (the saved sections were replaced)",
+     core.spent_on() - spent_before, STANDARD, 1e-9)
+
+# A run the page interrupted carries on without paying again for what it had fetched
+m = {"country": "United States", "language": "English", "loc_code": 2840, "lang_code": "en", "iso": "us"}
+modules = ["overview", "history", "pages", "keywords", "competitors", "backlinks"]
+done = {core.request_key(path, payload): True for mod in modules for path, payload in sa.requests_for(mod, "client.com", m).values()}
+before = len(harness.CALLS)
+at.session_state["sa_job"] = {"domain": "client.com", "modules": modules, "market": m, "done": done, "checked": True}
+at.run(); ok(at, "resumed audit")
+same("nothing sent again", len([c for c in harness.CALLS[before:] if "user_data" not in c[0]]), 0)
+same("the job is done and the button is back", ("sa_job" in at.session_state,
+                                                at.button(key="FormSubmitter:sa_form-Run audit").disabled), (False, False))
+at.toggle(key="fresh").set_value(False).run()
+
+at.text_input(key="sa_domain").input("not a domain")
+spent_before, sent_before = core.spent_on(), len(harness.CALLS)
+at.button(key="FormSubmitter:sa_form-Run audit").click().run(); ok(at, "not a domain")
+same("text that isn't a domain: an error, nothing sent or charged", (
+    "That doesn't look like a domain." in error_text(at), len(harness.CALLS) - sent_before, core.spent_on() - spent_before),
+     (True, 0, 0.0))
+at.text_input(key="sa_domain").input("client.com")
 
 at.switch_page("views/technical_audit.py"); at.run()
 at.text_input(key="ta_target").input("client.com")
