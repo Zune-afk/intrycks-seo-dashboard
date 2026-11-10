@@ -294,7 +294,7 @@ def serp_card(item, highlight, position):
 
 def render_serp(record, ctx, highlight=None, how=None):
     result = core.first_result(record)
-    items = [i for i in (result.get("items") or []) if i]
+    items = core.fix_listings(result.get("items"))  # the real site of each result, not Google's redirect
     if not items:
         ui.empty_state("Google returned no results", "Try a broader keyword or a different location.")
         return
@@ -340,7 +340,7 @@ def render_serp(record, ctx, highlight=None, how=None):
                     "Business": i.get("title"),
                     "Rating": (i.get("rating") or {}).get("value"),
                     "Reviews": (i.get("rating") or {}).get("votes_count"),
-                    "Website": i.get("domain"),
+                    "Website": i.get("domain") or "Not given",
                 } for i in local]), hide_index=True, width="stretch", key=f"{ctx}-{record['key']}-local")
         paa = [q for i in items if i.get("type") == "people_also_ask" for q in (i.get("items") or []) if q]
         if paa:

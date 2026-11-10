@@ -127,7 +127,7 @@ def parse_serp(result, domain):
     move down one. The map pack is reported separately, with its businesses (name and website) for local
     competitors."""
     res = result[0] if result and result[0] else {}
-    items = [i for i in res.get("items") or [] if i]
+    items = core.fix_listings(res.get("items"))  # the real site of each result, not Google's redirect
     listings = core.web_listings(items)
     mine = [(pos, i) for pos, i in listings if core.domain_matches(i.get("domain"), domain)]
     local = [i for i in items if i.get("type") == "local_pack"]

@@ -1221,6 +1221,22 @@ same("the client holds the featured snippet: position 1, marked as the snippet, 
 same("and the top 10 is the client, then rival1 to rival9", [(t["domain"], t["position"]) for t in snip["top"]],
      [("clientdental.com", 1)] + [(f"rival{n}.com", n + 1) for n in range(1, 10)])
 same("a normal organic ranking isn't marked as the snippet", res["snippet"], False)
+# Results that come back as Google redirects (google.com/goto?url=..., domain google.com): the site is read from the
+# breadcrumb, a social page from its name, and a map pack listing has none
+goto = HTTPS + "google.com/goto?url=CAES1"
+redirected = [{"type": "local_pack", "rank_group": 1, "domain": "google.com", "url": goto, "title": "Cleveland Dental Care"},
+              {"type": "organic", "rank_group": 1, "domain": "google.com", "url": goto,
+               "breadcrumb": HTTPS + "www.martinmylnedental.com.au › about-us"},
+              {"type": "organic", "rank_group": 2, "domain": "google.com", "url": goto, "breadcrumb": "80+ followers",
+               "website_name": "Facebook · Cleveland House Dental"},
+              {"type": "organic", "rank_group": 3, "domain": "google.com", "url": goto,
+               "breadcrumb": HTTPS + "gwhdental.com.au › other-services › inlays-onlays"},
+              {"type": "organic", "rank_group": 4, "domain": "support.google.com", "url": HTTPS + "support.google.com/a"},
+              {"type": "related_searches", "items": ["capalaba dentist"]}]
+same("each result's real site", [i.get("domain") for i in core.fix_listings(redirected)],
+     [None, "martinmylnedental.com.au", "facebook.com", "gwhdental.com.au", "support.google.com", None])
+same("related searches stay as they are", core.fix_listings(redirected)[-1]["items"], ["capalaba dentist"])
+same("so the client is found at #3, not left out", rt.parse_serp([{"items": redirected}], "gwhdental.com.au")["position"], 3)
 same("no results at all (40102)", (rt.parse_serp([], "clientdental.com")["position"], rt.parse_serp([], "x.com")["top"]),
      (None, []))
 

@@ -61,6 +61,45 @@ SERP_FEATURE_NAMES = {
     "answer_box": "Answer box",
 }
 
+GOOGLE_REDIRECT = re.compile(r"^[a-z]+:/+(www\.)?google\.[a-z.]+/goto\b", re.I)
+
+
+def listing_domain(item):
+    """The site a Google result belongs to. DataForSEO's replies can give a result's address as a Google redirect
+    (google.com/goto?url=...) with google.com as its domain (seen from November 2026); the site is then only in the
+    breadcrumb Google shows above the title, like "https:" + "/" * 2 + "gwhdental.com.au \u203a other-services".
+    None when it isn't given (a map pack listing behind a redirect)."""
+    if not GOOGLE_REDIRECT.match(str(item.get("url") or "")):
+        return clean_domain(item.get("domain")) or None
+    site = clean_domain(str(item.get("breadcrumb") or "").split("\u203a")[0].strip())
+    if valid_domain(site):
+        return site
+    # Social pages show a follower count instead ("80+ followers"); their name starts with the platform
+    platform = str(item.get("website_name") or "").split("\u00b7")[0].strip().lower()
+    return PLATFORM_SITES.get(platform)
+
+
+PLATFORM_SITES = {"facebook": "facebook.com", "instagram": "instagram.com", "linkedin": "linkedin.com",
+                  "youtube": "youtube.com", "tiktok": "tiktok.com", "x": "x.com", "twitter": "x.com",
+                  "pinterest": "pinterest.com", "reddit": "reddit.com", "yelp": "yelp.com"}
+
+
+def fix_listings(items):
+    """Copies of a results page's items with each one's real site as its domain (see listing_domain), nested
+    items included."""
+    out = []
+    for item in items or []:
+        if not isinstance(item, dict):  # related searches are plain text
+            if item:
+                out.append(item)
+            continue
+        item = {**item, "domain": listing_domain(item)}
+        if isinstance(item.get("items"), list):
+            item["items"] = fix_listings(item["items"])
+        out.append(item)
+    return out
+
+
 def web_listings(items):
     """(position, item) for each featured snippet and organic result on a results page, in page order, numbered the
     way Google counts its web listings. Since January 2020 Google counts a featured snippet as one of the page's

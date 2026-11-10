@@ -184,19 +184,20 @@ def find_listings(items, profile):
     own = core.clean_domain(profile.get("domain") or profile.get("url") or "")
     out, sources = [], set()
 
-    def add(url, title, source):
-        if not url or not words or not source or source in sources or core.domain_matches(url, own):
+    def add(url, title, source, domain=None):
+        if not url or not words or not source or source in sources or core.domain_matches(domain or url, own):
             return
         if words <= set(plain(title).split()):
             sources.add(source)
             out.append({"url": url, "source": source})
 
-    for item in items:
+    for item in core.fix_listings(items):  # the real site of each result, not Google's redirect
         if item.get("type") == "find_results_on":
             for el in item.get("items") or []:
-                add(el.get("url"), el.get("title"), directory_of(el.get("domain")) or el.get("source") or el.get("domain"))
+                add(el.get("url"), el.get("title"), directory_of(el.get("domain")) or el.get("source") or el.get("domain"),
+                    el.get("domain"))
         elif item.get("type") == "organic":
-            add(item.get("url"), item.get("title"), directory_of(item.get("domain")))
+            add(item.get("url"), item.get("title"), directory_of(item.get("domain")), item.get("domain"))
     return out[:MAX_LISTINGS]
 
 
