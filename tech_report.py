@@ -26,6 +26,8 @@ def cost_text(record):
     """What a Live crawl was charged, beside what was reserved when it started."""
     if record.get("mode") != "live":
         return "Sandbox sample data, free."
+    if not core.show_costs():  # a client demo
+        return ""
     cost, reserved = float(record.get("cost") or 0), record.get("reserved")
     if reserved is not None and float(reserved) - cost > 0.00005:
         return (f"Charged about ${cost:.4f}. DataForSEO reserved ${float(reserved):.4f} for the page limit when the "
@@ -178,7 +180,7 @@ def findings_tab(record, ctx, findings, total_pages):
     owners = record.get("owners") or {}
     sent = record.get("teamwork") or {}
     owner_options = list(ta.OWNERS)
-    if tw.configured():
+    if tw.configured() and not core.PRESENTER:
         try:
             owner_options += [name for name in tw.people() if name not in owner_options]
         except tw.TeamworkError:
@@ -227,7 +229,8 @@ def findings_tab(record, ctx, findings, total_pages):
         ui.download(detail, record, f"{ctx}-urls", f"affected-urls-{domain}", label="Download every affected URL")
         pdf_button(record, ctx)
 
-    teamwork_panel(record, ctx, findings, new_owners)
+    if not core.PRESENTER:  # a client demo never sends tasks to your Teamwork
+        teamwork_panel(record, ctx, findings, new_owners)
 
     st.markdown("**Finding details**")
     show = st.pills("Severity", ta.SEVERITY_ORDER, selection_mode="multi", default=ta.SEVERITY_ORDER,

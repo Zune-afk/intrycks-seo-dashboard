@@ -6,6 +6,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+import client_demo
 import clients as cl
 import competitor_engine as ce
 import competitor_report
@@ -317,7 +318,8 @@ def rankings_tab(client, checks, ctx):
     done_today = core.is_live() and rt.checked_today(checks)
     st.caption(f"{len(client['keywords'])} keyword{'s' if len(client['keywords']) != 1 else ''}, {rt.where(client)}, "
                f"{client['device']}, top {client['depth']}, {client['queue']} queue. "
-               + (f"A check costs about ${est:.4f} on Live." if client["keywords"] else "Add keywords under Settings."))
+               + ("" if core.PRESENTER else f"A check costs about ${est:.4f} on Live." if client["keywords"] else
+                  "Add keywords under Settings."))
     st.button("Check rankings now", key=f"{ctx}-check", icon=":material/trending_up:", on_click=run_check,
               args=(client,), disabled=bool(running) or not client["keywords"] or done_today,
               help="Already checked today. The daily update checks again tomorrow." if done_today else None)
@@ -327,7 +329,8 @@ def rankings_tab(client, checks, ctx):
     if any(c.get("status") == "finished" for c in checks):
         rank_report.render_report(client, checks, ctx)
     elif not running:
-        ui.empty_state("No rank check yet", "Press Check rankings now, or wait for the daily update.", icon="trending_up")
+        ui.empty_state("No rank check yet", "Press Check rankings now." if core.PRESENTER else
+                       "Press Check rankings now, or wait for the daily update.", icon="trending_up")
 
 
 def audit_tab(client, records, ctx):
@@ -382,6 +385,46 @@ def delete_client(pid):
     core.queue_toast(f"{name} removed. Its saved checks and audits stay in Saved reports.", ":material/delete:")
 
 
+def make_demo(pid):
+    try:
+        made = client_demo.make(pid)
+    except (OSError, ValueError) as err:
+        core.queue_toast(f"The client demo wasn't made. {err}", ":material/error:")
+        return
+    name = demo_shortcut_name(made["client"])
+    ok, problem = shortcut_maker()(name, made["folder"])
+    core.queue_toast(f"Client demo ready: double-click {name} on your desktop." if ok else
+                     f"The demo copy is made, but its shortcut couldn't be. {problem}",
+                     ":material/check_circle:" if ok else ":material/error:")
+
+
+def demo_shortcut_name(client_name):
+    banned = chr(92) + '/:*?"<>|'  # characters Windows doesn't allow in a file name
+    safe = " ".join("".join(" " if ch in banned else ch for ch in str(client_name)).split())
+    return f"{safe or 'Client'} demo (Intrycks SEO)"
+
+
+def shortcut_maker():
+    """desktop_app.make_shortcuts for a demo; tests swap it for a stand-in."""
+    import desktop_app
+    return lambda name, folder: desktop_app.make_shortcuts(name, demo=folder)
+
+
+def demo_section(client, ctx):
+    """Make a copy of this client's data for the client to try, opened by its own desktop shortcut."""
+    st.markdown("**Client demo**")
+    st.caption("A copy of this client's data only, opened from its own desktop shortcut. It hides your balance, "
+               "spending, Saved reports and other clients, and new searches there use free sample data, so nothing "
+               "in it costs credit. Your own data isn't changed.")
+    made = client_demo.info(client)
+    if made:
+        st.caption(f"Made {core.format_date(made.get('made'))} with {made.get('reports', 0)} saved reports. Its "
+                   f"shortcut is {demo_shortcut_name(client['name'])}. Making it again replaces that copy with "
+                   "today's data.")
+    st.button("Make the demo again" if made else "Make a client demo", key=f"{ctx}-demo", icon=":material/co_present:",
+              on_click=make_demo, args=(client["id"],))
+
+
 def settings_tab(client, ctx):
     pid = client["id"]
     st.session_state.setdefault(f"{ctx}-folder", client.get("folder") or "")
@@ -424,6 +467,8 @@ def settings_tab(client, ctx):
     st.button("Save settings", key=f"{ctx}-save", type="primary", icon=":material/save:", on_click=save_settings,
               args=(pid, ctx))
     st.divider()
+    demo_section(client, ctx)
+    st.divider()
     sure = st.checkbox("Yes, remove this client", key=f"{ctx}-sure")
     st.button("Remove client", key=f"{ctx}-delete", icon=":material/delete:", on_click=delete_client, args=(pid,),
               disabled=not sure)
@@ -442,7 +487,9 @@ def render_client(client, checks, records, snapshots, days, ctx="pj"):
                     f'<div class="pj-domain" style="margin-bottom:10px"><a href="{html.escape(site, quote=True)}" '
                     f'target="_blank" rel="noopener">{html.escape(client["domain"])}</a>, {html.escape(rt.where(client))}'
                     f'</div>{card_html(client, health, snapshots, summary, days)}', unsafe_allow_html=True)
-    tabs = st.tabs(["Rankings", "Trends", "Technical audit", "Site audit", "Competitors", "Settings"])
+    # A client demo has no Settings tab: the daily update, crawl schedule and their prices aren't the client's
+    tabs = st.tabs(["Rankings", "Trends", "Technical audit", "Site audit", "Competitors"]
+                   + ([] if core.PRESENTER else ["Settings"]))
     base = f"{ctx}-{client['id']}"
     with tabs[0]:
         rankings_tab(client, checks, base)
@@ -464,8 +511,9 @@ def render_client(client, checks, records, snapshots, days, ctx="pj"):
         site_tab(client, records, base)
     with tabs[4]:
         competitors_tab(client, checks, records, snapshots, f"{base}-comp")
-    with tabs[5]:
-        settings_tab(client, f"{base}-set")
+    if not core.PRESENTER:
+        with tabs[5]:
+            settings_tab(client, f"{base}-set")
 
 
 def render_refresh(record, ctx, how=None):

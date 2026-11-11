@@ -128,6 +128,7 @@ def history_tab(done, ctx):
     hist = pd.DataFrame([{"Checked": pd.to_datetime(c.get("finished") or c.get("created")),
                           "Date": core.format_date(c.get("finished") or c.get("created")), **rt.check_summary(c),
                           "Cost": float(c.get("cost") or 0)} for c in done])
+    hist = ui.without_costs(hist)
     depth = int(done[-1]["extra"]["settings"]["depth"])
     if len(hist) < 2:
         st.caption("The trend appears from the second check on. Run a check every week, and each one adds a point here.")

@@ -19,6 +19,12 @@ DATA_DIR = Path(os.environ.get("INTRYCKS_DATA_DIR") or APP_DIR)
 SAVE_DIR = DATA_DIR / "saved_results"
 LOCATION_DIR = DATA_DIR / "location_cache"
 
+# Client demo mode: a client demo shortcut (desktop_app.py --demo) turns it on for a copy of one client's data. It
+# can't be switched off from inside the dashboard: no balance, spending or Saved reports, Sandbox only, and nothing
+# that costs credit is sent.
+PRESENTER = os.environ.get("INTRYCKS_PRESENTER") == "1"
+PAID_PARTS = ("task_post", "/live", "instant_pages", "content_parsing", "lighthouse", "page_screenshot")
+
 LIVE_HOST = "api.dataforseo.com"
 SANDBOX_HOST = "sandbox.dataforseo.com"
 
@@ -148,7 +154,20 @@ def market():
 
 
 def is_live():
-    return st.session_state.get("mode") == LIVE
+    return not PRESENTER and st.session_state.get("mode") == LIVE
+
+
+def show_costs():
+    """False in a client demo: what searches cost stays off screen."""
+    return not PRESENTER
+
+
+def demo_guard(path, host):
+    """In a client demo, nothing that costs credit reaches DataForSEO, whatever the screen asked for. Collecting
+    finished results and free lookups still work."""
+    if PRESENTER and host == LIVE_HOST and any(part in path for part in PAID_PARTS):
+        raise DataForSEOError("This is a client demo, so searches that use credit are switched off. "
+                              "Searches here use free sample data.")
 
 
 # ---------------------------------------------------------------------------
@@ -243,6 +262,7 @@ def call_api_batch(path, payload=None, host=LIVE_HOST, method="POST"):
 
 
 def _call_api_once(path, payload, host, method, timeout):
+    demo_guard(path, host)
     creds = get_credentials()
     if creds is None:
         raise DataForSEOError(AUTH_MESSAGE, auth_problem=True)
@@ -286,6 +306,7 @@ def _call_api_once(path, payload, host, method, timeout):
 
 
 def _call_api_batch_once(path, payload, host, method):
+    demo_guard(path, host)
     creds = get_credentials()
     if creds is None:
         raise DataForSEOError(AUTH_MESSAGE, auth_problem=True)

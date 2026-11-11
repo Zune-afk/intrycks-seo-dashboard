@@ -171,6 +171,7 @@ if scans:
         "Status": "Finished" if r.get("status") == "finished" else "Collecting results",
         "SoLV": (lambda mm: None if mm["solv"] is None else round(mm["solv"]))(lg.metrics(r, 0)),
         "Cost": float(r.get("cost") or 0)} for r in scans])
+    table = ui.without_costs(table)
     with ui.card("lg-scans"):
         st.caption("Tick a row to open that scan. Opening a scan is free.")
         event = st.dataframe(table, hide_index=True, width="stretch", key="lg-scans-table", on_select="rerun",

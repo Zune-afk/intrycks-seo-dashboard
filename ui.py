@@ -479,6 +479,13 @@ def page_header(title, subtitle, show_market=True, section=None):
     st.markdown(f'<p class="page-sub">{html.escape(subtitle)}</p>', unsafe_allow_html=True)
 
 
+def without_costs(table):
+    """A table without its Cost or Charged column in a client demo."""
+    if core.show_costs():
+        return table
+    return table.drop(columns=[c for c in ("Cost", "Charged") if c in table.columns])
+
+
 def status_line(record, how, extra_text=""):
     if how == "live":
         tag = '<span class="tag live">Live data</span>'
@@ -491,8 +498,8 @@ def status_line(record, how, extra_text=""):
                 + ("Saved to your library." if how == "free" else "Check the page again for an up to date result."))
     elif how == "saved":
         tag = '<span class="tag saved">Saved copy</span>'
-        text = (f"From {core.format_date(record.get('created'))}. No credit used. "
-                "Turn on Fetch fresh data in the sidebar to update it.")
+        text = (f"From {core.format_date(record.get('created'))}."
+                + ("" if core.PRESENTER else " No credit used. Turn on Fetch fresh data in the sidebar to update it."))
     else:
         tag = '<span class="tag sandbox">Sandbox sample</span>'
         text = "Made-up data for learning the screens. No credit used."

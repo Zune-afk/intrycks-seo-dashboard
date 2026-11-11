@@ -340,9 +340,17 @@ The design is white and quiet: a white sidebar and white cards on a very light g
 
 Inter is stored in `static/fonts` with its SIL Open Font License, so the dashboard looks the same without an internet connection.
 
-## Sharing with the team later
+## Sharing with your team
 
-The same app can be hosted online with a login so only your team can open it. Your API details then go into the host's private settings, never into the files. Until then, never share or upload **secrets.toml**, and copy the **saved_results** folder across if the team should keep your saved searches.
+Each teammate runs their own copy on their own computer, with their own history. To make one, double-click **make_team_copy.bat**. It puts **Intrycks SEO team copy.zip** on your desktop with the program only: no saved reports, clients, keyword lists, spending or API details. Send them the zip; its **READ ME FIRST** file has the steps (setup.bat, their API details in secrets.toml, make_shortcut.bat). Never send your own **secrets.toml** or your **saved_results** folder.
+
+The dashboard only opens on the computer it runs on, and it has no login. Opening one copy from several computers would need hosting with a login in front of it.
+
+## Client demos
+
+To let a client try the dashboard, open the client in **Projects**, go to **Settings** and press **Make a client demo**. It copies that client's data only (its audits, crawls, rankings, competitors, Business Profile and local grid scans, and SERP checks that highlight its site) into a demos folder, and puts a shortcut like **GWH Dental demo (Intrycks SEO)** on your desktop. Your own data isn't changed.
+
+The demo shortcut opens in client demo mode: no balance, spending, Saved reports, Settings tab, daily update or Teamwork, and new searches use free Sandbox sample data, so nothing in it costs credit. Pressing **Make the demo again** later replaces the copy with the client's latest data.
 
 ## Working on the dashboard in Claude Code
 

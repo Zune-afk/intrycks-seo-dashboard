@@ -281,6 +281,7 @@ if crawls:
     } for r in crawls])
     if (table["Data"] == "Live").all():
         table = table.drop(columns=["Data"])
+    table = ui.without_costs(table)
     st.caption("Tick a row to open that crawl. Every Live crawl is kept here; Sandbox crawls stay until you close "
                "the dashboard. Finished reports open for free.")
     event = st.dataframe(table, hide_index=True, width="stretch", key="ta-crawls", on_select="rerun",

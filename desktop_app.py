@@ -3,6 +3,9 @@
 The dashboard still runs on this PC, out of sight (Streamlit on port 8510, only reachable from this PC). The window
 is Microsoft Edge in app mode with a profile of its own, so closing the window stops the dashboard. Started by the
 Intrycks SEO shortcut (make_shortcut.bat puts it on the desktop and in the Start menu). run.bat still works as before.
+
+A client demo shortcut (made on a client's Settings tab) runs this with --demo and the demo's folder: the copy of that
+client's data opens in client demo mode, on the demo's own port and in a window profile of its own.
 """
 
 import ctypes
@@ -29,6 +32,20 @@ LOG = HOME / "dashboard.log"
 STARTUP_LIMIT = 120  # seconds to wait for the dashboard to start
 CLOSED_FOR = 3       # seconds without a window before the dashboard stops
 NO_CONSOLE = 0x08000000  # Windows: start without a console window
+SERVER_ENV = {}  # extra settings for the dashboard: a client demo's data folder and demo mode
+
+
+def use_demo(folder):
+    """Point this launch at a client demo (a folder made by client_demo.make, with demo.json in it)."""
+    global PORT, URL, PROFILE, LOG
+    folder = Path(folder).resolve()
+    mark = json.loads((folder / "demo.json").read_text(encoding="utf-8"))
+    PORT = int(mark["port"])
+    URL = "http:" + "/" * 2 + f"{HOST}:{PORT}"
+    PROFILE = HOME / "demo-windows" / folder.name
+    LOG = HOME / f"demo-{folder.name}.log"
+    SERVER_ENV.update({"INTRYCKS_DATA_DIR": str(folder), "INTRYCKS_PRESENTER": "1"})
+    return mark
 
 
 def token(name):
@@ -46,8 +63,8 @@ def edge_path():
     return None
 
 
-def edge_command(edge, url=URL):
-    return [str(edge), f"--app={url}", f"--user-data-dir={PROFILE}", "--no-first-run", "--no-default-browser-check",
+def edge_command(edge, url=None):
+    return [str(edge), f"--app={url or URL}", f"--user-data-dir={PROFILE}", "--no-first-run", "--no-default-browser-check",
             "--hide-crash-restore-bubble", "--start-maximized"]
 
 
@@ -77,7 +94,8 @@ def start_server():
     log = open(LOG, "w", encoding="utf-8")
     return subprocess.Popen([sys.executable, "-m", "streamlit", "run", "app.py", "--server.port", str(PORT),
                              "--server.address", HOST, "--server.headless", "true"],
-                            cwd=APP_DIR, stdout=log, stderr=subprocess.STDOUT, creationflags=NO_CONSOLE)
+                            cwd=APP_DIR, stdout=log, stderr=subprocess.STDOUT, creationflags=NO_CONSOLE,
+                            env={**os.environ, **SERVER_ENV})
 
 
 def open_window():
@@ -193,22 +211,27 @@ class Splash:
         self.tk.Button(self.root, text="Close", command=self.root.destroy).pack(pady=10)
 
 
-def make_shortcuts():
-    """The Intrycks SEO shortcut on the desktop and in the Start menu, opening this app without a console window."""
+def make_shortcuts(name="Intrycks SEO", demo=None):
+    """The Intrycks SEO shortcut on the desktop and in the Start menu, opening this app without a console window.
+    With demo (a client demo's folder): that demo's shortcut, on the desktop only."""
     python = shutil.which("pyw") or str(Path(sys.executable).with_name("pythonw.exe"))
 
     def quoted(value):
         return "'" + str(value).replace("'", "''") + "'"
 
+    args = chr(34) + str(APP_DIR / "desktop_app.py") + chr(34)
+    if demo:
+        args += " --demo " + chr(34) + str(demo) + chr(34)
+    places = "[Environment]::GetFolderPath('Desktop')" + ("" if demo else ", [Environment]::GetFolderPath('Programs')")
     script = (
         "$shell = New-Object -ComObject WScript.Shell; "
-        "foreach ($place in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { "
-        "$link = $shell.CreateShortcut((Join-Path $place 'Intrycks SEO.lnk')); "
+        f"foreach ($place in @({places})) {{ "
+        f"$link = $shell.CreateShortcut((Join-Path $place {quoted(name + '.lnk')})); "
         f"$link.TargetPath = {quoted(python)}; "
-        f"$link.Arguments = {quoted(chr(34) + str(APP_DIR / 'desktop_app.py') + chr(34))}; "
+        f"$link.Arguments = {quoted(args)}; "
         f"$link.WorkingDirectory = {quoted(APP_DIR)}; "
         f"$link.IconLocation = {quoted(APP_DIR / 'static' / 'app.ico')}; "
-        "$link.Description = 'Intrycks SEO dashboard'; $link.Save() }")
+        f"$link.Description = {quoted('Intrycks SEO client demo' if demo else 'Intrycks SEO dashboard')}; $link.Save() }}")
     done = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
                           capture_output=True, text=True)
     return done.returncode == 0, (done.stderr or "").strip()
@@ -275,5 +298,14 @@ if __name__ == "__main__":
         ok, problem = make_shortcuts()
         print("The Intrycks SEO shortcut is on your desktop and in the Start menu." if ok else
               f"The shortcut couldn't be made. {problem}")
+    elif "--demo" in sys.argv:
+        spot = sys.argv.index("--demo") + 1
+        try:
+            use_demo(sys.argv[spot])
+        except (IndexError, OSError, ValueError, KeyError):
+            ctypes.windll.user32.MessageBoxW(0, "This client demo's folder is missing. Make the demo again from "
+                                                "the client's Settings tab in the dashboard.", "Intrycks SEO", 0x10)
+            sys.exit(1)
+        main()
     else:
         main()

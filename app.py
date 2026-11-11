@@ -39,6 +39,8 @@ if "mode" not in st.session_state:  # a new visit: open the way the switches wer
     remembered = core.load_app_state()
     st.session_state.mode = remembered.get("mode") if remembered.get("mode") in (core.SANDBOX, core.LIVE) else core.SANDBOX
     st.session_state.fresh = bool(remembered.get("fresh"))
+if core.PRESENTER:  # a client demo stays on free sample data
+    st.session_state.mode, st.session_state.fresh = core.SANDBOX, False
 st.session_state.setdefault("spent", 0.0)
 st.session_state.setdefault("country", "United States")
 st.session_state.setdefault("language", "English")
@@ -72,8 +74,9 @@ pages = {
         st.Page(str(views / "schema_checker.py"), title="Schema checker", icon=":material/data_object:",
                 url_path="schema-checker"),
     ],
-    "Library": [
-        st.Page(str(views / "saved.py"), title="Saved reports", icon=":material/bookmarks:", url_path="saved"),
+    "Library": [  # a client demo leaves out Saved reports: every search and what it cost
+        *([] if core.PRESENTER else [
+            st.Page(str(views / "saved.py"), title="Saved reports", icon=":material/bookmarks:", url_path="saved")]),
         st.Page(str(views / "keyword_lists.py"), title="Keyword lists", icon=":material/playlist_add_check:",
                 url_path="keyword-lists"),
     ],
@@ -86,46 +89,57 @@ if goto:
     st.switch_page(goto)
 
 # Account panel in the sidebar ------------------------------------------------------
-with st.sidebar:
-    st.markdown('<p class="side-label">Data source</p>', unsafe_allow_html=True)
-    st.segmented_control("Data source", [core.SANDBOX, core.LIVE], key="mode", required=True,
-                         label_visibility="collapsed", persist_state="session", width="stretch",
-                         on_change=core.remember_switches)
-    if core.is_live():
-        again = ("Fetch fresh data is on, so every search is fetched and charged again, even ones run before."
-                 if st.session_state.get("fresh") else "Each is saved, so opening the same search again is free.")
-        st.markdown(f'<div class="side-mode live">Live searches use your DataForSEO credit. {again}</div>',
-                    unsafe_allow_html=True)
-        st.toggle("Fetch fresh data", key="fresh", persist_state="session", on_change=core.remember_switches,
-                  help="Off: reuse a saved copy when you repeat a search. On: always ask DataForSEO again (uses credit).")
-    else:
-        st.markdown('<div class="side-mode sandbox">Sandbox returns made-up sample data for free. '
-                    'Learn the screens here, then switch to Live.</div>', unsafe_allow_html=True)
+def account_panel():
+    """The Data source switch, Fetch fresh data, the balance and what was spent today."""
+    with st.sidebar:
+        st.markdown('<p class="side-label">Data source</p>', unsafe_allow_html=True)
+        st.segmented_control("Data source", [core.SANDBOX, core.LIVE], key="mode", required=True,
+                             label_visibility="collapsed", persist_state="session", width="stretch",
+                             on_change=core.remember_switches)
+        if core.is_live():
+            again = ("Fetch fresh data is on, so every search is fetched and charged again, even ones run before."
+                     if st.session_state.get("fresh") else "Each is saved, so opening the same search again is free.")
+            st.markdown(f'<div class="side-mode live">Live searches use your DataForSEO credit. {again}</div>',
+                        unsafe_allow_html=True)
+            st.toggle("Fetch fresh data", key="fresh", persist_state="session", on_change=core.remember_switches,
+                      help="Off: reuse a saved copy when you repeat a search. On: always ask DataForSEO again (uses credit).")
+        else:
+            st.markdown('<div class="side-mode sandbox">Sandbox returns made-up sample data for free. '
+                        'Learn the screens here, then switch to Live.</div>', unsafe_allow_html=True)
 
-    balance, balance_text, balance_error = None, "n/a", None
-    try:
-        balance = core.get_balance()
-        balance_text = "n/a" if balance is None else f"${balance:,.2f}"
-    except core.DataForSEOError as err:
-        if err.auth_problem:
-            st.error(str(err))
-            st.stop()
-        balance_error = str(err)
-    low = balance is not None and balance < 1
-    with st.container(key="side-balance-card"):
-        b1, b2 = st.columns([4, 1], vertical_alignment="center")
-        with b1:
-            st.markdown('<p class="side-label">DataForSEO balance</p>', unsafe_allow_html=True)
-        with b2:
-            if st.button("", key="refresh_balance", icon=":material/refresh:", type="tertiary", help="Refresh balance"):
-                st.session_state.pop("balance", None)
-                st.rerun()
-        st.markdown(f'<div class="side-balance{" low" if low else ""}">{balance_text}</div>'
-                    f'<p class="side-note">Spent today: ${core.spent_on():.4f}</p>'
-                    + ('<p class="side-note warn">Low balance. Add funds at app.dataforseo.com.</p>' if low else ""),
-                    unsafe_allow_html=True)
-    if balance_error:
-        st.caption(f"Couldn't load the balance. {balance_error}")
+        balance, balance_text, balance_error = None, "n/a", None
+        try:
+            balance = core.get_balance()
+            balance_text = "n/a" if balance is None else f"${balance:,.2f}"
+        except core.DataForSEOError as err:
+            if err.auth_problem:
+                st.error(str(err))
+                st.stop()
+            balance_error = str(err)
+        low = balance is not None and balance < 1
+        with st.container(key="side-balance-card"):
+            b1, b2 = st.columns([4, 1], vertical_alignment="center")
+            with b1:
+                st.markdown('<p class="side-label">DataForSEO balance</p>', unsafe_allow_html=True)
+            with b2:
+                if st.button("", key="refresh_balance", icon=":material/refresh:", type="tertiary", help="Refresh balance"):
+                    st.session_state.pop("balance", None)
+                    st.rerun()
+            st.markdown(f'<div class="side-balance{" low" if low else ""}">{balance_text}</div>'
+                        f'<p class="side-note">Spent today: ${core.spent_on():.4f}</p>'
+                        + ('<p class="side-note warn">Low balance. Add funds at app.dataforseo.com.</p>' if low else ""),
+                        unsafe_allow_html=True)
+        if balance_error:
+            st.caption(f"Couldn't load the balance. {balance_error}")
+
+
+if core.PRESENTER:  # a client demo: no switches, balance or spending
+    with st.sidebar:
+        st.markdown('<p class="side-label">Client demo</p>', unsafe_allow_html=True)
+        st.markdown("<div class=\"side-mode sandbox\">This copy holds one client's data. New searches use free "
+                    "sample data, so nothing here costs anything.</div>", unsafe_allow_html=True)
+else:
+    account_panel()
 
 core.show_queued_toasts()
 page.run()

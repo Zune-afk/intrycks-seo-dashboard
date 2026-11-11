@@ -1999,7 +1999,7 @@ print("Local only: OK")
 
 EM_DASH = chr(0x2014)
 DOUBLE_SLASH = "/" * 2
-SKIP = {"static", ".git", "saved_results", "location_cache", "__pycache__"}  # static: third-party fonts and Leaflet
+SKIP = {"static", ".git", "saved_results", "location_cache", "__pycache__", "demos"}  # static: third-party fonts and Leaflet
 problems = []
 for folder, subfolders, files in os.walk(ROOT):
     subfolders[:] = [d for d in subfolders if d not in SKIP]

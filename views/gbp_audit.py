@@ -105,6 +105,7 @@ if audits:
         "Keyword": (r.get("extra") or {}).get("keyword"),
         "Status": "Finished" if r.get("status") == "finished" else "Collecting",
         "Cost": float(r.get("cost") or 0)} for r in audits])
+    table = ui.without_costs(table)
     with ui.card("gbp-audits"):
         st.caption("Tick a row to open that audit. Opening one is free.")
         event = st.dataframe(table, hide_index=True, width="stretch", key="gbp-audits-table", on_select="rerun",

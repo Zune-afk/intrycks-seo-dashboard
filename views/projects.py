@@ -104,7 +104,7 @@ def checks_of(pid):
 
 
 def showing_note():
-    if live:
+    if live or core.PRESENTER:  # a client demo has no Refresh numbers to explain
         return
     if sandbox_history is None:
         st.caption("Sandbox: showing your saved numbers and rank checks from Live, free. Refresh numbers here would "
@@ -144,72 +144,74 @@ with ui.card("pj-toolbar"):
     task = daily_status()
     runs = du.read_log()
     last = runs[-1] if runs else None
-    with st.container(horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
-        if task:
-            text = f"**Daily update on.** Next run: {task.get('next') or 'n/a'}."
-        else:
-            text = "**Daily update off.** Rankings and numbers update only when you refresh them."
-        refreshed = max((s.get("date") or "" for c in shown for s in saved_history.get(c["id"]) or []), default="")
-        if refreshed:
-            text += f" Numbers last refreshed {cl.as_date(refreshed):%d %b %Y}, and kept until the next refresh."
-        if last:
-            text += (f" Last run {core.format_date(last.get('started'))}, cost ${last.get('cost') or 0:.4f}"
-                     + (f", {len(last['problems'])} problem{'s' if len(last['problems']) != 1 else ''}"
-                        if last.get("problems") else "") + ".")
-        st.markdown(text)
-        with st.container(horizontal=True, vertical_alignment="center", width="content"):
-            # Every client already refreshed today on Live: DataForSEO's numbers change every few weeks, so a second
-            # refresh the same day pays again for the same numbers. It needs a tick first.
-            today = date.today().isoformat()
-            done_today = live and bool(shown) and all(
-                (saved_history.get(c["id"]) or [{}])[-1].get("date") == today for c in shown)
-            if done_today:
-                st.checkbox("Again today", key="pj_again",
-                            help="Every client's numbers were already refreshed today. Tick to refresh them again.")
-            st.button("Refresh numbers", key="pj_refresh", icon=":material/refresh:", on_click=refresh_now,
-                      args=(shown,), disabled=not shown or (done_today and not st.session_state.get("pj_again")),
-                      help=(f"Already refreshed today. DataForSEO updates these numbers every few weeks, so "
-                            f"refreshing again today would cost about ${cl.refresh_estimate(shown):.4f} for the same "
-                            "numbers." if done_today else
-                            f"Domain rank, referring domains, organic traffic and keywords for every client now. "
-                            f"About ${cl.refresh_estimate(shown):.4f} on Live, free in Sandbox. The numbers are kept, "
-                            "so you only need this when you want newer ones."))
-            with st.popover("Daily update", icon=":material/schedule:", key="pj_daily"):
-                st.markdown("Every day, for each client with the daily update on: a **rank check**. Every week: the "
-                            "**domain numbers** and a **crawl** for the health score. Runs on Live.")
-                daily_on = len([c for c in shown if c.get("daily", True)])
-                # Dollar signs escaped: Markdown reads text between two of them as a formula
-                st.markdown(f"About **\\${month['total']:.2f} a month** for {daily_on} client{'s' if daily_on != 1 else ''}: "
-                            f"rank checks \\${month['ranks']:.2f}, domain numbers \\${month['metrics']:.2f}, crawls "
-                            f"\\${month['crawls']:.2f}. Adding keywords raises it.")
-                st.text_input("Time of day", key="pj_time", persist_state="session",
-                              help="24-hour clock, like 07:00. If the computer is off then, Windows runs it as soon as "
-                                   "it's back on.")
-                if task:
-                    st.button("Turn the daily update off", key="pj_off", on_click=switch_daily, args=(False,),
-                              icon=":material/pause_circle:")
-                else:
-                    st.button("Turn the daily update on", key="pj_on", type="primary", on_click=switch_daily,
-                              args=(True,), icon=":material/play_circle:")
-                st.caption("It uses Windows Task Scheduler and runs while you're signed in to this computer, even "
-                           "when the dashboard is closed.")
-                st.divider()
-                today = du.plan(clients, records, cl.load_history())
-                st.caption(f"Today's update would cost about \\${today['cost']:.4f}: "
-                           + ", ".join(f"{len(today[k])} {word}{'' if len(today[k]) == 1 else plural}"
-                                       for k, word, plural in (("rank", "rank check", "s"), ("metrics", "domain refresh", "es"),
-                                                               ("crawl", "crawl", "s"))) + ".")
-                st.button("Run today's update now", key="pj_run", on_click=start_today, icon=":material/bolt:",
-                          disabled=not today["rank"] and not today["metrics"] and not today["crawl"])
-                if runs:
-                    st.markdown("**Recent runs**")
-                    st.dataframe(pd.DataFrame([{"Started": core.format_date(r.get("started")),
-                                                "Cost": float(r.get("cost") or 0),
-                                                "What happened": "; ".join(r.get("done") or []) or "Nothing to do",
-                                                "Problems": "; ".join(r.get("problems") or [])}
-                                               for r in reversed(runs[-10:])]),
-                                 hide_index=True, width="stretch", key="pj_runs",
-                                 column_config={"Cost": st.column_config.NumberColumn(format="$%.4f", width="small")})
+    # A client demo leaves out refreshing, the daily update and what runs cost (it isn't the client's to run)
+    if not core.PRESENTER:
+        with st.container(horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
+            if task:
+                text = f"**Daily update on.** Next run: {task.get('next') or 'n/a'}."
+            else:
+                text = "**Daily update off.** Rankings and numbers update only when you refresh them."
+            refreshed = max((s.get("date") or "" for c in shown for s in saved_history.get(c["id"]) or []), default="")
+            if refreshed:
+                text += f" Numbers last refreshed {cl.as_date(refreshed):%d %b %Y}, and kept until the next refresh."
+            if last:
+                text += (f" Last run {core.format_date(last.get('started'))}, cost ${last.get('cost') or 0:.4f}"
+                         + (f", {len(last['problems'])} problem{'s' if len(last['problems']) != 1 else ''}"
+                            if last.get("problems") else "") + ".")
+            st.markdown(text)
+            with st.container(horizontal=True, vertical_alignment="center", width="content"):
+                # Every client already refreshed today on Live: DataForSEO's numbers change every few weeks, so a second
+                # refresh the same day pays again for the same numbers. It needs a tick first.
+                today = date.today().isoformat()
+                done_today = live and bool(shown) and all(
+                    (saved_history.get(c["id"]) or [{}])[-1].get("date") == today for c in shown)
+                if done_today:
+                    st.checkbox("Again today", key="pj_again",
+                                help="Every client's numbers were already refreshed today. Tick to refresh them again.")
+                st.button("Refresh numbers", key="pj_refresh", icon=":material/refresh:", on_click=refresh_now,
+                          args=(shown,), disabled=not shown or (done_today and not st.session_state.get("pj_again")),
+                          help=(f"Already refreshed today. DataForSEO updates these numbers every few weeks, so "
+                                f"refreshing again today would cost about ${cl.refresh_estimate(shown):.4f} for the same "
+                                "numbers." if done_today else
+                                f"Domain rank, referring domains, organic traffic and keywords for every client now. "
+                                f"About ${cl.refresh_estimate(shown):.4f} on Live, free in Sandbox. The numbers are kept, "
+                                "so you only need this when you want newer ones."))
+                with st.popover("Daily update", icon=":material/schedule:", key="pj_daily"):
+                    st.markdown("Every day, for each client with the daily update on: a **rank check**. Every week: the "
+                                "**domain numbers** and a **crawl** for the health score. Runs on Live.")
+                    daily_on = len([c for c in shown if c.get("daily", True)])
+                    # Dollar signs escaped: Markdown reads text between two of them as a formula
+                    st.markdown(f"About **\\${month['total']:.2f} a month** for {daily_on} client{'s' if daily_on != 1 else ''}: "
+                                f"rank checks \\${month['ranks']:.2f}, domain numbers \\${month['metrics']:.2f}, crawls "
+                                f"\\${month['crawls']:.2f}. Adding keywords raises it.")
+                    st.text_input("Time of day", key="pj_time", persist_state="session",
+                                  help="24-hour clock, like 07:00. If the computer is off then, Windows runs it as soon as "
+                                       "it's back on.")
+                    if task:
+                        st.button("Turn the daily update off", key="pj_off", on_click=switch_daily, args=(False,),
+                                  icon=":material/pause_circle:")
+                    else:
+                        st.button("Turn the daily update on", key="pj_on", type="primary", on_click=switch_daily,
+                                  args=(True,), icon=":material/play_circle:")
+                    st.caption("It uses Windows Task Scheduler and runs while you're signed in to this computer, even "
+                               "when the dashboard is closed.")
+                    st.divider()
+                    today = du.plan(clients, records, cl.load_history())
+                    st.caption(f"Today's update would cost about \\${today['cost']:.4f}: "
+                               + ", ".join(f"{len(today[k])} {word}{'' if len(today[k]) == 1 else plural}"
+                                           for k, word, plural in (("rank", "rank check", "s"), ("metrics", "domain refresh", "es"),
+                                                                   ("crawl", "crawl", "s"))) + ".")
+                    st.button("Run today's update now", key="pj_run", on_click=start_today, icon=":material/bolt:",
+                              disabled=not today["rank"] and not today["metrics"] and not today["crawl"])
+                    if runs:
+                        st.markdown("**Recent runs**")
+                        st.dataframe(pd.DataFrame([{"Started": core.format_date(r.get("started")),
+                                                    "Cost": float(r.get("cost") or 0),
+                                                    "What happened": "; ".join(r.get("done") or []) or "Nothing to do",
+                                                    "Problems": "; ".join(r.get("problems") or [])}
+                                                   for r in reversed(runs[-10:])]),
+                                     hide_index=True, width="stretch", key="pj_runs",
+                                     column_config={"Cost": st.column_config.NumberColumn(format="$%.4f", width="small")})
 ui.show_error("pj")
 showing_note()
 
