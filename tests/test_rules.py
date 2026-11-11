@@ -872,8 +872,8 @@ same("Sandbox never blocks", core.funds_problem(5.0, 0.24, False), None)
 same("unknown balance never blocks", core.funds_problem(5.0, None, True), None)
 same("nothing to pay", core.funds_problem(0, 0.0, True), None)
 has("not enough: says the cost and the balance", core.funds_problem(0.102, 0.05, True),
-    "This would cost about $0.1020, but your DataForSEO balance is $0.05.")
-has("tiny balances show 4 decimals", core.funds_problem(0.002, 0.0012, True), "balance is $0.0012")
+    "This would cost about $0.1020, which is more than the credit left on the DataForSEO account.")
+same("the amount left isn't shown, however small", "0.0012" in core.funds_problem(0.002, 0.0012, True), False)
 print("Cost estimates: OK")
 
 # ---------------------------------------------------------------------------
@@ -1909,6 +1909,38 @@ log = [{"started": "2026-11-02T10:30:00"}, {"time": "2026-11-02T10:30:00", "cost
 near("spent on 2 Nov with the log: 0.0132 + 0.0121 + 0.05 + 0.05 + 0.045 - 0.021", core.spent_on(day, spend, log),
      0.1493, 1e-9)
 same("when the log began", core.ledger_started(log), "2026-11-02T10:30:00")
+# Your usage over 30 days to 3 Nov (from 5 Oct), and what it went on. Records count only before the log began.
+LABS, CRAWL, MAPS, LINKS = ("/v3/dataforseo_labs/google/keyword_ideas/live", "/v3/on_page/task_post",
+                            "/v3/serp/google/maps/task_post", "/v3/backlinks/summary/live")
+use_log = [{"started": "2026-11-02T10:30:00"},
+           {"time": "2026-11-02T10:30:00", "cost": 0.05, "what": LABS},
+           {"time": "2026-11-02T10:40:00", "cost": 0.05, "what": LABS},
+           {"time": "2026-11-02T11:00:00", "cost": 0.045, "what": CRAWL},
+           {"time": "2026-11-02T11:20:00", "cost": -0.021, "what": CRAWL},  # the crawl's refund
+           {"time": "2026-11-03T08:00:00", "cost": 0.3, "what": MAPS},
+           {"time": "2026-10-05T08:00:00", "cost": 0.2, "what": LINKS},     # the first of the 30 days
+           {"time": "2026-10-04T08:00:00", "cost": 0.7, "what": LINKS}]     # a day too early
+use_records = [
+    {"mode": "live", "created": "2026-11-02T09:00:00", "module": "keywords", "cost": 0.0132,
+     "path": "/v3/dataforseo_labs/google/keyword_suggestions/live"},
+    {"mode": "live", "created": "2026-11-02T10:00:00", "module": "sa_overview", "cost": 0.0121,
+     "path": "/v3/dataforseo_labs/google/domain_rank_overview/live"},
+    {"mode": "live", "created": "2026-11-02T10:00:05", "module": "site_audit", "cost": 0.0121},  # its section
+    {"mode": "live", "created": "2026-11-02T11:00:00", "module": "technical", "cost": 0.024},  # in the log already
+    {"mode": "live", "created": "2026-10-20T10:00:00", "module": "localgrid", "cost": 0.06},
+    {"mode": "sandbox", "created": "2026-11-02T12:00:00", "module": "keywords", "cost": 0.0}]
+used = core.usage(30, date(2026, 11, 3), use_records, use_log)
+near("30 days: 0.2 links + 0.06 + 0.3 maps + 0.05 + 0.05 + 0.0132 + 0.0121 data + 0.045 - 0.021 crawl",
+     used["total"], 0.7093, 1e-9)
+near("today, 3 Nov: the Maps scan", used["today"], 0.3, 1e-9)
+same("by what it was for, most first", list(used["by_kind"]),
+     ["Google Maps", "Backlinks", "Keyword and domain data", "Site crawls"])
+near("Google Maps 0.3 + 0.06", used["by_kind"]["Google Maps"], 0.36, 1e-9)
+near("keyword and domain data 0.05 + 0.05 + 0.0132 + 0.0121", used["by_kind"]["Keyword and domain data"], 0.1253, 1e-9)
+near("site crawls after the refund 0.045 - 0.021", used["by_kind"]["Site crawls"], 0.024, 1e-9)
+same("days with usage", list(used["by_day"]), ["2026-10-05", "2026-10-20", "2026-11-02", "2026-11-03"])
+near("2 Nov matches Spent that day", used["by_day"]["2026-11-02"], core.spent_on(date(2026, 11, 2), use_records, use_log), 1e-9)
+same("the window starts 29 days before", used["first"], "2026-10-05")
 same("what counts as a domain", [core.valid_domain(d) for d in (
     "not a domain", "client.com", HTTPS + "www.shop.client.co.uk/page", "localhost", "client", "-bad.com", "kc_farm.com",
     "1.2.3.4", "münchen.de")], [False, True, True, False, False, False, False, False, True])

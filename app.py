@@ -5,6 +5,10 @@ Keyword research, SERP checks, competitors and domain overviews on DataForSEO da
 Start it with run.bat on Windows, or:  python -m streamlit run app.py
 """
 
+from datetime import date, timedelta
+
+import altair as alt
+import pandas as pd
 import streamlit as st
 
 import core
@@ -107,31 +111,59 @@ def account_panel():
             st.markdown('<div class="side-mode sandbox">Sandbox returns made-up sample data for free. '
                         'Learn the screens here, then switch to Live.</div>', unsafe_allow_html=True)
 
-        balance, balance_text, balance_error = None, "n/a", None
+        # The account's balance is read for the cost checks before Live runs, but not shown: the sidebar shows what
+        # this person used. Each copy of the dashboard keeps its own spending log.
+        balance, balance_error = None, None
         try:
             balance = core.get_balance()
-            balance_text = "n/a" if balance is None else f"${balance:,.2f}"
         except core.DataForSEOError as err:
             if err.auth_problem:
                 st.error(str(err))
                 st.stop()
             balance_error = str(err)
         low = balance is not None and balance < 1
+        used = core.usage(30)
         with st.container(key="side-balance-card"):
-            b1, b2 = st.columns([4, 1], vertical_alignment="center")
-            with b1:
-                st.markdown('<p class="side-label">DataForSEO balance</p>', unsafe_allow_html=True)
-            with b2:
-                if st.button("", key="refresh_balance", icon=":material/refresh:", type="tertiary", help="Refresh balance"):
-                    st.session_state.pop("balance", None)
-                    st.rerun()
-            st.markdown(f'<div class="side-balance{" low" if low else ""}">{balance_text}</div>'
-                        f'<p class="side-note">Spent today: ${core.spent_on():.4f}</p>'
-                        + ('<p class="side-note warn">Low balance. Add funds at app.dataforseo.com.</p>' if low else ""),
+            st.markdown('<p class="side-label">Your usage</p>'
+                        f'<div class="side-balance">${used["total"]:,.2f}</div>'
+                        f'<p class="side-note">Live credit used on this computer in the last 30 days. '
+                        f'Today: ${used["today"]:.4f}.</p>'
+                        + ('<p class="side-note warn">DataForSEO credit is running low. Add funds at '
+                           'app.dataforseo.com.</p>' if low else ""),
                         unsafe_allow_html=True)
+            with st.popover("Usage details", icon=":material/bar_chart:", type="tertiary", key="side_usage"):
+                usage_details(used)
         if balance_error:
-            st.caption(f"Couldn't load the balance. {balance_error}")
+            st.caption(f"Couldn't check the DataForSEO credit. {balance_error}")
 
+
+def usage_details(used):
+    """Each day of the last 30, and what the credit went on."""
+    st.markdown("**Your usage, last 30 days**")
+    first = date.fromisoformat(used["first"])
+    days = pd.DataFrame([{"Day": first + timedelta(days=i),
+                          "Used": used["by_day"].get((first + timedelta(days=i)).isoformat(), 0.0)}
+                         for i in range(30)])
+    chart = alt.Chart(days).mark_bar(color=ui.ACCENT, cornerRadiusTopLeft=4, cornerRadiusTopRight=4).encode(
+        x=alt.X("Day:T", title=None, axis=alt.Axis(format="%d %b", labelAngle=0, tickCount=4)),
+        y=alt.Y("Used:Q", title=None, axis=alt.Axis(format="$.2f", tickCount=4)),
+        tooltip=[alt.Tooltip("Day:T", format="%d %b %Y"), alt.Tooltip("Used:Q", format="$.4f")],
+    ).properties(height=150)
+    ui.altair(chart, "side_usage_chart")
+    if used["by_kind"]:
+        table = pd.DataFrame([{"What it was for": k, "Used": v} for k, v in used["by_kind"].items()])
+        st.dataframe(table, hide_index=True, width="stretch", key="side_usage_kinds",
+                     height=ui.table_height(len(table), 260),
+                     column_config={"Used": st.column_config.NumberColumn(format="$%.4f")})
+    else:
+        st.caption("No Live searches in the last 30 days.")
+    note = "Searches run on this computer, on Live, including the daily update. Sandbox and saved copies are free."
+    started = core.ledger_started()
+    if not started or started[:10] > used["first"]:
+        since = core.format_date(started).split(",")[0] if started else "today"
+        note += (f" Usage from before {since} comes from saved reports, so a search run again before then counts "
+                 "once.")
+    st.caption(note)
 
 if core.PRESENTER:  # a client demo: no switches, balance or spending
     with st.sidebar:

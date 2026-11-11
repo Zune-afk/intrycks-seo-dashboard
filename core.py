@@ -6,7 +6,7 @@ import os
 import re
 import threading
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlunsplit
 
@@ -373,7 +373,8 @@ def funds_problem(estimate, balance, live):
     """Why a request can't run on this balance, or None. An unknown balance never blocks."""
     if not live or not estimate or balance is None or estimate <= balance:
         return None
-    return (f"This would cost about ${estimate:.4f}, but your DataForSEO balance is {money(balance)}. "
+    # The amount left isn't shown: the dashboard shows each person what they used, not the account's balance
+    return (f"This would cost about ${estimate:.4f}, which is more than the credit left on the DataForSEO account. "
             "Add funds at app.dataforseo.com, or switch to Sandbox to keep working for free.")
 
 
@@ -514,19 +515,58 @@ def ledger_started(entries=None):
     return next((e["started"] for e in entries if e.get("started")), None)
 
 
-def spent_on(day=None, records=None, entries=None):
-    """Live credit spent on a day (today by default), from the spending log. Charges from before the log began come
-    from the saved records: a site audit through its sections (each saved on its own), a crawl at what it was
-    charged once finished (DataForSEO refunds pages that weren't crawled)."""
-    day = (day or datetime.now().date()).isoformat()
+# What a charge was for, by the start of its DataForSEO address (first match wins), or by the saved record's module
+SPEND_KINDS = [("/v3/serp/google/maps", "Google Maps"), ("/v3/serp/google/local_finder", "Google Maps"),
+               ("/v3/serp/", "Google results"), ("/v3/business_data/", "Business profiles"),
+               ("/v3/on_page/", "Site crawls"), ("/v3/backlinks/", "Backlinks"),
+               ("/v3/dataforseo_labs/", "Keyword and domain data"), ("/v3/keywords_data/", "Keyword and domain data"),
+               ("/v3/domain_analytics/", "Technology lookups")]
+MODULE_KINDS = {"technical": "Site crawls", "localgrid": "Google Maps", "gbp": "Business profiles",
+                "rank_check": "Google results", "comp_local": "Google results", "client_refresh": "Projects refresh"}
+
+
+def spend_kind(path=None, module=None):
+    for start, kind in SPEND_KINDS:
+        if str(path or "").startswith(start):
+            return kind
+    return MODULE_KINDS.get(module, "Other")
+
+
+def spend_rows(records=None, entries=None):
+    """Every Live charge as (day, what it was for, cost): the spending log, and before the log began, the saved
+    records (a site audit through its sections, each saved on its own; a crawl at what it was charged once
+    finished, as DataForSEO refunds pages that weren't crawled)."""
     entries = spend_entries() if entries is None else entries
-    started = ledger_started(entries)
-    logged = sum(float(e.get("cost") or 0) for e in entries if (e.get("time") or "")[:10] == day)
     records = list_saved(include_internal=True) if records is None else records
-    before = sum(float(r.get("cost") or 0) for r in records
-                 if r.get("mode") == "live" and (r.get("created") or "")[:10] == day
-                 and r.get("module") != "site_audit" and (started is None or (r.get("created") or "") < started))
-    return round(logged + before, 6)
+    started = ledger_started(entries)
+    rows = [((e.get("time") or "")[:10], spend_kind(e.get("what")), float(e.get("cost") or 0))
+            for e in entries if e.get("time")]
+    rows += [((r.get("created") or "")[:10], spend_kind(r.get("path"), r.get("module")), float(r.get("cost") or 0))
+             for r in records
+             if r.get("mode") == "live" and r.get("module") != "site_audit"
+             and (started is None or (r.get("created") or "") < started)]
+    return rows
+
+
+def spent_on(day=None, records=None, entries=None):
+    """Live credit spent on a day (today by default), on this computer."""
+    day = (day or datetime.now().date()).isoformat()
+    return round(sum(cost for d, _, cost in spend_rows(records, entries) if d == day), 6)
+
+
+def usage(days=30, today=None, records=None, entries=None):
+    """Live credit used on this computer over the last days (today included): the total, today, each day and what
+    it was for. Each person's copy keeps its own spending log, so this is their own usage."""
+    today = today or datetime.now().date()
+    first = (today - timedelta(days=days - 1)).isoformat()
+    rows = [r for r in spend_rows(records, entries) if first <= r[0] <= today.isoformat()]
+    by_kind, by_day = {}, {}
+    for day, kind, cost in rows:
+        by_kind[kind] = by_kind.get(kind, 0) + cost
+        by_day[day] = by_day.get(day, 0) + cost
+    return {"total": round(sum(c for _, _, c in rows), 6), "today": round(by_day.get(today.isoformat(), 0), 6),
+            "by_kind": {k: round(v, 6) for k, v in sorted(by_kind.items(), key=lambda kv: -kv[1]) if round(v, 6)},
+            "by_day": {d: round(v, 6) for d, v in sorted(by_day.items())}, "first": first}
 
 
 def url_for(domain_or_url, path="/"):

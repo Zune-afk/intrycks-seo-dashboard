@@ -42,11 +42,11 @@ It still runs on your computer in the background, and only your computer can rea
 
 **Data source** switches between **Sandbox** and **Live**.
 - Sandbox returns made-up sample data for free. Use it to learn the screens.
-- Live returns real data and uses credit. The cost of each search shows in a pop-up and in the line above the results, and the balance updates.
+- Live returns real data and uses credit. The cost of each search shows in a pop-up and in the line above the results, and in your usage.
 
-Under it you'll see your **DataForSEO balance** and what you've spent this session. It turns amber under $1. On Live, **Fetch fresh data** decides whether repeating a search reuses your saved copy (free) or asks DataForSEO again (uses credit).
+Under it you'll see **Your usage**: the Live credit used on this computer in the last 30 days, and today. **Usage details** shows each day as a chart and what the credit went on (Google results, site crawls, backlinks and so on). Each person's copy keeps its own usage, so it shows what they used, not the whole account. The account's balance isn't shown; when it drops under $1 a note says the credit is running low. On Live, **Fetch fresh data** decides whether repeating a search reuses your saved copy (free) or asks DataForSEO again (uses credit).
 
-**Not enough credit?** If a Live search would cost more than your balance, the dashboard stops it before anything is sent and tells you the cost. Saved copies still open for free.
+**Not enough credit?** If a Live search would cost more than the credit left on the account, the dashboard stops it before anything is sent and tells you the cost. Saved copies still open for free.
 
 **Country and language** live in the button at the top right of each page. They apply everywhere.
 

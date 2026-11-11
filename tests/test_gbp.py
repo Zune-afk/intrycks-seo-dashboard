@@ -58,7 +58,7 @@ at.toggle(key="gbp_nap").set_value(True).run()
 at.session_state["balance"] = 0.01
 at.button(key="gbp_go").click().run(); ok(at, "blocked")
 has("blocked with the cost and balance", " ".join(e.value for e in at.error),
-    "This would cost about $0.0246, but your DataForSEO balance is $0.01.")
+    "This would cost about $0.0246, which is more than the credit left on the DataForSEO account.")
 same("nothing sent", sent("my_business_info"), [])
 
 # ---- Run it

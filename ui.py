@@ -153,6 +153,13 @@ hr {border-color: #EEF2F6 !important;}
 .side-mode.live {background: #FFF7ED; color: #9A3412; border-color: #FED7AA;}
 [data-testid="stSidebar"] button[data-testid="stBaseButton-tertiary"] {color: #4F46E5; min-height: 1.5rem;}
 [data-testid="stSidebar"] button[data-testid="stBaseButton-tertiary"]:hover {color: #3730A3;}
+/* Usage details: a link under the usage note (the note has no closing margin, so Streamlit pulls this up 1rem) */
+.st-key-side_usage {margin-top: 1.4rem;}
+.st-key-side_usage button, .st-key-side_usage button:hover {background: transparent !important; border: none !important;
+  box-shadow: none !important; padding: 0 !important; min-height: 1.4rem !important;}
+.st-key-side_usage button p, .st-key-side_usage button [data-testid="stIconMaterial"] {color: #4F46E5 !important;
+  font-size: 0.8rem; font-weight: 600;}
+.st-key-side_usage button:hover p {color: #3730A3 !important;}
 
 /* Page header */
 .crumbs {font-size: 0.78rem; color: #94A3B8; margin: 0 0 4px 0; letter-spacing: 0.01em;}

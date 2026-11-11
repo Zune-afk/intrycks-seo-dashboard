@@ -62,7 +62,7 @@ has("Live estimate: 5 keywords x 2 pages x $0.0006", estimate(at), "Estimated co
 at.session_state["balance"] = 0.001
 at.button(key="rank_go").click().run(); ok(at, "blocked")
 has("not enough credit: stopped first", " ".join(e.value for e in at.error),
-    "This would cost about $0.0060, but your DataForSEO balance is $0.0010.")
+    "This would cost about $0.0060, which is more than the credit left on the DataForSEO account.")
 same("nothing sent", posts(), [])
 
 at.session_state["balance"] = 1.0

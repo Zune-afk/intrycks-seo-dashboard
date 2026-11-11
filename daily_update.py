@@ -119,8 +119,8 @@ def run(today=None, wait_minutes=WAIT_MINUTES, sleep=time.sleep, poll_every=60):
     entry.update({"balance": balance, "estimate": todo["cost"],
                   "planned": {k: len(v) for k, v in todo.items() if k != "cost"}})
     if balance is not None and todo["cost"] > balance:
-        entry["problems"].append(f"Skipped: today's update would cost about ${todo['cost']:.4f}, but the balance is "
-                                 f"${balance:.2f}. Add funds at app.dataforseo.com.")
+        entry["problems"].append(f"Skipped: today's update would cost about ${todo['cost']:.4f}, more than the "
+                                 "credit left on the DataForSEO account. Add funds at app.dataforseo.com.")
         entry["finished"] = datetime.now().isoformat(timespec="seconds")
         write_log(entry)
         return entry

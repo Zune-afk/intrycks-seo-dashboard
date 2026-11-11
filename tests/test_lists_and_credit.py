@@ -116,13 +116,17 @@ at.session_state["balance"] = 0.01
 before = calls("keyword_suggestions")
 at.button(key="FormSubmitter:kw_form-Search").click().run(); ok(at, "blocked search")
 has("keyword search blocked: 50 keywords cost $0.018, doubled to $0.036 for split volumes", error_text(at),
-    "This would cost about $0.0360, but your DataForSEO balance is $0.01.")
+    "This would cost about $0.0360, which is more than the credit left on the DataForSEO account.")
 at.checkbox(key="kw_split").uncheck().run()
 at.button(key="FormSubmitter:kw_form-Search").click().run(); ok(at, "blocked search, no split")
-has("without split volumes: $0.018", error_text(at), "This would cost about $0.0180, but your DataForSEO balance is $0.01.")
+has("without split volumes: $0.018", error_text(at), "This would cost about $0.0180, which is more than the credit left on the DataForSEO account.")
 at.checkbox(key="kw_split").check().run()
 same("nothing was sent to DataForSEO", calls("keyword_suggestions"), before)
-has("the sidebar flags the low balance", " ".join(m.value for m in at.sidebar.markdown), "Low balance")
+side = " ".join(m.value for m in at.sidebar.markdown)
+has("the sidebar flags low credit", side, "DataForSEO credit is running low.")
+same("without showing the balance itself", ("$0.01" in side, "DataForSEO balance" in side), (False, False))
+has("it shows this computer's usage instead", side, "Live credit used on this computer in the last 30 days.")
+has("with today's part of it", side, f"Today: ${core.spent_on():.4f}.")
 at.session_state["balance"] = 1.0
 at.button(key="FormSubmitter:kw_form-Search").click().run(); ok(at, "allowed search")
 same("with enough credit it runs", calls("keyword_suggestions"), before + 1)
@@ -135,7 +139,7 @@ at.button(key="FormSubmitter:sa_form-Run audit").click().run(); ok(at, "blocked 
 # Standard: visibility 0.012, history 0.136 ($0.12 + 13 months x $0.0012), pages 0.015, keywords 0.024,
 # competitors 0.016 (30 candidates), backlinks 0.048 (the summary and the count without spam, 0.024 each)
 has("site audit blocked up front: Standard sections cost about $0.251", error_text(at),
-    "This would cost about $0.2510, but your DataForSEO balance is $0.05.")
+    "This would cost about $0.2510, which is more than the credit left on the DataForSEO account.")
 same("no section was fetched", calls("dataforseo_labs"), before)
 at.session_state["balance"] = 1.0
 at.button(key="FormSubmitter:sa_form-Run audit").click().run(); ok(at, "audit")
@@ -228,7 +232,9 @@ again.secrets["dataforseo"] = {"login": "a", "password": "b"}
 again.run(); ok(again, "a new visit")
 same("a new visit (a reload or a restart) opens in Live, as it was left", again.session_state["mode"], "Live")
 spent = core.spent_on()
-has("the sidebar shows what the saved Live searches cost today",
-    " ".join(m.value for m in again.markdown), f"Spent today: ${spent:.4f}")
+side = " ".join(m.value for m in again.sidebar.markdown)
+has("the sidebar shows what the Live searches cost today", side, f"Today: ${spent:.4f}.")
+has("and the same in the 30 days, as every search in this test ran today", side,
+    f'<div class="side-balance">${spent:,.2f}</div>')
 same("and that's more than nothing: this test ran Live searches", spent > 0, True)
 print("Ticking keywords, keyword lists and the balance check: OK")

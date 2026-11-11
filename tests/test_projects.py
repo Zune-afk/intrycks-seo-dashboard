@@ -200,7 +200,8 @@ short = du.run(sleep=lambda s: None, poll_every=0, wait_minutes=1)
 same("over the balance: skipped, sends nothing paid (only the free balance check)",
      (short["done"], [c[0].rsplit("/", 2)[-2] for c in harness.CALLS[before:]]), ([], ["appendix"]))
 has("and says why: the numbers are due again ($0.072576 estimated)", short["problems"][0],
-    "Skipped: today's update would cost about $0.0726, but the balance is $0.00.")
+    "Skipped: today's update would cost about $0.0726, more than the "
+    "credit left on the DataForSEO account.")
 
 # ---- Sandbox: the saved numbers still show (the dashboard reopens in Sandbox); made-up ones stay in the session
 live_cards = cards(at)

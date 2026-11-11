@@ -34,7 +34,9 @@ def suggested():
     return harness.F2.SUGGEST["tasks"][0]["result"][0]["items"]
 
 at = mk(); at.run(); ok(at, "load")
-same("sidebar balance ($0.9512 in the sample account)", any("$0.95" in m.value for m in at.sidebar.markdown), True)
+side = " ".join(m.value for m in at.sidebar.markdown)
+same("the sample account's balance ($0.9512) isn't shown, your usage is", ("$0.95" in side, "Your usage" in side),
+     (False, True))
 at.switch_page("views/keywords.py"); at.run(); ok(at, "keyword page")  # Projects opens first
 
 # keyword search via form
