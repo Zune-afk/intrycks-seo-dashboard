@@ -1985,6 +1985,14 @@ same("an Edge app window on the dashboard, with its own profile and no first-run
 same("its own port, so run.bat (8501) still works beside it", desktop_app.PORT, 8510)
 print("Desktop app: OK")
 
+# ---- Only this PC can reach the dashboard: run.bat and the previews read config.toml, the desktop app passes the same
+import tomllib  # noqa: E402
+server = tomllib.loads((ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))["server"]
+same("Streamlit listens on this PC only, not the Wi-Fi", server.get("address"), "127.0.0.1")
+same("the desktop app uses the same address", desktop_app.HOST, "127.0.0.1")
+same("run.bat doesn't override it", "--server.address" in (ROOT / "run.bat").read_text(encoding="utf-8"), False)
+print("Local only: OK")
+
 # ---------------------------------------------------------------------------
 # 14. House rules in every project file: no em dashes, no double slashes
 # ---------------------------------------------------------------------------

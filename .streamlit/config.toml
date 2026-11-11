@@ -1,4 +1,7 @@
 [server]
+# Only this PC can open the dashboard. Streamlit's default listens on every network, so anyone on the same Wi-Fi
+# could open it (there is no login). Sharing it needs hosting with a login in front, see docs/HANDOVER.md.
+address = "127.0.0.1"
 showEmailPrompt = false
 enableStaticServing = true
 
