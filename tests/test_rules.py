@@ -1960,6 +1960,24 @@ same("the window starts 29 days before", used["first"], "2026-10-05")
 same("what counts as a domain", [core.valid_domain(d) for d in (
     "not a domain", "client.com", HTTPS + "www.shop.client.co.uk/page", "localhost", "client", "-bad.com", "kc_farm.com",
     "1.2.3.4", "münchen.de")], [False, True, True, False, False, False, False, False, True])
+# A crawl of something that isn't a domain is refused before anything is sent, wherever it starts (the Start
+# button, Retry, the daily update's scheduled crawl)
+sent = len(harness.CALLS)
+for typed in ("kcfarmstand", "www.client com", "not a domain"):
+    try:
+        ta.start_crawl(typed, {"pages": 100, "mode": "Standard"})
+        refused = None
+    except core.DataForSEOError as err:
+        refused = str(err)
+    same(f"no crawl of {typed!r}", refused, core.DOMAIN_HINT)
+same("and nothing was sent", len(harness.CALLS), sent)
+try:
+    rt.create_project("Client", "kcfarmstand", ["dentist"], "United States", "English", None, "desktop", 20,
+                      "Standard")
+    refused = None
+except ValueError as err:
+    refused = str(err)
+same("a project needs a real domain too", refused, core.DOMAIN_HINT)
 core.save_app_state(mode="Live", fresh=False)
 core.save_app_state(fresh=True)
 same("the switches are remembered, each change kept", core.load_app_state(), {"mode": "Live", "fresh": True})

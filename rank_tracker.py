@@ -71,8 +71,10 @@ def create_project(name, domain, keywords, country, language, location, device, 
     name, domain, keywords = " ".join((name or "").split()), core.clean_domain(domain), clean_keywords(keywords)
     if not name:
         raise ValueError("Give the project a name, like the client's name.")
-    if not domain or "." not in domain:
+    if not domain:
         raise ValueError("Type the client's domain, like clientdental.com.")
+    if not core.valid_domain(domain):
+        raise ValueError(core.DOMAIN_HINT)  # the same check as before a paid request
     if not keywords and keywords_required:
         raise ValueError("Add at least one keyword.")
     if len(keywords) > MAX_KEYWORDS:

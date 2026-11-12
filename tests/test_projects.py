@@ -69,6 +69,12 @@ at.text_input(key="pj_new_domain").input("https:" + "/" * 2 + "www.clientdental.
 at.text_input(key="pj_new_folder").input("Alaina's Clients")
 at.text_input(key="pj_new_competitors").input("brightsmiles.com, parkdental.com")
 at.text_area(key="pj_new_keywords").input("\n".join(FRK.PLAN))
+at.text_input(key="pj_new_domain").input("clientdental")  # no dot: not a domain
+at.button(key="pj_new_create").click().run(); ok(at, "add, not a domain")
+has("a client with a domain that isn't one is refused, with the Site audit's hint",
+    " ".join(e.value for e in at.error), "That doesn't look like a domain.")
+same("and nothing is saved", rt.load_projects(), {})
+at.text_input(key="pj_new_domain").input("https:" + "/" * 2 + "www.clientdental.com/")
 before = calls("dataforseo")
 at.button(key="pj_new_create").click().run(); ok(at, "add")
 pid = at.session_state["pj_open"]

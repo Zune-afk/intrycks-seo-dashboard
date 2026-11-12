@@ -127,6 +127,8 @@ def failure_text(record):
 
 def start_crawl(target, settings):
     domain = core.clean_domain(target)
+    if not core.valid_domain(domain):  # checked before anything is sent: a crawl of "kcfarmstand" reserves the page
+        raise core.DataForSEOError(core.DOMAIN_HINT)  # limit, fails as site_unreachable and shows a failed row
     task = {"target": domain, "max_crawl_pages": int(settings["pages"]), "enable_www_redirect_check": True,
             "tag": "intrycks-dashboard", **CRAWL_MODES[settings["mode"]]["params"]}
     raw = (target or "").strip()

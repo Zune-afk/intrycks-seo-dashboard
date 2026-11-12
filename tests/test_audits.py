@@ -112,8 +112,16 @@ at.radio(key="ta_mode").set_value("With resources"); at.checkbox(key="ta_lightho
 at.run(); ok(at, "ta settings")
 estimate = [m.value for m in at.markdown if "class='estimate'" in m.value][0]
 has("TA estimate: 200 pages x $0.00045, plus $0.005 for Lighthouse", estimate, "$0.095")
+for typed in ("kcfarmstand", "www.client com"):  # no dot, a space: what a tester types first
+    n0 = len(harness.CALLS)
+    at.text_input(key="ta_target").input(typed)
+    at.button(key="FormSubmitter:ta_form-Start crawl").click().run(); ok(at, f"ta {typed}")
+    has(f"TA {typed!r} is stopped with the Site audit's hint", " ".join(e.value for e in at.error),
+        "That doesn't look like a domain.")
+    same(f"TA {typed!r}: nothing is sent", len(harness.CALLS), n0)
 at.text_input(key="ta_target").input("client.com")
 at.button(key="FormSubmitter:ta_form-Start crawl").click().run(); ok(at, "ta start")
+same("TA a real domain clears the hint", [e.value for e in at.error if "look like a domain" in e.value], [])
 post = [c[1] for c in harness.CALLS if "task_post" in c[0]][-1][0]
 same("TA crawl request", post, {"target": "client.com", "max_crawl_pages": 200, "enable_www_redirect_check": True,
                                 "tag": "intrycks-dashboard", "load_resources": True, "respect_sitemap": True,

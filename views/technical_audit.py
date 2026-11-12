@@ -61,6 +61,9 @@ def domain_of(rec):
 def begin(target, settings):
     """Start a crawl, unless the same crawl (site, mode, data source) is already running."""
     domain = core.clean_domain(target)
+    if not core.valid_domain(domain):
+        st.session_state.error_ta = core.DOMAIN_HINT  # checked before anything is sent, so nothing is charged
+        return
     mode = "live" if core.is_live() else "sandbox"
     twin = [r for r in running() if domain_of(r) == domain and ta.settings_of(r).get("mode") == settings["mode"]
             and r.get("mode") == mode]
