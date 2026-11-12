@@ -101,14 +101,18 @@ def code_html(code, marked):
                    f'<td class="c">{html.escape(line) or " "}</td></tr>' for n, line in enumerate(lines, 1))
     scroll = (f"var el = document.getElementById('L{first}'); if (el) {{ el.scrollIntoView({{block: 'center'}}); }}"
               if first else "")
-    return ("<!DOCTYPE html><html><head><meta charset='utf-8'><style>"
-            "html, body {margin: 0; height: 100%; background: #FFFFFF;}"
-            "#wrap {height: 100%; overflow: auto; font: 12px/1.6 Consolas, Menlo, monospace; color: #0F172A;}"
-            "table {border-collapse: collapse;} td {white-space: pre; vertical-align: top;}"
-            "td.n {color: #94A3B8; text-align: right; padding: 0 10px 0 8px; user-select: none; position: sticky;"
-            " left: 0; background: #F8FAFC;}"
-            "td.c {padding: 0 12px 0 8px;} tr.hl td.c {background: #EEF2FF;} tr.hl td.n {background: #4F46E5; color: #FFFFFF;}"
+    return ("<!DOCTYPE html><html><head><meta charset='utf-8'><style>" + CODE_CSS +
             f"</style></head><body><div id='wrap'><table>{rows}</table></div><script>{scroll}</script></body></html>")
+
+
+# The page code panel's own frame; its colours are ui.py's tokens, written as {NAME}
+CODE_CSS = ui.fill_tokens(
+    "html, body {margin: 0; height: 100%; background: {WHITE};}"
+    "#wrap {height: 100%; overflow: auto; font: 12px/1.6 Consolas, Menlo, monospace; color: {INK};}"
+    "table {border-collapse: collapse;} td {white-space: pre; vertical-align: top;}"
+    "td.n {color: {FAINT}; text-align: right; padding: 0 10px 0 8px; user-select: none; position: sticky;"
+    " left: 0; background: {FILL};}"
+    "td.c {padding: 0 12px 0 8px;} tr.hl td.c {background: {ACCENT_SOFT};} tr.hl td.n {background: {ACCENT}; color: {WHITE};}")
 
 
 def item_lines(items):

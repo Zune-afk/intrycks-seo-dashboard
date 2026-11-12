@@ -22,17 +22,18 @@ import tech_report
 import ui
 
 # Ahrefs' health bands: 91 to 100 excellent, 71 to 90 good, 31 to 70 fair, 0 to 30 weak
-HEALTH_BANDS = [(91, "#059669", "Excellent"), (71, "#10B981", "Good"), (31, "#F59E0B", "Fair"), (0, "#EF4444", "Weak")]
+HEALTH_BANDS = [(91, ui.GOOD_STRONG, "Excellent"), (71, ui.GOOD_FILL, "Good"), (31, ui.WARN_FILL, "Fair"),
+                (0, ui.BAD_FILL, "Weak")]
 # Tracked keywords by position group: one hue, darkest for the best positions (checked with the dataviz validator as an
 # ordinal ramp), grey for not ranking. Shared with the client's PDF report (pdf_client.py).
-BUCKET_COLORS = ["#312E81", "#4F46E5", "#7C83F0", "#9EA6F6", "#CBD5E1"]
+BUCKET_COLORS = ui.BUCKET_RAMP
 
 
 def health_band(score):
     for floor, color, name in HEALTH_BANDS:
         if score is not None and score >= floor:
             return color, name
-    return "#CBD5E1", "Not crawled"
+    return ui.NEUTRAL_FILL, "Not crawled"
 
 
 def change_html(change, money=False, invert=False):
@@ -184,7 +185,7 @@ def buckets_chart(checks, key):
     # One hue, darkest for the best positions (checked with the dataviz validator as an ordinal ramp), grey for not
     # ranking. The white stroke is the 2px gap between stacked segments.
     df["Order"] = df["Group"].map({g: n for n, g in enumerate(order)})
-    chart = alt.Chart(df).mark_bar(size=22, stroke=ui.WHITE, strokeWidth=2, cornerRadius=3).encode(
+    chart = alt.Chart(df).mark_bar(size=16, stroke=ui.WHITE, strokeWidth=2, cornerRadius=3).encode(
         x=alt.X("Date:O", title=None),
         y=alt.Y("Keywords:Q", title="Keywords", axis=alt.Axis(tickMinStep=1, format=",d")),
         color=alt.Color("Group:N", scale=alt.Scale(domain=order, range=BUCKET_COLORS),

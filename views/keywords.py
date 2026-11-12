@@ -167,11 +167,11 @@ with ui.card("kw-filters"), st.container(horizontal=True, key="filterbar", verti
         st.button("", key="kwf_clear", on_click=ke.reset_filters, type="tertiary", icon=":material/filter_alt_off:",
                   help="Clear all filters")
 
-# Highlight filters that are on, the way Ahrefs does.
+# Filters that are on: dark text on a grey fill.
 if active_keys:
     selectors = ", ".join(f".st-key-pop_{k} button" for k in active_keys)
-    st.markdown(f"<style>{selectors} {{background: {ui.ACCENT_SOFT} !important; border-color: {ui.ACCENT} !important;}}"
-                f"{', '.join(f'.st-key-pop_{k} button p' for k in active_keys)} {{color: {ui.ACCENT_HOVER}; font-weight: 600;}}</style>",
+    st.markdown(f"<style>{selectors} {{background: {ui.FILL_2} !important; border-color: {ui.LINE} !important;}}"
+                f"{', '.join(f'.st-key-pop_{k} button p' for k in active_keys)} {{color: {ui.INK}; font-weight: 600;}}</style>",
                 unsafe_allow_html=True)
 
 # Results -----------------------------------------------------------------------
@@ -191,9 +191,9 @@ if not record:
                 st.button(ex, key=f"ex_{ex}", on_click=use_example, args=(ex,))
         st.markdown(
             '<div class="steps">'
-            '<div class="step"><b>1. Pick a report</b><span>Matching terms, Exact match, Related searches or Topic ideas.</span></div>'
-            '<div class="step"><b>2. Set filters</b><span>Intent, volume, KD and more, or start from a preset like Quick wins.</span></div>'
-            '<div class="step"><b>3. Refine for free</b><span>After a search, changing filters updates the table instantly at no cost.</span></div>'
+            '<div class="step"><b>Pick a report</b><span>Matching terms, Exact match, Related searches or Topic ideas.</span></div>'
+            '<div class="step"><b>Set filters</b><span>Intent, volume, KD and more, or start from a preset like Quick wins.</span></div>'
+            '<div class="step"><b>Refine for free</b><span>After a search, changing filters updates the table instantly at no cost.</span></div>'
             "</div>", unsafe_allow_html=True)
 else:
     extra = record.get("extra") or {}

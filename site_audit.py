@@ -968,7 +968,7 @@ def keywords_tab(record, ctx, domain):
         bands = pd.cut(view["Position"], bins=[0, 3, 10, 20, 50, 100], labels=["1-3", "4-10", "11-20", "21-50", "51-100"])
         counts = bands.value_counts().reindex(["1-3", "4-10", "11-20", "21-50", "51-100"], fill_value=0).reset_index()
         counts.columns = ["Position", "Keywords"]
-        chart = alt.Chart(counts).mark_bar(color=ui.ACCENT, cornerRadiusEnd=4, size=24).encode(
+        chart = alt.Chart(counts).mark_bar(color=ui.ACCENT, cornerRadiusEnd=4, size=16).encode(
             x=alt.X("Position:N", sort=None, axis=alt.Axis(labelAngle=0)),
             y=alt.Y("Keywords:Q", axis=renderers.WHOLE_NUMBERS), tooltip=["Position", "Keywords"])
         ui.altair(chart.properties(title="Where these keywords rank", height=alt.Step(40)), f"{ctx}-{record['key']}-kwbands")

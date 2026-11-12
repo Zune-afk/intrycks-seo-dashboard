@@ -23,6 +23,7 @@ import requests
 import streamlit as st
 
 import core
+import ui
 
 PATH_POST = "/v3/serp/google/maps/task_post"
 PATH_READY = "/v3/serp/google/maps/tasks_ready"
@@ -49,15 +50,15 @@ KM_PER_MILE = 1.609344
 PENDING_CODES = (40601, 40602)
 
 BANDS = [
-    (1, 3, "1 to 3", "#059669", "#FFFFFF"),
-    (4, 6, "4 to 6", "#F59E0B", "#0F172A"),
-    (7, 10, "7 to 10", "#F97316", "#0F172A"),
-    (11, 20, "11 to 20", "#EF4444", "#FFFFFF"),
-    (NOT_FOUND, NOT_FOUND, "Not in top 20", "#94A3B8", "#FFFFFF"),
+    (1, 3, "1 to 3", ui.GOOD_STRONG, ui.WHITE),
+    (4, 6, "4 to 6", ui.WARN_FILL, ui.INK),
+    (7, 10, "7 to 10", ui.ORANGE_FILL, ui.INK),
+    (11, 20, "11 to 20", ui.BAD_FILL, ui.WHITE),
+    (NOT_FOUND, NOT_FOUND, "Not in top 20", ui.FAINT, ui.WHITE),
 ]
 # Summary groups used on the map card, as in Local Falcon: High 1-3, Med 4-10, Low 11-20, Out = not in the top 20.
-GROUPS = [("High", 1, 3, "#059669"), ("Med", 4, 10, "#F59E0B"), ("Low", 11, 20, "#EF4444"),
-          ("Out", NOT_FOUND, NOT_FOUND, "#CBD5E1")]
+GROUPS = [("High", 1, 3, ui.GOOD_STRONG), ("Med", 4, 10, ui.WARN_FILL), ("Low", 11, 20, ui.BAD_FILL),
+          ("Out", NOT_FOUND, NOT_FOUND, ui.NEUTRAL_FILL)]
 
 
 def band(rank):

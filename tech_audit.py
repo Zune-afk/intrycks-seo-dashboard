@@ -15,6 +15,7 @@ import requests
 import streamlit as st
 
 import core
+import ui
 
 CRAWL_MODES = {
     "Standard": {"price": 0.00015, "params": {},
@@ -34,8 +35,8 @@ SEVERITY_WEIGHT = {"Critical": 15, "High": 8, "Medium": 3, "Low": 1}
 SEVERITY_ORDER = ["Critical", "High", "Medium", "Low"]
 # Red, orange, amber, grey: text colours dark enough to read on white, and the soft tints behind severity
 # labels in tables (the finding badges use the same four colours)
-SEVERITY_COLOR = {"Critical": "#B91C1C", "High": "#C2410C", "Medium": "#B45309", "Low": "#475569"}
-SEVERITY_TINT = {"Critical": "#FEE2E2", "High": "#FFEDD5", "Medium": "#FEF3C7", "Low": "#F1F5F9"}
+SEVERITY_COLOR = ui.SEVERITY_COLOR  # colours live with the other tokens in ui.py
+SEVERITY_TINT = ui.SEVERITY_TINT
 OWNERS = ["Unassigned", "ZunNurain", "Alaina", "TJ", "Bob", "Developer", "Client"]
 
 GOOGLE_BOT_PAGE = "+http:" + "/" * 2 + "www.google.com/bot.html"
@@ -1481,8 +1482,7 @@ def grade(value):
 
 
 # Grade badges: a soft tint with the letter in a dark shade of the same colour
-GRADE_STYLE = {"A": ("#D1FAE5", "#065F46"), "B": ("#DCFCE7", "#166534"), "C": ("#FEF3C7", "#92400E"),
-               "D": ("#FFEDD5", "#9A3412"), "F": ("#FEE2E2", "#991B1B")}
+GRADE_STYLE = ui.GRADE_STYLE
 
 
 def grade_style(letter):

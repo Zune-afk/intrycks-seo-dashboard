@@ -21,7 +21,7 @@ def point_cells(record, k):
     for p in lg.point_results(record, k):
         res = p["res"]
         if res is None:
-            label, color, text, shown = "Waiting for result", "#CBD5E1", ui.INK, "..."
+            label, color, text, shown = "Waiting for result", ui.NEUTRAL_FILL, ui.INK, "..."
         elif res.get("error"):
             label, color, text, shown = "No data for this point", ui.LINE, ui.MUTED, "?"
         else:
@@ -68,10 +68,10 @@ def pin_svg(color, text_color, label, star=False):
     size = "10px" if len(label) > 2 else "12px"
     if star:
         return (f'<div class="lgp lgp-star"><svg width="40" height="40" viewBox="0 0 32 32"><path d="{STAR}" fill="{color}" '
-                f'stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/></svg>'
+                f'stroke="{ui.WHITE}" stroke-width="1.6" stroke-linejoin="round"/></svg>'
                 f'<span class="lgp-n" style="color:{text_color};top:15px;font-size:{size}">{html.escape(label)}</span></div>')
     return (f'<div class="lgp"><svg width="30" height="40" viewBox="0 0 30 40"><path d="{PIN}" fill="{color}" '
-            f'stroke="#FFFFFF" stroke-width="2"/></svg>'
+            f'stroke="{ui.WHITE}" stroke-width="2"/></svg>'
             f'<span class="lgp-n" style="color:{text_color};top:7px;font-size:{size}">{html.escape(label)}</span></div>')
 
 
@@ -88,7 +88,7 @@ def donut(parts, size=52, width=9):
                    f'transform="rotate(-90 {size / 2} {size / 2})"/>')
         offset += dash
     if not out:
-        out.append(f'<circle r="{r:.2f}" cx="{size / 2}" cy="{size / 2}" fill="none" stroke="#EEF2F6" stroke-width="{width}"/>')
+        out.append(f'<circle r="{r:.2f}" cx="{size / 2}" cy="{size / 2}" fill="none" stroke="{ui.LINE_SOFT}" stroke-width="{width}"/>')
     return f'<svg width="{size}" height="{size}" viewBox="0 0 {size} {size}">{"".join(out)}</svg>'
 
 
@@ -136,38 +136,40 @@ def point_table(res, biz):
 
 
 MAP_CSS = """
-html, body {margin: 0; padding: 0; height: 100%; font-family: Inter, "Segoe UI", Arial, sans-serif; color: #0F172A;}
-#map {position: absolute; inset: 0; background: #EEF2F6; border-radius: 12px;}
+html, body {margin: 0; padding: 0; height: 100%; font-family: Inter, "Segoe UI", Arial, sans-serif; color: {INK};}
+#map {position: absolute; inset: 0; background: {LINE_SOFT}; border-radius: {RADIUS_CARD};}
 .leaflet-container {font-family: Inter, "Segoe UI", Arial, sans-serif;}
 .lgp {position: relative; width: 30px; height: 40px;}
 .lgp svg {display: block; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35));}
 .lgp-star {width: 40px; height: 40px;}
 .lgp-n {position: absolute; left: 0; width: 100%; text-align: center; font-weight: 700; line-height: 1; pointer-events: none;}
-.leaflet-tooltip.lg-tip {width: 230px; white-space: normal; font-size: 12px; line-height: 1.5; color: #0F172A; border: 1px solid #E6E9F0;
-  border-radius: 10px; padding: 9px 11px; box-shadow: 0 10px 28px rgba(15,23,42,.14);}
-.lg-tip div span {color: #64748B; margin-left: 4px;}
-.lgp-where {color: #64748B; margin-bottom: 4px;}
-.lgcard {width: 300px; background: #FFFFFF; border: 1px solid #E6E9F0; border-radius: 14px; padding: 14px 16px 12px 16px;
-  box-shadow: 0 10px 30px rgba(15,23,42,.14); cursor: default;}
-.lgc-name {font-weight: 650; color: #0F172A; font-size: 15px; line-height: 1.25; letter-spacing: -0.01em;}
-.lgc-addr {color: #64748B; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px;}
+.leaflet-tooltip.lg-tip {width: 230px; white-space: normal; font-size: 12px; line-height: 1.5; color: {INK}; border: 1px solid {LINE};
+  border-radius: {RADIUS_CTRL}; padding: 9px 11px; box-shadow: {SHADOW_POP};}
+.lg-tip div span {color: {MUTED}; margin-left: 4px;}
+.lgp-where {color: {MUTED}; margin-bottom: 4px;}
+.lgcard {width: 300px; background: {WHITE}; border: 1px solid {LINE}; border-radius: {RADIUS_CARD}; padding: 14px 16px 12px 16px;
+  box-shadow: {SHADOW_POP}; cursor: default;}
+.lgc-name {font-weight: 600; color: {INK}; font-size: 15px; line-height: 1.25; letter-spacing: -0.01em;}
+.lgc-addr {color: {MUTED}; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px;}
 .lgc-row {display: flex; align-items: center; gap: 12px; margin: 10px 0 8px 0;}
-.lgc-label {color: #64748B; font-size: 11px;}
-.lgc-big {font-size: 23px; font-weight: 650; line-height: 1.1; letter-spacing: -0.02em;}
+.lgc-label {color: {MUTED}; font-size: 11px;}
+.lgc-big {font-size: 23px; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em;}
 .lgc-stats {display: flex; gap: 10px;}
-.lgc-stat {display: flex; flex-direction: column; font-size: 11px; color: #64748B;}
+.lgc-stat {display: flex; flex-direction: column; font-size: 11px; color: {MUTED};}
 .lgc-stat i {display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-left: 2px; vertical-align: middle;}
-.lgc-stat b {color: #0F172A; font-size: 14px;}
-.lgc-kw {border-top: 1px solid #EEF2F6; padding-top: 8px; font-size: 13px;}
-.lgc-kw span {display: block; color: #64748B; font-size: 11px;}
-.lg-fit a {font-size: 12px; font-weight: 600; width: auto !important; padding: 0 8px; color: #0F172A;}
-.leaflet-control-layers-expanded {font-size: 12px; border-radius: 10px;}
-.leaflet-control-layers {border-radius: 10px;}
-.leaflet-bar {border-radius: 10px !important; overflow: hidden;}
+.lgc-stat b {color: {INK}; font-size: 14px;}
+.lgc-kw {border-top: 1px solid {LINE_SOFT}; padding-top: 8px; font-size: 13px;}
+.lgc-kw span {display: block; color: {MUTED}; font-size: 11px;}
+.lg-fit a {font-size: 12px; font-weight: 600; width: auto !important; padding: 0 8px; color: {INK};}
+.leaflet-control-layers-expanded {font-size: 12px; border-radius: {RADIUS_CTRL};}
+.leaflet-control-layers {border-radius: {RADIUS_CTRL};}
+.leaflet-bar {border-radius: {RADIUS_CTRL} !important; overflow: hidden;}
 .leaflet-control-layers-toggle {background-image: none !important; width: auto !important; height: auto !important;
-  padding: 6px 9px; font-size: 12px; font-weight: 600; color: #0F172A !important; text-decoration: none; line-height: 1.2;}
+  padding: 6px 9px; font-size: 12px; font-weight: 600; color: {INK} !important; text-decoration: none; line-height: 1.2;}
 .leaflet-control-layers-toggle::after {content: "Map style";}
 """
+# Colours, corners and the popover shadow are ui.py's tokens, written as {NAME} (as in ui.CSS)
+MAP_CSS = ui.fill_tokens(MAP_CSS)
 
 MAP_JS = """
 var D = __DATA__;
@@ -191,7 +193,7 @@ D.tiles.forEach(function (t, i) {
 });
 if (D.tiles.length > 1) { L.control.layers(styles, null, {position: 'topright', collapsed: true}).addTo(map); }
 if (D.biz) {
-  L.circleMarker([D.biz.lat, D.biz.lng], {radius: 22, color: '#4F46E5', weight: 3, fillColor: '#4F46E5',
+  L.circleMarker([D.biz.lat, D.biz.lng], {radius: 22, color: '{ACCENT}', weight: 3, fillColor: '{ACCENT}',
     fillOpacity: 0.12, interactive: false}).addTo(map);
 }
 var pts = [];
@@ -218,6 +220,7 @@ var Fit = L.Control.extend({onAdd: function () {
   L.DomEvent.disableClickPropagation(d); return d; }});
 new Fit({position: 'topright'}).addTo(map);
 """
+MAP_JS = ui.fill_tokens(MAP_JS)
 
 
 def map_html(record, k, height=600, card=True):
@@ -228,7 +231,7 @@ def map_html(record, k, height=600, card=True):
     pins = []
     for c in point_cells(record, k):
         if preview:
-            pins.append({"lat": c["lat"], "lng": c["lng"], "star": False, "html": pin_svg(ui.ACCENT, "#FFFFFF", ""),
+            pins.append({"lat": c["lat"], "lng": c["lng"], "star": False, "html": pin_svg(ui.ACCENT, ui.WHITE, ""),
                          "tip": f"<b>Grid point</b><div class='lgp-where'>Row {c['row'] + 1}, column {c['col'] + 1}. "
                                 f"{c['lat']}, {c['lng']}</div>"})
             continue

@@ -48,6 +48,17 @@ GOOD, GOOD_SOFT, GOOD_FILL = "#047857", "#ECFDF5", "#10B981"
 WARN, WARN_SOFT, WARN_FILL = "#B45309", "#FFFBEB", "#F59E0B"
 BAD, BAD_SOFT, BAD_FILL = "#B91C1C", "#FEF2F2", "#EF4444"
 ORANGE_FILL = "#F97316"
+GOOD_STRONG = "#059669"      # the best band: health 91 and up, map ranks 1 to 3
+NEUTRAL_FILL = "#CBD5E1"     # no data yet: not crawled, waiting, not in the top 20 on the map card
+ACCENT_LIGHT = "#A5B4FC"     # the accent's lighter step: page 1 beside the top 3 in position charts
+# Five steps of indigo, darkest first, for the Projects position groups (#1-3 to #21+)
+BUCKET_RAMP = ["#312E81", "#4F46E5", "#7C83F0", "#9EA6F6", NEUTRAL_FILL]
+# Technical audit severity: the label's text and its soft tint
+SEVERITY_COLOR = {"Critical": "#B91C1C", "High": "#C2410C", "Medium": "#B45309", "Low": "#475569"}
+SEVERITY_TINT = {"Critical": "#FEE2E2", "High": "#FFEDD5", "Medium": "#FEF3C7", "Low": FILL_2}
+# Grades A to F: (tint, text)
+GRADE_STYLE = {"A": ("#D1FAE5", "#065F46"), "B": ("#DCFCE7", "#166534"), "C": ("#FEF3C7", "#92400E"),
+               "D": ("#FFEDD5", "#9A3412"), "F": ("#FEE2E2", "#991B1B")}
 
 # Chart series, in this order and never cycled: checked with the dataviz validator on white (8 slots: lightness band,
 # chroma floor, colour-blind separation of neighbours and normal-vision floor all pass; slots 3 to 5 are under 3:1
@@ -102,7 +113,7 @@ def chart_theme():
         "axis": axis,
         "axisX": {"grid": False, "domain": True, "domainColor": LINE, "labelAngle": 0},
         "axisY": {"grid": True},
-        "legend": {"labelColor": INK_3, "labelFontSize": 12, "labelFont": FONT, "titleColor": MUTED, "titleFontSize": 11,
+        "legend": {"labelColor": INK_3, "labelFontSize": 11, "labelFont": FONT, "titleColor": MUTED, "titleFontSize": 11,
                    "symbolType": "circle", "symbolSize": 70, "symbolStrokeWidth": 0, "orient": "top", "direction": "horizontal",
                    "columnPadding": 16},
         "title": {"color": INK, "fontSize": 14, "fontWeight": 600, "font": FONT, "anchor": "start", "offset": 14},
@@ -110,7 +121,7 @@ def chart_theme():
         "line": {"strokeWidth": 2, "strokeCap": "round", "strokeJoin": "round", "interpolate": "monotone"},
         "area": {"interpolate": "monotone"},
         "point": {"size": 56, "filled": True, "stroke": WHITE, "strokeWidth": 2},
-        "bar": {"cornerRadiusEnd": 4},
+        "bar": {"cornerRadiusEnd": 4, "discreteBandSize": 16, "continuousBandSize": 16},  # 16px at most
         "rule": {"color": LINE},
     }})
 
@@ -140,7 +151,7 @@ h1, h2, h3, h4 {color: {INK}; letter-spacing: -0.015em;}
 a {color: {LINK};}
 hr {border-color: {LINE_SOFT} !important;}
 
-/* Sidebar: white, with the active page tinted in the accent */
+/* Sidebar: white; the active page on a grey fill, its icon the only indigo */
 [data-testid="stSidebar"] {background: {WHITE}; border-right: 1px solid {LINE_SOFT};}
 [data-testid="stSidebarHeader"] {padding: 1.1rem 1rem 0.6rem 1.15rem;}
 [data-testid="stSidebarCollapseButton"] [data-testid="stIconMaterial"] {color: {FAINT};}
@@ -152,21 +163,27 @@ hr {border-color: {LINE_SOFT} !important;}
 [data-testid="stSidebarNavLink"] [data-testid="stIconMaterial"] {color: {FAINT};}
 [data-testid="stSidebarNavLink"]:hover {background: {FILL};}
 [data-testid="stSidebarNavLink"]:hover p, [data-testid="stSidebarNavLink"]:hover [data-testid="stIconMaterial"] {color: {INK};}
-[data-testid="stSidebarNavLink"][aria-current="page"] {background: {ACCENT_SOFT};}
-[data-testid="stSidebarNavLink"][aria-current="page"] p {color: {ACCENT_HOVER}; font-weight: 600;}
+[data-testid="stSidebarNavLink"][aria-current="page"] {background: {FILL_2};}
+[data-testid="stSidebarNavLink"][aria-current="page"] p {color: {INK}; font-weight: 600;}
 [data-testid="stSidebarNavLink"][aria-current="page"] [data-testid="stIconMaterial"] {color: {ACCENT};}
 [data-testid="stSidebarNavSeparator"] {border-color: {LINE_SOFT};}
-.st-key-side-balance-card, .side-card {background: {FILL}; border: 1px solid {LINE_SOFT}; border-radius: 12px;
-  padding: 12px 14px 14px 14px; margin-top: 10px; gap: 0.1rem;}
+/* Your usage: no box, a hairline above */
+.st-key-side-balance-card, .side-card {background: none; border: none; border-top: 1px solid {LINE_SOFT};
+  border-radius: 0; padding: 16px 0 0 0; margin-top: 16px; gap: 0.1rem;}
 [data-testid="stMarkdownContainer"] p.side-label, .side-label {font-size: 0.68rem; color: {FAINT}; margin: 0 0 4px 0;
   text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600;}
 .side-balance {font-size: 1.5rem; font-weight: 600; font-feature-settings: "tnum"; color: {INK}; line-height: 1.15; letter-spacing: -0.02em;}
 .side-balance.low {color: {WARN};}
 [data-testid="stMarkdownContainer"] p.side-note, .side-note {font-size: 0.76rem; color: {MUTED}; line-height: 1.45; margin: 2px 0 0 0;}
 [data-testid="stMarkdownContainer"] p.side-note.warn, .side-note.warn {color: {WARN};}
-.side-mode {padding: 9px 11px; border-radius: 10px; font-size: 0.76rem; line-height: 1.45; margin-top: 8px;
-  background: {ACCENT_SOFT}; color: {ACCENT_PRESS}; border: 1px solid {ACCENT_TINT};}
-.side-mode.live {background: {LIVE_SOFT}; color: {LIVE_INK}; border-color: {LIVE_LINE};}
+/* The Sandbox note is plain text after a grey dot; the Live note keeps its amber box (it costs money) */
+.side-mode {position: relative; padding: 0 0 0 14px; font-size: 0.76rem; line-height: 1.45; margin-top: 8px;
+  color: {MUTED};}
+.side-mode::before {content: ""; position: absolute; left: 2px; top: 0.5em; width: 6px; height: 6px;
+  border-radius: 50%; background: {FAINT};}
+.side-mode.live {padding: 9px 11px 9px 24px; border-radius: {RADIUS_CTRL}; background: {LIVE_SOFT};
+  color: {LIVE_INK}; border: 1px solid {LIVE_LINE};}
+.side-mode.live::before {left: 11px; top: calc(9px + 0.5em); background: {LIVE_TEXT};}
 [data-testid="stSidebar"] button[data-testid="stBaseButton-tertiary"] {color: {ACCENT}; min-height: 1.5rem;}
 [data-testid="stSidebar"] button[data-testid="stBaseButton-tertiary"]:hover {color: {ACCENT_PRESS};}
 /* Usage details: a link under the usage note (the note has no closing margin, so Streamlit pulls this up 1rem) */
@@ -178,10 +195,10 @@ hr {border-color: {LINE_SOFT} !important;}
 .st-key-side_usage button:hover p {color: {ACCENT_PRESS} !important;}
 
 /* Page header */
-.crumbs {font-size: 0.78rem; color: {FAINT}; margin: 0 0 4px 0; letter-spacing: 0.01em;}
+.crumbs {font-size: 0.75rem; color: {FAINT}; margin: 0 0 4px 0; letter-spacing: 0.01em;}
 .crumbs b {color: {INK_3}; font-weight: 500;}
 .crumbs i {font-style: normal; color: {LINE_STRONG}; margin: 0 7px;}
-[data-testid="stMarkdownContainer"] p.page-sub, .page-sub {color: {MUTED}; font-size: 0.93rem; margin: -0.45rem 0 1.1rem 0;
+[data-testid="stMarkdownContainer"] p.page-sub, .page-sub {color: {MUTED}; font-size: 0.93rem; margin: -0.45rem 0 10px 0;
   max-width: 110ch; line-height: 1.55;}
 
 /* Cards: any container keyed card-*, hero-*, kpis-* */
@@ -199,28 +216,29 @@ hr {border-color: {LINE_SOFT} !important;}
 [data-testid="stPopoverBody"] [data-baseweb="input"], [data-testid="stPopoverBody"] input,
 [data-testid="stPopoverBody"] [data-baseweb="select"] > div {background-color: {WHITE} !important;}
 [data-testid="stMain"] [data-baseweb="input"]:focus-within, [data-testid="stMain"] [data-baseweb="textarea"]:focus-within,
-[data-testid="stPopoverBody"] [data-baseweb="input"]:focus-within {box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);}
+[data-testid="stPopoverBody"] [data-baseweb="input"]:focus-within {border-color: {ACCENT} !important;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);}
 input::placeholder, textarea::placeholder {color: {FAINT} !important;}
 
-/* Buttons: indigo for the main action, white with a fine border for the rest */
+/* Buttons: indigo for the main action (one per card at most), white with a hairline for the rest; no shadows */
 button[data-testid="stBaseButton-primary"], button[data-testid="stBaseButton-primaryFormSubmit"] {background: {ACCENT};
-  border: 1px solid {ACCENT}; color: {WHITE}; font-weight: 600; box-shadow: 0 1px 2px rgba(79, 70, 229, 0.25);}
+  border: 1px solid {ACCENT}; color: {WHITE}; font-weight: 600; box-shadow: none; min-height: 2.25rem;}
 button[data-testid="stBaseButton-primary"]:hover, button[data-testid="stBaseButton-primaryFormSubmit"]:hover {background: {ACCENT_HOVER};
   border-color: {ACCENT_HOVER}; color: {WHITE};}
 button[data-testid="stBaseButton-primary"]:disabled, button[data-testid="stBaseButton-primaryFormSubmit"]:disabled {background: {ACCENT_DISABLED};
   border-color: {ACCENT_DISABLED}; color: {WHITE}; box-shadow: none;}
 button[data-testid="stBaseButton-secondary"], button[data-testid="stBaseButton-secondaryFormSubmit"],
-[data-testid="stPopover"] button:not([kind="primary"]) {background: {WHITE}; border: 1px solid {LINE}; color: {INK_CONTROL};
-  min-height: 2.2rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);}
+[data-testid="stPopover"] button:not([kind="primary"]) {background: {WHITE}; border: 1px solid {LINE}; color: {INK_2};
+  min-height: 2.25rem; box-shadow: none;}
 button[data-testid="stBaseButton-secondary"]:hover, button[data-testid="stBaseButton-secondaryFormSubmit"]:hover,
 [data-testid="stPopover"] button:not([kind="primary"]):hover {background: {FILL}; border-color: {LINE_STRONG}; color: {INK};}
 [data-testid="stPopover"] button[kind="primary"] {background: {ACCENT}; border: 1px solid {ACCENT}; color: {WHITE};
-  font-weight: 600; box-shadow: 0 1px 2px rgba(79, 70, 229, 0.25);}
+  font-weight: 600; box-shadow: none; min-height: 2.25rem;}
 [data-testid="stPopover"] button[kind="primary"]:hover {background: {ACCENT_HOVER}; border-color: {ACCENT_HOVER};}
 [data-testid="stPopover"] button[kind="primary"] p, [data-testid="stPopover"] button[kind="primary"] [data-testid="stIconMaterial"] {color: {WHITE};}
 button[data-testid="stBaseButton-tertiary"] {color: {ACCENT};}
 button[data-testid="stBaseButton-tertiary"]:hover {color: {ACCENT_PRESS};}
-[data-testid="stDownloadButton"] button {background: {WHITE}; border: 1px solid {LINE}; color: {INK_CONTROL};}
+[data-testid="stDownloadButton"] button {background: {WHITE}; border: 1px solid {LINE}; color: {INK_2}; box-shadow: none;}
 [data-testid="stPopoverBody"] {border: 1px solid {LINE}; border-radius: {RADIUS_CARD}; box-shadow: {SHADOW_POP};}
 
 /* Switches (segmented controls): a soft grey track with the chosen option raised in white */
@@ -234,10 +252,11 @@ button[data-variant="segmented_control"] p {font-weight: 500; color: {INK_3};}
 button[data-variant="segmented_control"]:hover {background: rgba(255, 255, 255, 0.6) !important;}
 button[data-variant="segmented_control"]:hover p {color: {INK};}
 button[data-variant="segmented_control"][aria-checked="true"] {background: {WHITE} !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.10), 0 0 0 1px rgba(15, 23, 42, 0.05);}
+  box-shadow: 0 0 0 1px {LINE};}
 button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 600; color: {INK};}
 
-/* Filter bar */
+/* Filter bar: on the canvas, not a card of its own */
+.st-key-card-kw-filters {background: transparent !important; border: none !important; padding: 0 !important;}
 .st-key-filterbar {gap: 0.45rem; flex-wrap: wrap;}
 /* Filter buttons always size to their full label (they wrap rather than cut a filter's name) */
 .st-key-filterbar > div {flex: 0 0 auto !important; width: max-content !important; min-width: max-content !important; max-width: none !important;}
@@ -246,14 +265,20 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 .st-key-filterbar [data-testid="stPopoverButton"] [data-testid="stMarkdownContainer"] {overflow: visible !important; text-overflow: clip !important; max-width: none !important;}
 .st-key-examples > div {flex: 0 0 auto !important; width: max-content !important; max-width: none !important;}
 .st-key-examples [data-testid="stMarkdownContainer"] {overflow: visible !important; text-overflow: clip !important; max-width: none !important;}
-.st-key-examples button {border-radius: 999px !important; background: {FILL} !important;}
-.st-key-filterbar [data-testid="stPopover"] button {padding-left: 0.75rem; padding-right: 0.55rem; min-height: 2.05rem; border-radius: 999px;}
-.st-key-filterbar [data-testid="stPopover"] button p {font-size: 0.85rem; font-weight: 500;}
+/* Example searches: plain indigo text links */
+.st-key-examples {gap: 4px 20px;}
+.st-key-examples button {background: transparent !important; border: none !important; padding: 0 !important;
+  min-height: 1.6rem !important; box-shadow: none !important;}
+.st-key-examples button p {color: {ACCENT}; font-weight: 500;}
+.st-key-examples button:hover p {color: {ACCENT_PRESS}; text-decoration: underline;}
+.st-key-filterbar [data-testid="stPopover"] button {padding-left: 0.75rem; padding-right: 0.55rem; min-height: 2.05rem;
+  border-radius: {RADIUS_CTRL};}
+.st-key-filterbar [data-testid="stPopover"] button p {font-size: 0.82rem; font-weight: 500;}
 [class*="st-key-groups-"] [data-testid="stButtonGroup"] button {min-height: 1.75rem; padding: 0 0.65rem;}
 [class*="st-key-groups-"] [data-testid="stButtonGroup"] button p {font-size: 0.8rem;}
 
 /* Tabs, expanders, metrics, tables */
-[data-baseweb="tab-list"] {gap: 1.5rem; border-bottom: 1px solid {LINE_SOFT};}
+[data-baseweb="tab-list"] {gap: 24px; border-bottom: 1px solid {LINE_SOFT};}
 [data-baseweb="tab"] p {font-weight: 500; font-size: 0.92rem; color: {MUTED};}
 [data-baseweb="tab"]:hover p {color: {INK};}
 [data-baseweb="tab"][aria-selected="true"] p {color: {INK}; font-weight: 600;}
@@ -264,6 +289,12 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 [data-testid="stExpander"] summary p {font-weight: 500; color: {INK_CONTROL};}
 [data-testid="stMetricLabel"] p {color: {MUTED}; font-size: 0.75rem; font-weight: 500;}
 [data-testid="stMetricValue"] {letter-spacing: -0.02em; color: {INK}; font-feature-settings: "tnum";}
+/* Label above, the number, and the change pill beside the number */
+[data-testid="stMetric"] > div {display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px;}
+[data-testid="stMetric"] > div > [data-testid="stMetricLabel"] {flex-basis: 100%;}
+/* Chosen items in a multi-select are neutral chips, not indigo fills */
+[data-baseweb="tag"] {background: {FILL_2} !important; border: 1px solid {LINE} !important;}
+[data-baseweb="tag"] span, [data-baseweb="tag"] svg {color: {INK_3} !important; fill: {INK_3} !important;}
 [class*="st-key-kpis"] [data-testid="stColumn"] + [data-testid="stColumn"] {border-left: 1px solid {LINE_SOFT}; padding-left: 24px;}
 /* Changes as soft pills in their own colour: green up, red down */
 [data-testid="stMetricDelta"] {display: inline-flex; width: fit-content; align-items: center; padding: 1px 8px 1px 5px;
@@ -271,27 +302,29 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 [data-testid="stMetricDelta"] svg {width: 0.9rem; height: 0.9rem;}
 [data-testid="stDataFrame"] {border-radius: {RADIUS_CTRL}; overflow: hidden;}
 [data-testid="stAlert"] {border-radius: {RADIUS_CTRL};}
+[data-testid="stAlert"]:has([data-testid="stAlertContentInfo"]) > div {background: transparent; padding-left: 0;
+  padding-right: 0;}
 
 /* Status, tags, stats */
 .status-line {display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: {MUTED}; font-size: 0.85rem; margin: 0.15rem 0 0.8rem 0;}
 .tag {display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; line-height: 1.55;
   letter-spacing: 0.01em;}
 .tag.live {background: {LIVE_SOFT}; color: {LIVE_TEXT};}
-.tag.saved {background: {FILL}; color: {INK_3}; box-shadow: inset 0 0 0 1px {LINE};}
-.tag.sandbox {background: {ACCENT_SOFT}; color: {ACCENT_HOVER};}
+.tag.saved {background: {FILL_2}; color: {INK_3};}
+.tag.sandbox {background: {FILL_2}; color: {INK_3};}
 .tag.ok {background: {GOOD_SOFT}; color: {GOOD};}
 .kd-tag {display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 0.74rem; font-weight: 600;}
 .hint, [data-testid="stMarkdownContainer"] p.hint {color: {MUTED}; font-size: 0.8rem; margin: 0.2rem 0 0 0; line-height: 1.5;}
 .statline {display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 30px; font-size: 0.85rem; color: {MUTED}; padding: 2px 0;}
 .statline b {color: {INK}; font-size: 1.2rem; font-weight: 600; font-feature-settings: "tnum"; margin-right: 6px; letter-spacing: -0.01em;}
-.estimate {background: {FILL}; border: 1px solid {LINE_SOFT}; border-radius: {RADIUS_CTRL}; padding: 10px 14px; font-size: 0.86rem;
-  margin-top: 8px; color: {INK_2};}
+/* A plain note: no box (warnings keep their tint) */
+.estimate {padding: 2px 0; font-size: 0.86rem; margin-top: 8px; color: {INK_3};}
 .estimate b {color: {INK};}
 
 /* Seed keyword overview */
 .seed {display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; {CARD} margin: 2px 0 16px 0; overflow: hidden;}
 .seed-name {flex-basis: 100%; font-weight: 600; font-size: 1.1rem; padding: 16px 22px 6px 22px; color: {INK}; letter-spacing: -0.01em;}
-.seed-name span {font-weight: 500; color: {ACCENT_HOVER}; background: {ACCENT_SOFT}; font-size: 0.72rem; margin-left: 10px; padding: 2px 8px;
+.seed-name span {font-weight: 600; color: {INK_3}; background: {FILL_2}; font-size: 0.72rem; margin-left: 10px; padding: 2px 8px;
   border-radius: 999px; vertical-align: 2px; letter-spacing: 0.01em;}
 .seed-context {flex-basis: 100%; color: {MUTED}; font-size: 0.85rem; padding: 0 22px 10px 22px; margin-top: -2px;}
 .seed-stat {display: flex; flex-direction: column; gap: 4px; padding: 8px 24px 18px 22px; border-right: 1px solid {LINE_SOFT}; min-width: 124px;}
@@ -305,7 +338,7 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 /* Empty states: icon, title, description, the steps */
 [class*="st-key-card-empty"] h4, .st-key-card-empty-kw h4 {display: flex; align-items: center; gap: 12px; margin: 0 0 4px 0; font-weight: 600;}
 [class*="st-key-card-empty"] h4 > span[data-heading-text] {display: inline-flex; align-items: center; gap: 12px;}
-[class*="st-key-card-empty"] h4 span[role="img"] {vertical-align: middle; color: {ACCENT}; background: {ACCENT_SOFT}; border-radius: 12px;
+[class*="st-key-card-empty"] h4 span[role="img"] {vertical-align: middle; color: {MUTED}; background: {FILL_2}; border-radius: {RADIUS_CTRL};
   padding: 8px; font-size: 1.45rem; line-height: 1; margin-right: 4px;}
 [class*="st-key-card-empty"] [data-testid="stHeaderActionElements"] {display: none;}
 [class*="st-key-card-empty"] p {color: {MUTED};}
@@ -317,9 +350,13 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 .empty {{CARD} padding: 22px 24px;}
 .empty h4 {margin: 0 0 4px 0; font-size: 1.05rem;}
 .empty p {color: {MUTED}; margin: 0;}
-.steps {display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 16px 0 6px 0;}
-.step {background: {FILL}; border: 1px solid {LINE_SOFT}; border-radius: 12px; padding: 14px 16px; position: relative;}
-.step::before {content: ""; position: absolute; left: -1px; top: 16px; width: 3px; height: 17px; border-radius: 0 3px 3px 0; background: {ACCENT};}
+/* The steps: plain columns divided by hairlines, each starting with its number */
+.steps {display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 0; margin: 16px 0 4px 0;
+  counter-reset: step;}
+.step {padding: 0 16px; border-left: 1px solid {LINE_SOFT};}
+.step:first-child {border-left: none; padding-left: 0;}
+.step::before {counter-increment: step; content: counter(step); display: block; color: {FAINT}; font-size: 0.8rem;
+  font-weight: 600; margin-bottom: 4px; font-feature-settings: "tnum";}
 .step b {display: block; margin-bottom: 3px; color: {INK}; font-weight: 600;}
 .step span {color: {MUTED}; font-size: 0.86rem; line-height: 1.5;}
 
@@ -341,17 +378,18 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 .sig-detail {color: {MUTED}; font-size: 0.85rem; margin-top: 2px; overflow-wrap: anywhere; line-height: 1.5;}
 
 /* Score tiles and grades */
-.tiles {display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 6px 0 16px 0;}
-.tile {{CARD} padding: 14px 16px 13px 16px;}
+/* Tiles in a row share one card, divided by hairlines */
+.tiles {display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0; margin: 6px 0 16px 0;
+  {CARD} overflow: hidden;}
+.tile {padding: 14px 16px 13px 16px; border-left: 1px solid {LINE_SOFT}; margin-left: -1px;}
 .tile-label {color: {MUTED}; font-size: 0.75rem; font-weight: 500;}
 .tile-value {font-size: 1.5rem; font-weight: 600; font-feature-settings: "tnum"; line-height: 1.25; display: flex; align-items: center; gap: 10px; color: {INK};
   letter-spacing: -0.02em; margin-top: 2px;}
-.tile-grade {display: inline-block; font-size: 0.85rem; padding: 1px 9px; border-radius: 999px; letter-spacing: 0;
-  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.05);}
+.tile-grade {display: inline-block; font-size: 0.85rem; padding: 1px 9px; border-radius: 999px; letter-spacing: 0;}
 .tile-sub {color: {FAINT}; font-size: 0.74rem; margin-top: 3px;}
 .cats {display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 0 0 18px 0;}
 .cat {display: flex; gap: 12px; align-items: center; {CARD} padding: 10px 12px;}
-.cat-grade {box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.05); font-weight: 600; width: 32px; height: 32px; border-radius: {RADIUS_CTRL}; display: flex; align-items: center; justify-content: center; flex: 0 0 32px;}
+.cat-grade {font-weight: 600; width: 32px; height: 32px; border-radius: {RADIUS_CTRL}; display: flex; align-items: center; justify-content: center; flex: 0 0 32px;}
 .cat-name {font-weight: 600; font-size: 0.87rem; line-height: 1.25; color: {INK};}
 .cat-sub {color: {MUTED}; font-size: 0.75rem;}
 
@@ -390,7 +428,7 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 
 /* Projects: one card per client */
 [class*="st-key-card-pj-"] {padding: 14px 22px 12px 22px !important; gap: 0.35rem;}
-[class*="st-key-card-pj-"]:hover {border-color: {CARD_HOVER}; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);}
+[class*="st-key-card-pj-"]:hover {border-color: {CARD_HOVER};}
 [class*="st-key-card-pj-"] [class*="st-key-pjname"] button p {font-size: 1.08rem; font-weight: 600; color: {INK}; letter-spacing: -0.01em;}
 [class*="st-key-card-pj-"] [class*="st-key-pjname"] button:hover p {color: {ACCENT_HOVER};}
 .pj-domain {color: {MUTED}; font-size: 0.85rem;}
@@ -438,7 +476,14 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 # every place that uses it follows. (Not an f-string: every CSS brace would need doubling.) Google's own SERP colours
 # are typed on purpose.
 CSS_TOKENS = {k: v for k, v in dict(globals()).items() if k.isupper() and isinstance(v, str)}
-CSS = re.sub(r"\{([A-Z][A-Z0-9_]*)\}", lambda m: CSS_TOKENS[m.group(1)], CSS)
+
+
+def fill_tokens(text):
+    """Swap {NAME} for that token's value, for style text kept outside this file (the map's MAP_CSS)."""
+    return re.sub(r"\{([A-Z][A-Z0-9_]*)\}", lambda m: CSS_TOKENS[m.group(1)], text)
+
+
+CSS = fill_tokens(CSS)
 
 
 def inject_css():
@@ -496,7 +541,7 @@ def page_header(title, subtitle, show_market=True, section=None):
     left, right = st.columns([5, 1.45], vertical_alignment="bottom")
     with left:
         if section:
-            st.markdown(f'<p class="crumbs">Intrycks SEO<i>/</i>{html.escape(section)}<i>/</i><b>{html.escape(title)}</b></p>',
+            st.markdown(f'<p class="crumbs">{html.escape(section)}<i>/</i><b>{html.escape(title)}</b></p>',
                         unsafe_allow_html=True)
         st.title(title, anchor=False)
     if show_market:

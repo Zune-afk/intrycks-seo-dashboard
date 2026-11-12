@@ -495,11 +495,11 @@ def position_chart(organic, key):
                          for label, field in core.POSITION_BUCKETS])
     dist["Zone"] = ["Top 3", "Top 3", "Page 1"] + ["Page 2 and beyond"] * 9
     st.markdown("**Where the domain's keywords rank**")
-    chart = alt.Chart(dist).mark_bar(cornerRadiusEnd=4, size=22).encode(
+    chart = alt.Chart(dist).mark_bar(cornerRadiusEnd=4, size=16).encode(
         x=alt.X("Position:N", sort=None, title="Google position", axis=alt.Axis(labelAngle=0)),
         y=alt.Y("Keywords:Q", title="Keywords", axis=WHOLE_NUMBERS),
         color=alt.Color("Zone:N", scale=alt.Scale(domain=["Top 3", "Page 1", "Page 2 and beyond"],
-                                                  range=[ui.ACCENT, "#A5B4FC", "#CBD5E1"]),
+                                                  range=[ui.ACCENT, ui.ACCENT_LIGHT, ui.NEUTRAL_FILL]),
                         legend=alt.Legend(orient="top-right", title=None, direction="horizontal")),
         tooltip=["Position", "Keywords"],
     ).properties(height=300)
