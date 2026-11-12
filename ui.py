@@ -15,29 +15,32 @@ import streamlit as st
 import core
 
 # Design tokens -------------------------------------------------------------------
+# "Quiet Ledger" (November 2026, docs/DESIGN_BLUEPRINT.md): white paper, hairlines, grey labels, dark numbers. Indigo
+# only on what can be acted on (the main button, links, the selected tab, focus) and the first chart series; depth from
+# 1px lines, never shadows, except menus that float above the page. Three font weights: 400, 500 and 600.
 INK = "#0F172A"          # headings and big numbers
 INK_2 = "#334155"        # body text
 INK_3 = "#475569"        # secondary text
 MUTED = "#64748B"        # labels and captions
 FAINT = "#94A3B8"        # placeholders and empty values
-LINE = "#E2E8F0"         # borders
-LINE_SOFT = "#EEF2F6"    # dividers and chart grid lines
-FILL = "#F8FAFC"         # quiet fills: table heads, hover, notes
-CANVAS = "#F7F8FB"       # the page behind the cards
+LINE = "#E5E8EE"         # borders: cards, inputs, tables, buttons
+LINE_SOFT = "#F0F2F5"    # dividers inside cards and chart grid lines
+FILL = "#F7F8FA"         # quiet fills: table heads, hover
+CANVAS = "#FAFBFC"       # the page behind the cards: nearly white
 WHITE = "#FFFFFF"
 
-ACCENT = "#4F46E5"       # indigo: buttons, links, the active page, the first chart series
+ACCENT = "#4F46E5"       # indigo: the main button, links, the selected tab, focus, the first chart series
 ACCENT_HOVER = "#4338CA"
-ACCENT_SOFT = "#EEF2FF"  # tinted backgrounds: the active page, highlighted rows
+ACCENT_SOFT = "#EEF2FF"  # only the client's own row in tables and its result in the SERP preview
 ACCENT_TINT = "#E0E7FF"
 LINK = ACCENT_HOVER
 ACCENT_PRESS = "#3730A3"     # pressed and hovered links and tertiary buttons, the Sandbox note's text
 ACCENT_DISABLED = "#C7D2FE"  # a primary button that can't be pressed yet
 INK_CONTROL = "#1E293B"      # text on secondary buttons and expanders
-LINE_STRONG = "#CBD5E1"      # a border or divider that needs a little more weight
-CARD_LINE = "#E6E9F0"        # card borders
-CARD_HOVER = "#D9DEE8"       # a project card's border on hover
-FILL_2 = "#F1F5F9"           # the track behind segmented switches
+LINE_STRONG = "#CBD2DC"      # a card's or button's border on hover
+CARD_LINE = LINE              # card borders
+CARD_HOVER = LINE_STRONG      # a project card's border on hover
+FILL_2 = "#F1F3F6"           # the active page in the sidebar, the segmented switch track, neutral tags
 LIVE_TEXT, LIVE_INK, LIVE_SOFT, LIVE_LINE = "#C2410C", "#9A3412", "#FFF7ED", "#FED7AA"  # Live: this costs money
 BAD_LINE = "#FECACA"         # the border of a red problem box
 
@@ -76,8 +79,11 @@ INTENT_TINT = {"Informational": ("#E0F2FE", "#075985"), "Navigational": ("#EDE9F
                "Commercial": ("#FEF3C7", "#92400E"), "Transactional": ("#D1FAE5", "#065F46")}
 
 FONT = "Inter, Segoe UI, Arial, sans-serif"
-SHADOW = "0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.04)"
-CARD = f"background:{WHITE};border:1px solid {CARD_LINE};border-radius:14px;box-shadow:{SHADOW};"
+SHADOW = "none"                                  # cards are flat
+SHADOW_POP = "0 8px 24px rgba(15, 23, 42, 0.10)"  # the only shadow: menus and popovers floating above the page
+RADIUS_CARD = "12px"
+RADIUS_CTRL = "8px"   # buttons, inputs, filter chips, expanders
+CARD = f"background:{WHITE};border:1px solid {CARD_LINE};border-radius:{RADIUS_CARD};box-shadow:{SHADOW};"
 
 
 # Charts ----------------------------------------------------------------------------
@@ -127,10 +133,10 @@ CSS = """
 html, body, [class*="st-"] {font-feature-settings: "cv11", "ss01";}
 [data-testid="stAppViewContainer"], [data-testid="stMain"] {background: {CANVAS};}
 [data-testid="stHeader"] {background: transparent;}
-[data-testid="stMainBlockContainer"] {padding: 1.6rem 2.25rem 3.5rem 2.25rem; max-width: 1480px;}
+[data-testid="stMainBlockContainer"] {padding: 1.5rem 2rem 3rem 2rem; max-width: 1360px;}
 h1, h2, h3, h4 {color: {INK}; letter-spacing: -0.015em;}
-[data-testid="stMain"] h1 {font-size: 1.75rem; font-weight: 650; letter-spacing: -0.025em;}
-[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {color: {MUTED};}
+[data-testid="stMain"] h1 {font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em;}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {color: {MUTED}; font-size: 0.8rem;}
 a {color: {LINK};}
 hr {border-color: {LINE_SOFT} !important;}
 
@@ -138,10 +144,10 @@ hr {border-color: {LINE_SOFT} !important;}
 [data-testid="stSidebar"] {background: {WHITE}; border-right: 1px solid {LINE_SOFT};}
 [data-testid="stSidebarHeader"] {padding: 1.1rem 1rem 0.6rem 1.15rem;}
 [data-testid="stSidebarCollapseButton"] [data-testid="stIconMaterial"] {color: {FAINT};}
-[data-testid="stNavSectionHeader"] {text-transform: uppercase; letter-spacing: 0.09em; font-size: 0.66rem; color: {FAINT};
+[data-testid="stNavSectionHeader"] {text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.68rem; color: {FAINT};
   font-weight: 600; margin-top: 12px; padding-left: 4px;}
 [data-testid="stNavSectionHeader"] p {color: {FAINT};}
-[data-testid="stSidebarNavLink"] {border-radius: 10px; margin: 1px 0; padding-top: 7px; padding-bottom: 7px;}
+[data-testid="stSidebarNavLink"] {border-radius: {RADIUS_CTRL}; margin: 1px 0; padding-top: 7px; padding-bottom: 7px;}
 [data-testid="stSidebarNavLink"] p {color: {INK_3}; font-weight: 500;}
 [data-testid="stSidebarNavLink"] [data-testid="stIconMaterial"] {color: {FAINT};}
 [data-testid="stSidebarNavLink"]:hover {background: {FILL};}
@@ -152,9 +158,9 @@ hr {border-color: {LINE_SOFT} !important;}
 [data-testid="stSidebarNavSeparator"] {border-color: {LINE_SOFT};}
 .st-key-side-balance-card, .side-card {background: {FILL}; border: 1px solid {LINE_SOFT}; border-radius: 12px;
   padding: 12px 14px 14px 14px; margin-top: 10px; gap: 0.1rem;}
-[data-testid="stMarkdownContainer"] p.side-label, .side-label {font-size: 0.66rem; color: {MUTED}; margin: 0 0 4px 0;
-  text-transform: uppercase; letter-spacing: 0.09em; font-weight: 600;}
-.side-balance {font-size: 1.5rem; font-weight: 650; color: {INK}; line-height: 1.15; letter-spacing: -0.02em;}
+[data-testid="stMarkdownContainer"] p.side-label, .side-label {font-size: 0.68rem; color: {FAINT}; margin: 0 0 4px 0;
+  text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600;}
+.side-balance {font-size: 1.5rem; font-weight: 600; font-feature-settings: "tnum"; color: {INK}; line-height: 1.15; letter-spacing: -0.02em;}
 .side-balance.low {color: {WARN};}
 [data-testid="stMarkdownContainer"] p.side-note, .side-note {font-size: 0.76rem; color: {MUTED}; line-height: 1.45; margin: 2px 0 0 0;}
 [data-testid="stMarkdownContainer"] p.side-note.warn, .side-note.warn {color: {WARN};}
@@ -179,12 +185,12 @@ hr {border-color: {LINE_SOFT} !important;}
   max-width: 110ch; line-height: 1.55;}
 
 /* Cards: any container keyed card-*, hero-*, kpis-* */
-[class*="st-key-card"], [class*="st-key-hero"], [class*="st-key-kpis"] {{CARD} padding: 18px 22px;}
-[class*="st-key-hero"] {padding: 20px 22px 16px 22px;}
+[class*="st-key-card"], [class*="st-key-hero"], [class*="st-key-kpis"] {{CARD} padding: 20px 24px;}
+[class*="st-key-hero"] {padding: 20px 24px 16px 24px;}
 [class*="st-key-hero"] [data-testid="stTextInput"] input {font-size: 0.98rem; min-height: 2.75rem;}
 [class*="st-key-hero"] [data-testid="stFormSubmitButton"] button {min-height: 2.75rem; padding-left: 1.1rem; padding-right: 1.2rem;}
-.card-title {font-size: 1rem; font-weight: 650; color: {INK}; margin: 0 0 2px 0; letter-spacing: -0.01em;}
-.card-sub {font-size: 0.82rem; color: {MUTED}; margin: 0 0 10px 0; line-height: 1.5;}
+.card-title {font-size: 0.95rem; font-weight: 600; color: {INK}; margin: 0 0 2px 0; letter-spacing: -0.01em;}
+.card-sub {font-size: 0.8rem; color: {MUTED}; margin: 0 0 10px 0; line-height: 1.5;}
 
 /* Inputs: white, fine border, an accent ring on focus */
 [data-testid="stMain"] [data-baseweb="input"], [data-testid="stMain"] [data-baseweb="base-input"],
@@ -215,15 +221,14 @@ button[data-testid="stBaseButton-secondary"]:hover, button[data-testid="stBaseBu
 button[data-testid="stBaseButton-tertiary"] {color: {ACCENT};}
 button[data-testid="stBaseButton-tertiary"]:hover {color: {ACCENT_PRESS};}
 [data-testid="stDownloadButton"] button {background: {WHITE}; border: 1px solid {LINE}; color: {INK_CONTROL};}
-[data-testid="stPopoverBody"] {border: 1px solid {CARD_LINE}; border-radius: 14px;
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);}
+[data-testid="stPopoverBody"] {border: 1px solid {LINE}; border-radius: {RADIUS_CARD}; box-shadow: {SHADOW_POP};}
 
 /* Switches (segmented controls): a soft grey track with the chosen option raised in white */
 [data-testid="stButtonGroup"] [role="radiogroup"]:has(> button[data-variant="segmented_control"]) {background: {FILL_2};
-  border-radius: 11px; padding: 3px; gap: 2px; width: fit-content; max-width: 100%;}
+  border-radius: {RADIUS_CTRL}; padding: 3px; gap: 2px; width: fit-content; max-width: 100%;}
 [data-testid="stSidebar"] [data-testid="stButtonGroup"] [role="radiogroup"]:has(> button[data-variant="segmented_control"]) {width: 100%;}
 [data-testid="stSidebar"] button[data-variant="segmented_control"] {flex: 1 1 0;}
-button[data-variant="segmented_control"] {border: none !important; border-radius: 8px !important; background: transparent !important;
+button[data-variant="segmented_control"] {border: none !important; border-radius: 6px !important; background: transparent !important;
   color: {INK_3}; margin: 0 !important; box-shadow: none; min-height: 2rem;}
 button[data-variant="segmented_control"] p {font-weight: 500; color: {INK_3};}
 button[data-variant="segmented_control"]:hover {background: rgba(255, 255, 255, 0.6) !important;}
@@ -253,19 +258,19 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 [data-baseweb="tab"]:hover p {color: {INK};}
 [data-baseweb="tab"][aria-selected="true"] p {color: {INK}; font-weight: 600;}
 [data-baseweb="tab-highlight"] {background-color: {ACCENT} !important; height: 2px !important; border-radius: 2px;}
-[data-testid="stExpander"] details {background: {WHITE}; border: 1px solid {CARD_LINE}; border-radius: 12px;}
-[data-testid="stExpander"] summary {border-radius: 12px;}
+[data-testid="stExpander"] details {background: {WHITE}; border: 1px solid {LINE}; border-radius: {RADIUS_CTRL};}
+[data-testid="stExpander"] summary {border-radius: {RADIUS_CTRL};}
 [data-testid="stExpander"] summary:hover {background: {FILL};}
 [data-testid="stExpander"] summary p {font-weight: 500; color: {INK_CONTROL};}
-[data-testid="stMetricLabel"] p {color: {MUTED}; font-size: 0.82rem; font-weight: 500;}
-[data-testid="stMetricValue"] {letter-spacing: -0.02em; color: {INK};}
+[data-testid="stMetricLabel"] p {color: {MUTED}; font-size: 0.75rem; font-weight: 500;}
+[data-testid="stMetricValue"] {letter-spacing: -0.02em; color: {INK}; font-feature-settings: "tnum";}
 [class*="st-key-kpis"] [data-testid="stColumn"] + [data-testid="stColumn"] {border-left: 1px solid {LINE_SOFT}; padding-left: 24px;}
 /* Changes as soft pills in their own colour: green up, red down */
 [data-testid="stMetricDelta"] {display: inline-flex; width: fit-content; align-items: center; padding: 1px 8px 1px 5px;
   border-radius: 999px; font-size: 0.76rem; font-weight: 600; background: color-mix(in srgb, currentColor 10%, transparent);}
 [data-testid="stMetricDelta"] svg {width: 0.9rem; height: 0.9rem;}
-[data-testid="stDataFrame"] {border-radius: 12px; overflow: hidden;}
-[data-testid="stAlert"] {border-radius: 12px;}
+[data-testid="stDataFrame"] {border-radius: {RADIUS_CTRL}; overflow: hidden;}
+[data-testid="stAlert"] {border-radius: {RADIUS_CTRL};}
 
 /* Status, tags, stats */
 .status-line {display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: {MUTED}; font-size: 0.85rem; margin: 0.15rem 0 0.8rem 0;}
@@ -276,29 +281,29 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 .tag.sandbox {background: {ACCENT_SOFT}; color: {ACCENT_HOVER};}
 .tag.ok {background: {GOOD_SOFT}; color: {GOOD};}
 .kd-tag {display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 0.74rem; font-weight: 600;}
-.hint, [data-testid="stMarkdownContainer"] p.hint {color: {MUTED}; font-size: 0.83rem; margin: 0.2rem 0 0 0; line-height: 1.5;}
+.hint, [data-testid="stMarkdownContainer"] p.hint {color: {MUTED}; font-size: 0.8rem; margin: 0.2rem 0 0 0; line-height: 1.5;}
 .statline {display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 30px; font-size: 0.85rem; color: {MUTED}; padding: 2px 0;}
-.statline b {color: {INK}; font-size: 1.2rem; font-weight: 650; margin-right: 6px; letter-spacing: -0.01em;}
-.estimate {background: {FILL}; border: 1px solid {LINE_SOFT}; border-radius: 10px; padding: 10px 14px; font-size: 0.86rem;
+.statline b {color: {INK}; font-size: 1.2rem; font-weight: 600; font-feature-settings: "tnum"; margin-right: 6px; letter-spacing: -0.01em;}
+.estimate {background: {FILL}; border: 1px solid {LINE_SOFT}; border-radius: {RADIUS_CTRL}; padding: 10px 14px; font-size: 0.86rem;
   margin-top: 8px; color: {INK_2};}
 .estimate b {color: {INK};}
 
 /* Seed keyword overview */
 .seed {display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; {CARD} margin: 2px 0 16px 0; overflow: hidden;}
-.seed-name {flex-basis: 100%; font-weight: 650; font-size: 1.1rem; padding: 16px 22px 6px 22px; color: {INK}; letter-spacing: -0.01em;}
+.seed-name {flex-basis: 100%; font-weight: 600; font-size: 1.1rem; padding: 16px 22px 6px 22px; color: {INK}; letter-spacing: -0.01em;}
 .seed-name span {font-weight: 500; color: {ACCENT_HOVER}; background: {ACCENT_SOFT}; font-size: 0.72rem; margin-left: 10px; padding: 2px 8px;
   border-radius: 999px; vertical-align: 2px; letter-spacing: 0.01em;}
 .seed-context {flex-basis: 100%; color: {MUTED}; font-size: 0.85rem; padding: 0 22px 10px 22px; margin-top: -2px;}
 .seed-stat {display: flex; flex-direction: column; gap: 4px; padding: 8px 24px 18px 22px; border-right: 1px solid {LINE_SOFT}; min-width: 124px;}
 .seed-stat:last-child {border-right: none;}
-.seed-stat small {color: {MUTED}; font-size: 0.78rem; font-weight: 500;}
-.seed-stat strong {font-size: 1.6rem; font-weight: 650; line-height: 1.15; color: {INK}; letter-spacing: -0.02em;}
+.seed-stat small {color: {MUTED}; font-size: 0.75rem; font-weight: 500;}
+.seed-stat strong {font-size: 1.5rem; font-weight: 600; font-feature-settings: "tnum"; line-height: 1.15; color: {INK}; letter-spacing: -0.02em;}
 .seed-stat .row {display: flex; align-items: center; gap: 8px; flex-wrap: wrap;}
 .seed-stat .row span {color: {MUTED}; font-size: 0.82rem;}
 .chip {display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.74rem; font-weight: 600; margin-right: 3px;}
 
 /* Empty states: icon, title, description, the steps */
-[class*="st-key-card-empty"] h4, .st-key-card-empty-kw h4 {display: flex; align-items: center; gap: 12px; margin: 0 0 4px 0; font-weight: 650;}
+[class*="st-key-card-empty"] h4, .st-key-card-empty-kw h4 {display: flex; align-items: center; gap: 12px; margin: 0 0 4px 0; font-weight: 600;}
 [class*="st-key-card-empty"] h4 > span[data-heading-text] {display: inline-flex; align-items: center; gap: 12px;}
 [class*="st-key-card-empty"] h4 span[role="img"] {vertical-align: middle; color: {ACCENT}; background: {ACCENT_SOFT}; border-radius: 12px;
   padding: 8px; font-size: 1.45rem; line-height: 1; margin-right: 4px;}
@@ -320,7 +325,7 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 
 /* SERP preview (Google's own colours, on purpose) */
 .serp-list {max-width: 780px;}
-.serp-result {display: flex; gap: 14px; padding: 12px 14px 12px 10px; border-left: 3px solid transparent; border-radius: 10px;}
+.serp-result {display: flex; gap: 14px; padding: 12px 14px 12px 10px; border-left: 3px solid transparent; border-radius: {RADIUS_CTRL};}
 .serp-result.mine {background: {ACCENT_SOFT}; border-left-color: {ACCENT};}
 .serp-rank {font-weight: 600; color: {MUTED}; min-width: 30px; text-align: right; padding-top: 3px;}
 .serp-crumb {font-size: 0.82rem; color: #3C4043; overflow-wrap: anywhere;}
@@ -338,15 +343,15 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 /* Score tiles and grades */
 .tiles {display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 6px 0 16px 0;}
 .tile {{CARD} padding: 14px 16px 13px 16px;}
-.tile-label {color: {MUTED}; font-size: 0.78rem; font-weight: 500;}
-.tile-value {font-size: 1.65rem; font-weight: 650; line-height: 1.25; display: flex; align-items: center; gap: 10px; color: {INK};
+.tile-label {color: {MUTED}; font-size: 0.75rem; font-weight: 500;}
+.tile-value {font-size: 1.5rem; font-weight: 600; font-feature-settings: "tnum"; line-height: 1.25; display: flex; align-items: center; gap: 10px; color: {INK};
   letter-spacing: -0.02em; margin-top: 2px;}
 .tile-grade {display: inline-block; font-size: 0.85rem; padding: 1px 9px; border-radius: 999px; letter-spacing: 0;
   box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.05);}
 .tile-sub {color: {FAINT}; font-size: 0.74rem; margin-top: 3px;}
 .cats {display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 0 0 18px 0;}
 .cat {display: flex; gap: 12px; align-items: center; {CARD} padding: 10px 12px;}
-.cat-grade {box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.05); font-weight: 700; width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex: 0 0 32px;}
+.cat-grade {box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.05); font-weight: 600; width: 32px; height: 32px; border-radius: {RADIUS_CTRL}; display: flex; align-items: center; justify-content: center; flex: 0 0 32px;}
 .cat-name {font-weight: 600; font-size: 0.87rem; line-height: 1.25; color: {INK};}
 .cat-sub {color: {MUTED}; font-size: 0.75rem;}
 
@@ -357,14 +362,14 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 [data-testid="stMarkdownContainer"] p.preset-help {font-size: 0.8rem; color: {MUTED}; margin: -0.85rem 0 0.35rem 0.2rem;}
 
 /* Business Profile audit */
-.gbp-name {font-size: 1.2rem; font-weight: 650; margin: 0 0 4px 0; color: {INK}; letter-spacing: -0.01em;}
+.gbp-name {font-size: 1.2rem; font-weight: 600; margin: 0 0 4px 0; color: {INK}; letter-spacing: -0.01em;}
 .gbp-name a {color: {INK}; text-decoration: none;}
 .gbp-name a:hover {color: {ACCENT_HOVER};}
 .gbp-facts {color: {MUTED}; font-size: 0.86rem;}
 
 /* Schema checker, laid out like schema.org's validator */
 .sv-head {display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin: 2px 0 12px 0;}
-.sv-title {font-size: 1.4rem; font-weight: 650; color: {INK}; letter-spacing: -0.02em;}
+.sv-title {font-size: 1.4rem; font-weight: 600; color: {INK}; letter-spacing: -0.02em;}
 .sv-count {font-size: 0.74rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: {INK_3}; margin-left: 16px;}
 .sv-count.bad {color: {BAD};}
 .sv-count.warn {color: {WARN};}
@@ -372,7 +377,7 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 .sv-def {font-size: 0.86rem; color: {LINK}; text-decoration: none; margin-left: 12px;}
 .sv-problems {background: {BAD_SOFT}; border: 1px solid {BAD_LINE}; border-radius: 12px; padding: 12px 16px; margin: 0 0 12px 0; font-size: 0.86rem;}
 [class*="st-key-card-schemarow"] {padding: 10px 16px !important;}
-[class*="st-key-card-schemarow"] button p {font-weight: 650; color: {INK}; font-size: 1rem;}
+[class*="st-key-card-schemarow"] button p {font-weight: 600; color: {INK}; font-size: 1rem;}
 .sv-tree {width: 100%; border-collapse: collapse; font-size: 0.86rem; margin-top: 4px;}
 .sv-tree td {border-top: 1px solid {LINE_SOFT}; padding: 7px 10px; vertical-align: top;}
 .sv-tree td.sv-k {font-weight: 600; color: {INK}; width: 42%;}
@@ -386,15 +391,15 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 /* Projects: one card per client */
 [class*="st-key-card-pj-"] {padding: 14px 22px 12px 22px !important; gap: 0.35rem;}
 [class*="st-key-card-pj-"]:hover {border-color: {CARD_HOVER}; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);}
-[class*="st-key-card-pj-"] [class*="st-key-pjname"] button p {font-size: 1.08rem; font-weight: 650; color: {INK}; letter-spacing: -0.01em;}
+[class*="st-key-card-pj-"] [class*="st-key-pjname"] button p {font-size: 1.08rem; font-weight: 600; color: {INK}; letter-spacing: -0.01em;}
 [class*="st-key-card-pj-"] [class*="st-key-pjname"] button:hover p {color: {ACCENT_HOVER};}
 .pj-domain {color: {MUTED}; font-size: 0.85rem;}
 .pj-grid {display: grid; grid-template-columns: 1.15fr 0.85fr 1fr 1.05fr 1fr 1.3fr; border-top: 1px solid {LINE_SOFT}; padding-top: 12px;
   margin-bottom: 1rem;}  /* Streamlit pulls the next element up 1rem to cancel a paragraph margin this block lacks */
 .pj-cell {padding: 0 16px; border-left: 1px solid {LINE_SOFT}; min-width: 0;}
 .pj-cell:first-child {border-left: none; padding-left: 0;}
-.pj-label {font-size: 0.78rem; color: {MUTED}; margin-bottom: 4px; font-weight: 500;}
-.pj-big {font-size: 1.5rem; font-weight: 650; color: {INK}; line-height: 1.3; letter-spacing: -0.02em; display: flex;
+.pj-label {font-size: 0.75rem; color: {MUTED}; margin-bottom: 4px; font-weight: 500;}
+.pj-big {font-size: 1.5rem; font-weight: 600; font-feature-settings: "tnum"; color: {INK}; line-height: 1.3; letter-spacing: -0.02em; display: flex;
   align-items: center; flex-wrap: wrap; gap: 0 2px;}
 .pj-big small {font-size: 0.72rem; font-weight: 600; margin-left: 6px; padding: 1px 7px; border-radius: 999px; letter-spacing: 0;}
 .pj-up {color: {GOOD};} small.pj-up {background: {GOOD_SOFT};}
@@ -402,7 +407,7 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 .pj-none {color: {LINE_STRONG};}
 .pj-sub {color: {MUTED}; font-size: 0.76rem; margin-top: 2px;}
 /* The health score as a ring: --p is the score, --c the band's colour */
-.pj-badge {width: 50px; height: 50px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 1rem; font-weight: 700;
+.pj-badge {width: 50px; height: 50px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 1rem; font-weight: 600;
   color: {INK}; letter-spacing: -0.02em;
   background: radial-gradient(closest-side, {WHITE} 80%, transparent 82% 100%), conic-gradient(var(--c) calc(var(--p) * 1%), {LINE_SOFT} 0);}
 .pj-rows {margin-top: 8px; font-size: 0.78rem; color: {INK_3};}
@@ -417,7 +422,7 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 
 /* Local rank grid */
 .lg-grid {display: grid; gap: 10px; justify-content: center; padding: 18px 0 8px 0;}
-.lg-cell {border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9rem;
+.lg-cell {border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.9rem;
   box-shadow: 0 0 0 2px {WHITE}, 0 1px 3px rgba(15, 23, 42, 0.22); font-feature-settings: "tnum";}
 .lg-cell.lg-home {box-shadow: 0 0 0 2px {WHITE}, 0 0 0 5px {ACCENT};}
 .lg-legend {display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: 0.82rem; color: {INK_3}; margin: 8px 0 2px 0;}

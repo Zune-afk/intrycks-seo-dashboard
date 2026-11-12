@@ -11,28 +11,28 @@ toolbarMode = "minimal"
 [browser]
 gatherUsageStats = false
 
-# A white, quiet base with one indigo accent (#4F46E5) and cool slate greys. ui.py holds the full set of colours;
+# Quiet Ledger (docs/DESIGN_BLUEPRINT.md): white, hairlines, one indigo accent (#4F46E5), slate greys. ui.py holds the full set of colours;
 # these are the ones Streamlit uses for its own widgets, tables and badges.
 [theme]
 base = "light"
 primaryColor = "#4F46E5"
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#F7F8FA"
 textColor = "#1E293B"
-borderColor = "#E2E8F0"
+borderColor = "#E5E8EE"
 linkColor = "#4338CA"
 showWidgetBorder = true
-baseRadius = "10px"
-buttonRadius = "10px"
+baseRadius = "8px"
+buttonRadius = "8px"
 baseFontSize = 14
 font = "Inter, Segoe UI, Arial, sans-serif"
 headingFont = "Inter, Segoe UI, Arial, sans-serif"
-headingFontWeights = [650, 650, 600, 600, 600, 600]
-headingFontSizes = ["1.75rem", "1.3rem", "1.15rem", "1rem", "0.93rem", "0.86rem"]
-metricValueFontSize = "1.7rem"
-metricValueFontWeight = 650
-dataframeHeaderBackgroundColor = "#F8FAFC"
-dataframeBorderColor = "#EEF2F6"
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+headingFontSizes = ["1.5rem", "1.3rem", "1.15rem", "1rem", "0.93rem", "0.86rem"]
+metricValueFontSize = "1.5rem"
+metricValueFontWeight = 600
+dataframeHeaderBackgroundColor = "#F7F8FA"
+dataframeBorderColor = "#F0F2F5"
 chartCategoricalColors = ["#4F46E5", "#EB6834", "#1BAF7A", "#EDA100", "#E87BA4", "#008300", "#2A78D6", "#E34948"]
 blueColor = "#4F46E5"
 greenColor = "#059669"
@@ -45,10 +45,10 @@ grayColor = "#64748B"
 # A white sidebar, the active page tinted in the accent (styled in ui.py).
 [theme.sidebar]
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#F7F8FA"
 textColor = "#334155"
 primaryColor = "#4F46E5"
-borderColor = "#E2E8F0"
+borderColor = "#E5E8EE"
 linkColor = "#4338CA"
 
 [[theme.fontFaces]]
