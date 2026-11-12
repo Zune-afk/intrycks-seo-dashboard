@@ -137,6 +137,11 @@ def render_report(record, ctx, how=None):
         st.markdown(f'<div class="gbp-name">{title}</div><div class="status-line">{chips}'
                     f'<span>Checked against schema.org {html.escape(str(extra.get("vocab") or ""))}</span></div>',
                     unsafe_allow_html=True)
+        import pdf_report, pdf_schema  # here, not at the top: pdf_schema imports this module
+        pdf_report.download_button(lambda: pdf_schema.build(record), pdf_schema.file_name(record),
+                                   key=f"pdf-{ctx}-{record['key']}",
+                                   help_text="A client-ready PDF of this check, in the Intrycks look: every item with "
+                                             "its properties, errors and warnings.")
 
     groups = {}
     for it in items:

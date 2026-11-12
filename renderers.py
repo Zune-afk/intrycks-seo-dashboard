@@ -34,6 +34,20 @@ def styled_keywords(export):
     return view.style.map(_kd_style, subset=["KD"]) if "KD" in view.columns else view
 
 
+def pdf_button(build, file_name, key, help_text):
+    """The client-ready PDF download for a result (pdf_report.py). Made only when it's pressed."""
+    import pdf_report  # here, not at the top: the PDF modules import this one
+    pdf_report.download_button(build, file_name, key=key, help_text=help_text)
+
+
+def keyword_pdf_button(record, ctx, spec=None, groups=None, what="these keywords"):
+    import pdf_keywords
+    pdf_button(lambda: pdf_keywords.build(record, spec=spec, groups=groups), pdf_keywords.file_name(record),
+               f"pdf-{ctx}-{record['key']}",
+               f"A client-ready PDF of {what}, in the Intrycks look, with the table in full. Costs and internal notes "
+               "aren't in it.")
+
+
 def keyword_table(df, record, ctx, name, extra_columns=None, extra_config=None, height=None):
     """The standard keyword table: coloured intent chips, KD coloured by difficulty band, trend sparkline.
     Ticked rows can be checked in the SERP checker or added to a keyword list."""
@@ -203,6 +217,9 @@ def render_keywords(record, ctx, spec=None, how=None):
     settings = extra.get("settings") or {}
     rows = [ke.keyword_row(i) for i in (result.get("items") or []) if i]
 
+    if rows:
+        keyword_pdf_button(record, ctx, spec, st.session_state.get(f"kwgroups-{ctx}-{record['key']}"),
+                           "these keywords (the filters and keyword groups picked here apply)")
     if result.get("seed_keyword_data"):
         where = ", ".join(x for x in (settings.get("country"), settings.get("language")) if x)
         seed_overview(result["seed_keyword_data"], context=f"Database: {where}" if where else "")
@@ -300,6 +317,10 @@ def render_serp(record, ctx, highlight=None, how=None):
         return
     if highlight is None:
         highlight = (record.get("extra") or {}).get("highlight", "")
+    import pdf_serp
+    pdf_button(lambda: pdf_serp.build(record, highlight), pdf_serp.file_name(record), f"pdf-{ctx}-{record['key']}",
+               "A client-ready PDF of this results page, in the Intrycks look: the results as Google showed them, "
+               "the highlighted site's best spot, the features and the local pack. Costs aren't in it.")
     organic = [i for i in items if i.get("type") == "organic"]
     listings = core.web_listings(items)  # featured snippet and organic results, numbered as Google counts them
     snippet = any(i.get("type") == "featured_snippet" for _, i in listings)
@@ -420,6 +441,7 @@ def render_gap(record, ctx, how=None):
     if not rows:
         ui.empty_state("No gap keywords", "This competitor doesn't rank for anything the client is missing in this market.")
         return
+    keyword_pdf_button(record, ctx, what="the gap keywords")
     df = pd.DataFrame(rows)
     st.caption(f"Keywords {competitor} ranks for in Google's organic results and "
                f"{extra.get('client', 'your client')} doesn't. {core.fmt_int(result.get('total_count'))} in total.")
@@ -450,6 +472,7 @@ def render_overview(record, ctx, how=None, show_kpis=True):
     top3 = (organic.get("pos_1") or 0) + (organic.get("pos_2_3") or 0)
     top10 = top3 + (organic.get("pos_4_10") or 0)
     if show_kpis:
+        keyword_pdf_button(record, ctx, what="this domain overview")
         with st.container(key=f"kpis-{ctx}"):
             c1, c2, c3, c4 = st.columns(4)
             c1.metric("Est. monthly organic traffic", core.fmt_compact(organic.get("etv")))
@@ -498,6 +521,7 @@ def render_ranked(record, ctx, how=None):
     if not rows:
         ui.empty_state("No ranking keywords", "DataForSEO has no ranking keywords for this domain in this market.")
         return
+    keyword_pdf_button(record, ctx, what="these ranking keywords")
     df = pd.DataFrame(rows)
     view = keyword_table(df, record, ctx, record.get("label", "top-keywords"),
                          extra_columns=["Position", "Est. traffic", "Ranking URL"],
@@ -516,6 +540,7 @@ def render_backlinks(record, ctx, how=None):
     if not result:
         ui.empty_state("No backlink data", "DataForSEO has no backlink data for this domain.")
         return
+    keyword_pdf_button(record, ctx, what="this backlink summary")
     with st.container(key=f"kpis-bl-{ctx}"):
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Domain rank", core.fmt_int(result.get("rank")),

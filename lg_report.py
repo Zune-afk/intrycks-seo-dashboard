@@ -317,6 +317,11 @@ def render_scan(record, ctx, how=None):
         f'<span>for "{html.escape(keyword)}". {settings["size"]}x{settings["size"]} grid, '
         f'{settings["spacing"]:g} {unit} apart ({radius:g} {unit} radius), zoom {settings["zoom"]}z, {settings["device"]}.</span></div>',
         unsafe_allow_html=True)
+    import pdf_local_grid, pdf_report  # here, not at the top: they import this module
+    pdf_report.download_button(lambda: pdf_local_grid.build(record), pdf_local_grid.file_name(record),
+                               key=f"pdf-{ctx}-{record['key']}",
+                               help_text="A client-ready PDF of this scan: every keyword's scores, map, grid, local "
+                                         "competitors and history, in the Intrycks look.")
     with st.container(key=f"kpis-lg-{ctx}"):
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("SoLV (share of local voice)", "n/a" if m["solv"] is None else f"{m['solv']:.0f}%",

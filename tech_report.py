@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 
 import core
+import pdf_report
 import tech_audit as ta
 import tech_pdf
 import teamwork as tw
@@ -254,15 +255,12 @@ def findings_tab(record, ctx, findings, total_pages):
 
 
 def pdf_button(record, ctx):
-    """The client-ready PDF, drawn when the button is pressed (it takes a second or two for a big crawl)."""
-    if not tech_pdf.available():
-        st.caption("Run setup.bat once to switch on the client PDF report.")
-        return
-    st.download_button("Download client report (PDF)", lambda: tech_pdf.build(record), file_name=tech_pdf.file_name(record),
-                       mime="application/pdf", key=f"dl-{ctx}-{record['key']}-pdf", on_click="ignore",
-                       icon=":material/picture_as_pdf:",
-                       help="The health score, grades and every finding with what, where and impact, in the Intrycks "
-                            "look, ready to send to the client. Owners and Teamwork aren't in it.")
+    """The client-ready PDF, drawn when the button is pressed (it takes a few seconds)."""
+    pdf_report.download_button(lambda: tech_pdf.report(record), tech_pdf.file_name(record),
+                               key=f"dl-{ctx}-{record['key']}-pdf", label="Download client report (PDF)",
+                               help_text="The health score, grades and every finding with what, where and impact, "
+                                         "with speed, links and the crawled pages, in the Intrycks look, ready to "
+                                         "send to the client. Costs, owners and Teamwork aren't in it.")
 
 
 def working_tab(passed):

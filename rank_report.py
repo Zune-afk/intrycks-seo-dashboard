@@ -34,6 +34,12 @@ def render_report(project, checks, ctx):
     common = rt.common_keywords(latest, previous) if previous else []
     now_same, before = (rt.check_summary(latest, common), rt.check_summary(previous, common)) if previous else (None, None)
     moved = rt.movement_counts(rows)
+    import pdf_rank, pdf_report  # loaded only when a report is shown
+    pdf_report.download_button(lambda: pdf_rank.build(project, checks), pdf_rank.file_name(project, checks),
+                               key=f"pdf-{ctx}-{latest['key']}",
+                               help_text="A client-ready PDF of these rankings: the latest numbers, every keyword, the "
+                                         "history, movers and competing domains, in the Intrycks look. Costs aren't in "
+                                         "it.")
 
     def delta(field, average=False):
         if not before or now_same[field] is None or before[field] is None:

@@ -348,13 +348,29 @@ told = tech_pdf.outline(crawl)
 same("the PDF's cover: health 67 (20 of 30 pages) and the findings by severity",
      (told["domain"], told["health"], told["healthy"], told["crawled"], told["counts"]),
      ("client.com", 67, 20, 30, {"Critical": 2, "High": 6, "Medium": 14, "Low": 14}))
-# render-blocking files are on 28 pages, so it lists the first 8 and says how many more
+# render-blocking files are flagged on all 30 pages, so it lists the first 8 and says how many more
 same("every finding, each with up to 8 of its URLs", (len(told["findings"]), max(len(f["examples"]) for f in told["findings"])),
      (36, 8))
 same("the first finding as the client reads it", told["findings"][0]["title"], "Pages returning 4xx errors")
 same("notes meant for the team are left out", [t for t, _ in told["confirm"]],
      ["Pages kept out of search", "Pages left out of the content checks"])
-same("and the file is a PDF", tech_pdf.build(crawl)[:5], b"%PDF-")
+# 30 pages: /specials/ answers 301, /old-offer/ 404, and only /wp-admin/ is blocked by robots.txt
+same("the page counts beside the health ring", told["pages"], {"crawled": 30, "redirects": 1, "broken": 1, "blocked": 1})
+page = tech_pdf.report(crawl).html()
+words = re.sub(r"<[^>]+>", " ", re.sub(r"<style.*?</style>", " ", page, flags=re.S))
+has("the health ring shows 67", page, "--p:67;")
+has("with the grade for 67 (60 to 69 is D)", page, f'style="{ta.grade_style("D")}">D</span>')
+same("a grade card for each of the 11 categories", page.count('<div class="cat">'), 11)
+same("a card for each of the 36 findings", page.count('class="r-card tf-card'), 36)
+has("render-blocking files: 8 of the 30 pages listed, then the other 22", words, "And 22 more, listed in the affected")
+has("Where lists full URLs", page, f'<a href="{SITE}/old-offer/">{SITE}/old-offer/</a>')
+has("broken links grouped by where they point", words, "Broken links, by where they point (3 links)")
+has("the pages kept out of search, which To confirm points to", words, "Pages kept out of search (3)")
+same("no costs, owners or Teamwork, and no em dashes",
+     [w for w in ("Charged", "$", "Owner", "Teamwork", "\u2014") if w in words], [])
+identifies_only("the PDF's own wording", words)
+if tech_pdf.available():  # Edge prints the page; on a PC without Edge the button says why instead
+    same("and the file is a PDF", tech_pdf.build(crawl)[:5], b"%PDF-")
 print("Technical audit: OK")
 
 # ---------------------------------------------------------------------------

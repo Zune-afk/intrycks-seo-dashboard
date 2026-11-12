@@ -23,6 +23,9 @@ import ui
 
 # Ahrefs' health bands: 91 to 100 excellent, 71 to 90 good, 31 to 70 fair, 0 to 30 weak
 HEALTH_BANDS = [(91, "#059669", "Excellent"), (71, "#10B981", "Good"), (31, "#F59E0B", "Fair"), (0, "#EF4444", "Weak")]
+# Tracked keywords by position group: one hue, darkest for the best positions (checked with the dataviz validator as an
+# ordinal ramp), grey for not ranking. Shared with the client's PDF report (pdf_client.py).
+BUCKET_COLORS = ["#312E81", "#4F46E5", "#7C83F0", "#9EA6F6", "#CBD5E1"]
 
 
 def health_band(score):
@@ -184,8 +187,7 @@ def buckets_chart(checks, key):
     chart = alt.Chart(df).mark_bar(size=22, stroke=ui.WHITE, strokeWidth=2, cornerRadius=3).encode(
         x=alt.X("Date:O", title=None),
         y=alt.Y("Keywords:Q", title="Keywords", axis=alt.Axis(tickMinStep=1, format=",d")),
-        color=alt.Color("Group:N", scale=alt.Scale(domain=order, range=["#312E81", "#4F46E5", "#7C83F0", "#9EA6F6",
-                                                                          "#CBD5E1"]),
+        color=alt.Color("Group:N", scale=alt.Scale(domain=order, range=BUCKET_COLORS),
                         legend=alt.Legend(orient="top", title=None)),
         order=alt.Order("Order:Q"), tooltip=["Date", "Group", "Keywords"],
     ).properties(height=220)
@@ -487,6 +489,12 @@ def render_client(client, checks, records, snapshots, days, ctx="pj"):
                     f'<div class="pj-domain" style="margin-bottom:10px"><a href="{html.escape(site, quote=True)}" '
                     f'target="_blank" rel="noopener">{html.escape(client["domain"])}</a>, {html.escape(rt.where(client))}'
                     f'</div>{card_html(client, health, snapshots, summary, days)}', unsafe_allow_html=True)
+    import pdf_client, pdf_report  # here, not at the top: they import this module
+    pdf_report.download_button(lambda: pdf_client.build(client, checks, records, snapshots, days),
+                               pdf_client.file_name(client), key=f"pdf-{ctx}-{client['id']}",
+                               help_text="A client-ready PDF of this client: the card's numbers, trends, tracked "
+                                         "rankings and summaries of the latest technical and site audits, in the "
+                                         "Intrycks look. Costs and settings aren't in it.")
     # A client demo has no Settings tab: the daily update, crawl schedule and their prices aren't the client's
     tabs = st.tabs(["Rankings", "Trends", "Technical audit", "Site audit", "Competitors"]
                    + ([] if core.PRESENTER else ["Settings"]))

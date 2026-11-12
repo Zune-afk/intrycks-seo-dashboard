@@ -34,6 +34,11 @@ def render_report(record, ctx, how=None):
     listed = gbp.map_listings(record)
     position, rivals = listed["position"], listed["rivals"]
     where = gbp.maps_url(profile.get("cid")) or profile.get("check_url")
+    import pdf_gbp, pdf_report  # loaded only when a report is shown
+    pdf_report.download_button(lambda: pdf_gbp.build(record), pdf_gbp.file_name(record), key=f"pdf-{ctx}-{record['key']}",
+                               help_text="A client-ready PDF of this audit: the profile score, every finding, the "
+                                         "competitors, reviews, name, address and phone, posts and profile details, in "
+                                         "the Intrycks look. Costs and internal notes aren't in it.")
 
     # The listing, as Google shows it
     with ui.card(f"gbp-head-{ctx}"):

@@ -794,6 +794,9 @@ def render_site_audit(record, ctx, how=None):
         return change_text(hist, col) if len(hist) >= 2 else None
 
     links = link_health(record)
+    import pdf_report, pdf_site_audit  # here, not at the top: they import this module
+    pdf_report.download_button(lambda: pdf_site_audit.build(record), pdf_site_audit.file_name(record),
+                               key=f"pdf-{ctx}-{record['key']}")
     with st.container(key=f"kpis-sa-{ctx}"):
         k1, k2, k3, k4 = st.columns(4)
         k1.metric("Est. monthly organic traffic", core.fmt_compact(org.get("etv")), delta=change("Traffic"),

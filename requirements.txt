@@ -5,4 +5,7 @@ streamlit==1.65.0
 requests>=2.31,<3
 pandas>=2.1,<4
 altair>=5.0,<7
-fpdf2>=2.8,<3
+# Draws the dashboard's charts as pictures for the PDF reports (pdf_report.py)
+vl-convert-python>=1.6,<2
+# Puts the map pictures together for the Local rank grid PDF (Streamlit installs it too)
+pillow>=10,<13

@@ -308,6 +308,12 @@ Keep the keywords you pick for each client or topic. In any keyword table (Keywo
 
 Open **Keyword lists** in the sidebar to see a list with its total volume and average KD. Tick keywords to check one in the SERP checker or remove them, use **Download CSV** to export, and **Manage list** to rename or delete. Keywords added from Sandbox are flagged, because their numbers are made up. Lists are free and stay on this computer in `keyword_lists.json`.
 
+## PDF reports
+
+Every report has a **Download PDF report** button at the top: Site audit, Technical audit, Local rank grid, Business Profile audit, Rank tracker, a client's page in Projects, Competitors and gap, SERP checker, Schema checker and Keyword explorer results (also when opened from Saved reports). The PDF is in the dashboard's look, with the Intrycks logo, "Prepared for" the client and the date of the data. Every tab is printed one after another, with the charts, the map and full tables (long tables show the first 60 rows; the CSV downloads have every row). It's made for clients: nothing about costs, credit, owners or Teamwork.
+
+Making one takes a few seconds (the first Local rank grid PDF a little longer, while it fetches the map). It needs Microsoft Edge, which Windows has. If the button says to run setup.bat, run it once.
+
 ## Saved reports
 
 Every Live search lands here. Filter by type or search by keyword or domain, then tick the box at the start of a row to open it. Opening a saved report never uses credit.

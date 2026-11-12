@@ -183,6 +183,12 @@ def visibility_view(found, record, ctx, selectable, intro):
 
 def render(record, ctx, how=None, selectable=False, client_pid=None):
     """Any competitor record. Returns the ticked sites, after offering to track them for a client."""
+    if record.get("created"):  # a search of its own (a Site audit's competitors are in the audit's own PDF)
+        import pdf_competitors, pdf_report  # here, not at the top: only needed once a result is shown
+        pdf_report.download_button(lambda: pdf_competitors.build(record), pdf_competitors.file_name(record),
+                                   key=f"pdf-{ctx}-{record['key']}",
+                                   help_text="A client-ready PDF of these competitors, in the Intrycks look, with the "
+                                             "sites left out and why. Costs aren't in it.")
     for problem in record.get("problems") or []:
         st.caption(f"One market didn't load: {problem}")
     if record.get("module") == "competitors" and renderers.organic_only(record) is False:
