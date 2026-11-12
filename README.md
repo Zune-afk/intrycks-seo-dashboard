@@ -342,7 +342,7 @@ The local rank grid map uses Leaflet 1.9.4 (BSD licence), stored in `static/leaf
 
 ## Look and feel
 
-The design is white and quiet: a white sidebar and white cards on a very light grey canvas, slate grey text, the Inter typeface, and one indigo accent for buttons, links, the page you're on and the main chart line. Green, amber and red appear only where they mean something (good, worth watching, a problem). Keyword difficulty uses six colour bands, from Very easy (green) to Very hard (deep red), and search intent shows as coloured letters: I informational, N navigational, C commercial, T transactional. Hover over any column header for a reminder.
+The design is white and quiet, like a well-set financial statement: white cards with fine lines on a near-white page, no shadows, slate grey labels and dark numbers, the Inter typeface. Indigo appears only on things you can press or follow (the main button, links, the selected tab) and the main chart line; the page you're on is marked in grey. Green, amber and red appear only where they mean something (good, worth watching, a problem). Keyword difficulty uses six colour bands, from Very easy (green) to Very hard (deep red), and search intent shows as coloured letters: I informational, N navigational, C commercial, T transactional. Hover over any column header for a reminder.
 
 Inter is stored in `static/fonts` with its SIL Open Font License, so the dashboard looks the same without an internet connection.
 
