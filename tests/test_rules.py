@@ -112,8 +112,11 @@ same("Open Graph: /faq/ has none, /gallery/ no image", [(a["URL"], a["Evidence"]
 same("structured data errors on the home page and Crowns", urls("schema_errors"), [SITE + "/", SITE + "/services/crowns/"])
 same("no structured data: /contact/, /gallery/, /privacy-policy/ (/thank-you/ is left out)", urls("no_schema"),
      sorted([SITE + "/contact/", SITE + "/gallery/", SITE + "/privacy-policy/"]))
+# Duplicate titles and slow pages are Medium, as in Ahrefs (warnings that don't lower the health score)
 same("findings per severity", {s: len([f for f in findings if f["severity"] == s]) for s in ta.SEVERITY_ORDER},
-     {"Critical": 2, "High": 6, "Medium": 14, "Low": 14})
+     {"Critical": 2, "High": 4, "Medium": 16, "Low": 14})
+same("Ahrefs' warnings are Medium here: duplicate titles, slow pages", (by_id["duplicate_title"]["severity"],
+     by_id["high_loading_time"]["severity"]), ("Medium", "Medium"))
 # 31 as before, plus duplicate content and the broken links in the site template (none on the sample site)
 same("checks that ran and passed", len(passed), 33)
 same("category scores and finding counts", {c["Category"]: (c["Score"], c["Findings"])
@@ -121,22 +124,23 @@ same("category scores and finding counts", {c["Category"]: (c["Score"], c["Findi
     "Site-wide setup": (99, 1),             # site loads on its bare IP address (Low)
     "Status codes and redirects": (80, 4),  # 4xx (Critical), soft 404 (Medium), redirecting URL and links to it (Low)
     "Indexing and canonicals": (88, 3),     # canonical to a redirect (High), orphan (Medium), missing canonical (Low)
-    "Titles and metadata": (63, 10),        # 15 + 8 + 3 + 3 + 3 + 1 + 1 + 1 + 1 + 1 (Open Graph) = 37 points
+    "Titles and metadata": (68, 10),        # 15 + 3 (duplicate titles) + 3 + 3 + 3 + 1 + 1 + 1 + 1 + 1 = 32 points
     "Content": (89, 2),                     # lorem ipsum (High), thin pages (Medium)
     "Links": (89, 2),                       # broken links (High), https pages linking to http (Medium)
     "Images": (97, 1),                      # images without alt text (Medium)
     "Structured data": (96, 2),             # validator errors (Medium), pages without markup (Low)
-    "Performance": (76, 7),                 # slow pages (High), 5 Medium, render-blocking files (Low)
+    "Performance": (81, 7),                 # slow pages and 5 more Medium (6 x 3), render-blocking files (Low)
     "Security": (91, 2),                    # SSL expiring within 30 days (High), server software visible (Low)
     "HTML and URLs": (98, 2),               # frames, unfriendly URL (Low)
 })
-same("category points still follow the Intrycks rule: 134 deducted, floored at 0", ta.score(findings), 0)
-# Pages with a Critical or High finding: /old-offer/ (4xx), /faq/ (no title), /about/ and /contact/ (duplicate title),
-# /blog/, /services/ and /insurance/ (broken links), / and /gallery/ (slow, and /gallery/ canonical to a redirect)
-# and /services/veneers/ (lorem ipsum): 10 of 30
+same("category points still follow the Intrycks rule: 124 deducted, floored at 0", ta.score(findings), 0)
+# Pages with a Critical or High finding: /old-offer/ (4xx), /faq/ (no title), /blog/, /services/ and /insurance/
+# (broken links), /gallery/ (canonical to a redirect), /services/veneers/ (lorem ipsum) and / (the site-wide SSL
+# expiring within 30 days counts against the home page): 8 of 30. /about/ and /contact/ only shared a title, and
+# being slow no longer counts, so 22 of 30 are clean
 crawled_pages = crawl["report"]["pages"]
 same("health score: share of pages with no Critical or High finding",
-     (ta.page_health(findings, crawled_pages), ta.health(findings, crawled_pages)), ((20, 30), 67))
+     (ta.page_health(findings, crawled_pages), ta.health(findings, crawled_pages)), ((22, 30), 73))
 home, a, b = ({"url": f"{SITE}{path}"} for path in ("/", "/a/", "/b/"))
 same("only Medium and Low findings: full health", ta.health([finding("Medium"), finding("Low")], [home, a]), 100)
 same("a site-wide High finding counts against the home page",
@@ -238,10 +242,10 @@ same("path patterns become robots.txt rules, so the crawler skips them",
      ta.robots_rules(["/author/*", "*?replytocom=*", SITE + "/tag/"]), "User-agent: *\nDisallow: /author/*\nDisallow: /tag/")
 blogless = {**crawl, "view": {"exclude": ["/blog/*"]}}
 bf, _ = ta.build_findings(blogless)
-# 25 pages without the five under /blog/; unhealthy: /old-offer/, /faq/, /about/, /contact/, /services/, /insurance/,
-# /, /gallery/ and /services/veneers/: 16 of 25
+# 25 pages without the five under /blog/; unhealthy: /old-offer/, /faq/, /services/, /insurance/, /, /gallery/ and
+# /services/veneers/ (/about/ and /contact/ only share a title, now Medium): 18 of 25
 same("excluded pages leave the whole report", (len(ta.report_pages(blogless)), ta.page_health(bf, ta.report_pages(blogless))),
-     (25, (16, 25)))
+     (25, (18, 25)))
 same("and their links", sorted(a["URL"] for a in {f["id"]: f for f in bf}["broken_links"]["affected"]),
      [SITE + "/insurance/", SITE + "/services/"])
 
@@ -318,8 +322,8 @@ same("new and fixed issues by URL", changed, [("New", "Pages returning 4xx error
 same("counted by finding", [(s["Finding"], s["New"], s["Fixed"], s["Still open"]) for s in diff["by_finding"]
                             if s["Severity"] == "Critical"],
      [("Missing title tags", 0, 1, 0), ("Pages returning 4xx errors", 1, 0, 1)])
-# /faq/ is healthy now and /reviews/ isn't: still 20 of 30
-same("health before and after", diff["health"], (67, 67))
+# /faq/ is healthy now and /reviews/ isn't: still 22 of 30
+same("health before and after", diff["health"], (73, 73))
 no_lighthouse = {**standard, "report": {**crawl["report"], "lighthouse": None}}
 lh_rows = {r["Change"] for r in ta.compare(crawl, no_lighthouse)["rows"] if r["Finding"].startswith("Home page")}
 same("Lighthouse findings a newer crawl didn't run are 'not checked', not fixed", lh_rows, {"Not checked"})
@@ -345,9 +349,9 @@ same("and a page found only with JavaScript", js["only_rendered"], [SITE + "/boo
 # ---- The client PDF: what it says, then the file itself
 import tech_pdf  # noqa: E402
 told = tech_pdf.outline(crawl)
-same("the PDF's cover: health 67 (20 of 30 pages) and the findings by severity",
+same("the PDF's cover: health 73 (22 of 30 pages) and the findings by severity",
      (told["domain"], told["health"], told["healthy"], told["crawled"], told["counts"]),
-     ("client.com", 67, 20, 30, {"Critical": 2, "High": 6, "Medium": 14, "Low": 14}))
+     ("client.com", 73, 22, 30, {"Critical": 2, "High": 4, "Medium": 16, "Low": 14}))
 # render-blocking files are flagged on all 30 pages, so it lists the first 8 and says how many more
 same("every finding, each with up to 8 of its URLs", (len(told["findings"]), max(len(f["examples"]) for f in told["findings"])),
      (36, 8))
@@ -358,8 +362,8 @@ same("notes meant for the team are left out", [t for t, _ in told["confirm"]],
 same("the page counts beside the health ring", told["pages"], {"crawled": 30, "redirects": 1, "broken": 1, "blocked": 1})
 page = tech_pdf.report(crawl).html()
 words = re.sub(r"<[^>]+>", " ", re.sub(r"<style.*?</style>", " ", page, flags=re.S))
-has("the health ring shows 67", page, "--p:67;")
-has("with the grade for 67 (60 to 69 is D)", page, f'style="{ta.grade_style("D")}">D</span>')
+has("the health ring shows 73", page, "--p:73;")
+has("with the grade for 73 (70 to 79 is C)", page, f'style="{ta.grade_style("C")}">C</span>')
 same("a grade card for each of the 11 categories", page.count('<div class="cat">'), 11)
 same("a card for each of the 36 findings", page.count('class="r-card tf-card'), 36)
 has("render-blocking files: 8 of the 30 pages listed, then the other 22", words, "And 22 more, listed in the affected")
@@ -1657,18 +1661,18 @@ same("position 21 and later are #21+", [cl.bucket_of(p) for p in (1, 3, 4, 10, 1
 
 standard_crawl = {**standard, "module": "technical", "key": "crawl-a", "created": "2026-10-06T07:00:00"}
 same("crawl summary as Ahrefs counts it: 30 crawled, /specials/ redirects, /old-offer/ is broken (404), /wp-admin/ "
-     "is blocked by robots.txt (the noindex and header pages aren't), health 67 (20 of 30 pages clean)",
+     "is blocked by robots.txt (the noindex and header pages aren't), health 73 (22 of 30 pages clean)",
      {k: v for k, v in cl.crawl_summary(standard_crawl).items() if k in ("score", "crawled", "redirects", "broken", "blocked")},
-     {"score": 67, "crawled": 30, "redirects": 1, "broken": 1, "blocked": 1})
+     {"score": 73, "crawled": 30, "redirects": 1, "broken": 1, "blocked": 1})
 clean = {**standard_crawl, "key": "crawl-b", "created": "2026-10-13T07:00:00",
          "report": {**standard_crawl["report"], "fetched": "later",
                     "pages": [p for p in standard_crawl["report"]["pages"] if p["status_code"] == 200][:10]}}
 both = [{**standard_crawl, "extra": {**standard_crawl["extra"], "domain": "client.com"}},
         {**clean, "extra": {**clean["extra"], "domain": "www.client.com"}}]
 latest_health = cl.health("client.com", both)
-same("health: the latest crawl (its first 10 pages; /, /contact/, /about/ and /blog/ have a Critical or High finding, "
-     "so 6 of 10 are clean), down 7 points from 67", (latest_health["score"], latest_health["change"],
-                                                       latest_health["crawled"]), (60, -7, 10))
+same("health: the latest crawl (its first 10 pages; / (SSL expiring, site-wide) and /blog/ (broken links) have a "
+     "Critical or High finding, /about/ and /contact/ only share a title, so 8 of 10 are clean), up 7 points from 73",
+     (latest_health["score"], latest_health["change"], latest_health["crawled"]), (80, 7, 10))
 same("no crawl yet", cl.health("other.com", both), None)
 
 client_a = {"id": "a", "name": "Client Dental", "domain": "clientdental.com", "country": "United States",
@@ -1726,10 +1730,10 @@ card = cr.card_html({**client_a}, cl.crawl_summary(standard_crawl), [
      "keywords": 150, "value": 4000},
     {"date": date.today().isoformat(), "rank": 31, "refdomains": 132, "traffic": 1235, "keywords": 189, "value": 5679,
      "country": "United States"}], moved, 3650)
-same("the card: health 67 with its page counts, rank 31 (+1), 132 referring domains (+12), traffic 1.2K (+235) worth "
+same("the card: health 73 with its page counts, rank 31 (+1), 132 referring domains (+12), traffic 1.2K (+235) worth "
      "$5,679, 189 keywords (+39), 5 tracked (4 up, 1 down) in their groups",
      re.findall(r'pj-big">(?:<span class="pj-badge"[^>]*>)?([^<]+)(?:</span>)?(?:<small class="pj-(?:up|down)">([^<]+)</small>)*',
-                card), [("67", ""), ("31", "+1"), ("132", "+12"), ("1.2K", "+235"), ("189", "+39"), ("5", "&#9660;1")])
+                card), [("73", ""), ("31", "+1"), ("132", "+12"), ("1.2K", "+235"), ("189", "+39"), ("5", "&#9660;1")])
 has("the value under the traffic", card, '<div class="pj-sub">Value: $5,679</div>')
 has("up and down arrows on tracked keywords", card, '<small class="pj-up">&#9650;4</small><small class="pj-down">&#9660;1</small>')
 

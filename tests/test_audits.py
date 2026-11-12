@@ -138,17 +138,17 @@ same("TA report parts", (sorted(rec["report"].keys()), rec["report"]["notes"]), 
      "nofollow_links", "non_indexable", "notes", "page_details", "pages", "redirect_links", "redirects", "sitemap",
      "summary"], []))
 tiles = re.findall(r'tile-label">([^<]+)</div><div class="tile-value"[^>]*>([^<]+)', md(at))
-# Worked out by hand in test_rules.py: 20 of 30 pages have no Critical or High finding, so 67. The sitemap adds
-# two Medium and two Low findings to the 2 Critical, 6 High, 14 Medium and 14 Low found there.
-same("TA score tiles", tiles[:7], [("Health score", "67"), ("Critical", "2"), ("High", "6"), ("Medium", "16"),
+# Worked out by hand in test_rules.py: 22 of 30 pages have no Critical or High finding, so 73. The sitemap adds
+# two Medium and two Low findings to the 2 Critical, 4 High, 16 Medium and 14 Low found there.
+same("TA score tiles", tiles[:7], [("Health score", "73"), ("Critical", "2"), ("High", "4"), ("Medium", "18"),
                                    ("Low", "16"), ("OnPage score", "87"), ("Mobile performance", "58")])
-has("TA health score explained on its tile", md(at), "20 of 30 pages with no Critical or High issue")
+has("TA health score explained on its tile", md(at), "22 of 30 pages with no Critical or High issue")
 has("TA cost line in Sandbox", md(at), "Sandbox sample data, free.")
 same("TA category grades", re.findall(r'cat-name">([^<]+)</div><div class="cat-sub">([^<]+)', md(at)), [
     ("Site-wide setup", "99 / 100, 1 finding"), ("Status codes and redirects", "80 / 100, 4 findings"),
-    ("Indexing and canonicals", "80 / 100, 7 findings"), ("Titles and metadata", "63 / 100, 10 findings"),
+    ("Indexing and canonicals", "80 / 100, 7 findings"), ("Titles and metadata", "68 / 100, 10 findings"),
     ("Content", "89 / 100, 2 findings"), ("Links", "89 / 100, 2 findings"), ("Images", "97 / 100, 1 finding"),
-    ("Structured data", "96 / 100, 2 findings"), ("Performance", "76 / 100, 7 findings"),
+    ("Structured data", "96 / 100, 2 findings"), ("Performance", "81 / 100, 7 findings"),
     ("Security", "91 / 100, 2 findings"), ("HTML and URLs", "98 / 100, 2 findings")])
 same("TA tabs", [t.label for t in at.tabs][:7], ["Findings (40)", "What's working (33)", "Needs confirmation", "Pages (30)",
                                                  "Indexing and links", "Structured data", "Performance"])
@@ -197,11 +197,11 @@ same("TA structured data tab", [(m.label, m.value) for m in at.metric if m.label
     "Pages with structured data", "Pages without any", "Pages with validator errors")],
      [("Pages with structured data", "24 of 28"), ("Pages without any", "4"), ("Pages with validator errors", "2")])
 
-# Leave the blog out of the report: 25 pages, 16 of them clean (worked out in test_rules.py)
+# Leave the blog out of the report: 25 pages, 18 of them clean (worked out in test_rules.py), so 72
 at.text_area(key=f"ta-{rec['key']}-view-exclude").input("/blog/*")
 at.button(key=f"FormSubmitter:ta-{rec['key']}-view-form-Apply").click().run(); ok(at, "leave out")
 tiles = dict(re.findall(r'tile-label">([^<]+)</div><div class="tile-value"[^>]*>([^<]+)', md(at)))
-same("TA health without the blog", tiles["Health score"], "64")
+same("TA health without the blog", tiles["Health score"], "72")
 has("TA and the pattern is named", " ".join(m.value for m in at.markdown),
     "5 crawled pages match /blog/* and aren't in this report.")
 at.text_area(key=f"ta-{rec['key']}-view-exclude").input("")

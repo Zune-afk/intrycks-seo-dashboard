@@ -104,8 +104,8 @@ same("the log has the run", (len(du.read_log()), du.read_log()[-1]["planned"]), 
 
 at.run(); ok(at, "after the run")
 card = cards(at)[0]
-same("the card: health 67 (20 of 30 pages clean), rank 31, 132 referring domains, traffic 1.2K, 189 keywords, 5 tracked",
-     [b[0] for b in bigs(card)], ["67", "31", "132", "1.2K", "189", "5"])
+same("the card: health 73 (22 of 30 pages clean), rank 31, 132 referring domains, traffic 1.2K, 189 keywords, 5 tracked",
+     [b[0] for b in bigs(card)], ["73", "31", "132", "1.2K", "189", "5"])
 same("the crawl's pages as Ahrefs counts them", re.findall(r"<div><span>(Crawled|Redirects|Broken|Blocked)</span><b>(\d+)", card),
      [("Crawled", "30"), ("Redirects", "1"), ("Broken", "1"), ("Blocked", "1")])
 same("tracked keywords in groups, from the first check (invisalign 2; dentist 5, implants 7; emergency 12)",
@@ -140,7 +140,7 @@ same("the rankings from the daily check (fixtures_rank.py, check 1)",
      dict(zip(positions["Keyword"], positions["Position"].fillna(0).astype(int))),
      {"dentist st louis park": 5, "emergency dentist": 12, "teeth whitening": 0, "dental implants": 7, "invisalign": 2})
 same("the technical audit from the weekly crawl", re.findall(r'tile-label">Health score</div><div class="tile-value"[^>]*>(\d+)',
-                                                           md(at)), ["67"])
+                                                           md(at)), ["73"])
 at.text_input(key=f"pj-{pid}-set-folder").input("Brooke's Clients")
 at.text_area(key=f"pj-{pid}-set-keywords").input("\n".join(list(FRK.PLAN) + ["Dentist Edina"]))
 has("the scheduled crawl starts weekly, Standard, 100 pages", " ".join(c.value for c in at.caption),

@@ -210,10 +210,10 @@ page = body(doc.html())
 same("prepared for the client, titled with its domain", (re.search(r"Prepared for <b>([^<]+)</b>", page).group(1),
                                                           re.search(r'class="r-title">([^<]+)<', page).group(1)),
      ("Client Dental", "clientdental.com"))
-# The card (test_projects.py): health 67 (20 of 30 pages clean), rank 31, 132 referring domains, traffic 1.2K,
+# The card (test_projects.py): health 73 (22 of 30 pages clean), rank 31, 132 referring domains, traffic 1.2K,
 # 189 keywords, 5 tracked
 bigs = re.findall(r'pj-big[^"]*">(?:<span class="pj-badge"[^>]*>)?([^<]+)', page)
-same("the card's six numbers", bigs, ["67", "31", "132", "1.2K", "189", "5"])
+same("the card's six numbers", bigs, ["73", "31", "132", "1.2K", "189", "5"])
 # The simulated Google answers every check after the second with check 2's positions (fixtures_rank.py), and the
 # rank tracker part above already ran two: 3, 9, 18, not found, 1
 same("tracked keywords in groups (invisalign 1, dentist 3; emergency 9; whitening 18)",
@@ -226,9 +226,9 @@ same("the parts, in order (no site audit yet, one refresh so no trend lines)", s
 same("the rankings", tiles(page)[:4], [("Average position", "10.4"), ("In the top 3", "2 of 5"),
                                        ("In the top 10", "3 of 5"), ("In the top 20", "4 of 5")])
 technical = dict(tiles(page.split('class="r-h2">Technical audit', 1)[1]))
-same("the crawl's summary: health 67 is a D; 30 pages, 1 redirect, 1 broken, 1 blocked",
+same("the crawl's summary: health 73 is a C (70 to 79); 30 pages, 1 redirect, 1 broken, 1 blocked",
      [technical[k] for k in ("Health score", "Pages crawled", "Redirects", "Broken", "Blocked")],
-     ["67 D", "30", "1", "1", "1"])
+     ["73 C", "30", "1", "1", "1"])
 has("its Critical and High findings", page, "Critical and High findings")
 rivals = page.split('class="r-h2">Competitors', 1)[1]
 same("the client's row is marked, next to its competitors", re.findall(

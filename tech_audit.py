@@ -884,6 +884,10 @@ def og_missing(p):
     return [t for t in OG_TAGS if not str(tags.get(t) or "").strip()]
 
 
+# Severities follow Ahrefs' error, warning and notice classes (user's choice, November 2026), so the health score
+# (pages with no Critical or High finding) reads like Ahrefs' for the same site: slow pages, duplicate or repeated
+# titles, big pages and the Lighthouse speed results are Medium (listed, not scored); timings are also noisy, as one
+# slow minute on the server would mark every page crawled in it.
 PAGE_FINDINGS = [
     F("http_4xx", "Pages returning 4xx errors", "Status codes and redirects", "Critical",
       "Pages that return a client error such as 404 Not Found.",
@@ -947,11 +951,11 @@ PAGE_FINDINGS = [
       "Pages with an empty or missing title tag.",
       "Google writes its own title for these pages in results, and the page topic is less clear to search engines.",
       lambda p: chk(p, "no_title"), lambda p: "No title", "no_title"),
-    F("duplicate_title_tag", "More than one title tag", "Titles and metadata", "High",
+    F("duplicate_title_tag", "More than one title tag", "Titles and metadata", "Medium",
       "Pages that contain two or more title tags.",
       "Search engines may pick the wrong title or disregard both.",
       lambda p: chk(p, "duplicate_title_tag"), title_text, "duplicate_title_tag"),
-    F("duplicate_title", "Duplicate titles", "Titles and metadata", "High",
+    F("duplicate_title", "Duplicate titles", "Titles and metadata", "Medium",
       "Pages that share their title with at least one other page.",
       "Pages with identical titles compete with each other and are hard to tell apart in results.",
       lambda p: bool(p.get("duplicate_title")) and p["_dup_title_ok"],
@@ -1039,7 +1043,7 @@ PAGE_FINDINGS = [
       "Pages where an image, script or stylesheet failed to load.",
       "Parts of the page fail to display or work for visitors.",
       lambda p: bool(p.get("broken_resources")), broken_resource_evidence),
-    F("high_loading_time", "Slow pages (over 3 seconds)", "Performance", "High",
+    F("high_loading_time", "Slow pages (over 3 seconds)", "Performance", "Medium",
       "Pages that took more than 3 seconds to load.",
       "Slow pages lose visitors, and page experience is part of how Google ranks pages.",
       lambda p: chk(p, "high_loading_time"),
@@ -1049,7 +1053,7 @@ PAGE_FINDINGS = [
       "A slow first byte delays everything else on the page.",
       lambda p: chk(p, "high_waiting_time"),
       lambda p: f"First byte after {ms((p.get('page_timing') or {}).get('waiting_time'))}", "high_waiting_time"),
-    F("huge_page", "Pages over 3 MB", "Performance", "High",
+    F("huge_page", "Pages over 3 MB", "Performance", "Medium",
       "Pages whose HTML is larger than 3 MB.",
       "Very heavy pages load slowly, especially on mobile connections.",
       lambda p: chk(p, "size_greater_than_3mb"), lambda p: f"{(p.get('size') or 0) / 1024:,.0f} KB",
@@ -1269,23 +1273,23 @@ def lighthouse_findings(lh_sum):
                     "impact": impact, "failed": True, "evidence": evidence, "url": url})
 
     if perf is not None and perf < 90:
-        add("lh_performance", f"Home page mobile performance score is {perf}", "High" if perf < 50 else "Medium",
+        add("lh_performance", f"Home page mobile performance score is {perf}", "Medium",
             "Google Lighthouse rated the home page's mobile performance below 90 out of 100.",
             "Lighthouse rates 0 to 49 as poor and 50 to 89 as needing improvement.", f"Score {perf} out of 100")
     lcp = lh_sum.get("lcp")
     if lcp and lcp > 2500:
-        add("lh_lcp", "Home page Largest Contentful Paint is slow on mobile", "High" if lcp > 4000 else "Medium",
+        add("lh_lcp", "Home page Largest Contentful Paint is slow on mobile", "Medium",
             "The home page's main content took more than 2.5 seconds to appear on a simulated mobile connection.",
             "Core Web Vitals rate LCP above 2.5 seconds as needing improvement, and above 4 seconds as poor.",
             f"LCP {lcp / 1000:.1f} s")
     cls = lh_sum.get("cls")
     if cls is not None and cls > 0.1:
-        add("lh_cls", "Home page layout shifts while loading", "High" if cls > 0.25 else "Medium",
+        add("lh_cls", "Home page layout shifts while loading", "Medium",
             "Content on the home page moved around while it loaded.",
             "Core Web Vitals rate CLS above 0.1 as needing improvement, and above 0.25 as poor.", f"CLS {cls:.2f}")
     tbt = lh_sum.get("tbt")
     if tbt and tbt > 200:
-        add("lh_tbt", "Home page is slow to respond to taps on mobile", "High" if tbt > 600 else "Medium",
+        add("lh_tbt", "Home page is slow to respond to taps on mobile", "Medium",
             "The main thread was blocked long enough to delay responses to taps and clicks.",
             "Total Blocking Time is Lighthouse's lab stand-in for Interaction to Next Paint, a Core Web Vital.",
             f"Total Blocking Time {tbt:,.0f} ms")
