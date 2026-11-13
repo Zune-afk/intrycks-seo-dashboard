@@ -5,6 +5,7 @@ import streamlit as st
 
 import business_picker
 import core
+import lg_editor
 import lg_report
 import localgrid as lg
 import ui
@@ -59,11 +60,15 @@ with st.container(key="hero-lg"):
     too_many = len(keywords) > 5
     keywords = keywords[:5]
     size = int(st.session_state.lg_size)
-    est = lg.estimate(size, len(keywords), st.session_state.lg_queue)
     radius = (size - 1) / 2 * float(st.session_state.lg_spacing)
     settings = {"size": size, "spacing": float(st.session_state.lg_spacing), "unit": st.session_state.lg_unit,
                 "zoom": int(st.session_state.lg_zoom), "device": st.session_state.lg_device,
                 "queue": st.session_state.lg_queue}
+    # The grid's points, as moved or left out on the map below (the square grid until then)
+    layout = lg_editor.layout(business, settings) if business else []
+    points = lg.active_points(layout) if business else None
+    n_grid = len(points) if business else size * size
+    est = lg.estimate_points(n_grid, len(keywords), st.session_state.lg_queue)
 
     # Same scan already done today? Reopen it for free instead of paying again.
     repeat = None
@@ -73,12 +78,16 @@ with st.container(key="hero-lg"):
             if (r.get("module") == "localgrid" and r.get("status") == "finished"
                     and lg.business_key(ex.get("business") or {}) == lg.business_key(business)
                     and ex.get("keywords") == keywords and ex.get("settings") == settings
+                    and [(q["row"], q["col"], q["lat"], q["lng"]) for q in ex.get("points") or []]
+                    == [(q["row"], q["col"], q["lat"], q["lng"]) for q in points or []]
                     and (r.get("created") or "")[:10] == datetime.now().date().isoformat()):
                 repeat = r
                 break
 
-    n_points = size * size * max(len(keywords), 1)
-    cost_text = (f"{n_points} map searches ({size}x{size} grid x {max(len(keywords), 1)} keyword"
+    n_points = n_grid * max(len(keywords), 1)
+    shape = (f"{size}x{size} grid" if n_grid == size * size and not lg.layout_counts(layout)[0]
+             else f"{n_grid} points of a {size}x{size} grid")
+    cost_text = (f"{n_points} map searches ({shape} x {max(len(keywords), 1)} keyword"
                  f"{'s' if len(keywords) > 1 else ''}), {radius:g} {settings['unit']} radius. ")
     cost_text += (f"Estimated cost: about ${est:.4f} on the {settings['queue']} queue."
                   if core.is_live() else f"Free in Sandbox. On Live it would cost about ${est:.4f}.")
@@ -91,21 +100,17 @@ with st.container(key="hero-lg"):
                 "scan again.", icon=":material/bookmark:")
         again = st.checkbox("Scan again anyway", key="lg_again")
     go = st.button("Run grid scan", type="primary", key="lg_go", icon=":material/grid_on:",
-                   disabled=running or not business or not keywords or not again)
+                   disabled=running or not business or not keywords or not again or not n_grid)
 
     if business:
-        with st.expander("Preview the grid on the map (free)"):
-            preview = {"key": "preview", "scan_id": "preview", "results": {},
-                       "extra": {"business": business, "keywords": ["preview"], "settings": settings,
-                                 "spacing_km": lg.to_km(settings["spacing"], settings["unit"]),
-                                 "points": lg.grid_points(business["lat"], business["lng"], size,
-                                                          lg.to_km(settings["spacing"], settings["unit"]))}}
-            lg_report.show_map(preview, 0, height=380, card=False)
+        # A fixed label: a new label would make a new expander, and the map would be drawn again after every edit
+        with st.expander("Preview and adjust the grid on the map (free)"):
+            lg_editor.show(business, settings, layout)
 
 if go:
     try:
         with st.spinner("Sending the scan to DataForSEO..." if core.is_live() else "Running the sandbox scan..."):
-            record = lg.start_scan(business, keywords, settings, m)
+            record = lg.start_scan(business, keywords, settings, m, points=points)
         st.session_state.record_lg = record
         if record["status"] == "failed":
             st.session_state.error_lg = "DataForSEO didn't accept the scan. " + "; ".join(record["errors"][:3])

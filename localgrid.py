@@ -102,7 +102,102 @@ def grid_points(lat, lng, size, spacing_km):
 
 
 def estimate(size, n_keywords, queue):
-    return size * size * max(n_keywords, 1) * QUEUES[queue]["price"]
+    return estimate_points(size * size, n_keywords, queue)
+
+
+def estimate_points(n_points, n_keywords, queue):
+    """A scan's cost: one Maps search per point and keyword."""
+    return n_points * max(n_keywords, 1) * QUEUES[queue]["price"]
+
+
+# ---------------------------------------------------------------------------
+# The grid's layout: the square grid, with points the user dragged elsewhere ("moved") or left out ("removed")
+# on the preview map. Points keep their row and column, so the grid view and history still line up.
+# ---------------------------------------------------------------------------
+
+MAX_MOVE_KM = 50  # a dragged point further than this from the business is refused (a slip of the mouse)
+
+
+def default_layout(business, settings):
+    spacing_km = to_km(settings["spacing"], settings["unit"])
+    center = settings.get("center") or (business["lat"], business["lng"])
+    return grid_points(center[0], center[1], settings["size"], spacing_km)
+
+
+def layout_key(business, settings):
+    """What a layout belongs to: a new business, grid size or spacing starts again from the square grid."""
+    return "|".join(str(x) for x in (business_key(business), settings["size"], settings["spacing"],
+                                     settings["unit"], settings.get("center")))
+
+
+def active_points(points):
+    """The points a scan searches from: every point not left out."""
+    return [{k: p[k] for k in ("row", "col", "lat", "lng", "moved") if k in p} for p in points if not p.get("removed")]
+
+
+def layout_counts(points):
+    moved = len([p for p in points if p.get("moved") and not p.get("removed")])
+    removed = len([p for p in points if p.get("removed")])
+    return moved, removed
+
+
+def scan_layout_text(record):
+    """For a finished scan: "Searched from 23 of the 5x5 grid's 25 points: 1 moved, 2 left out.", or ""."""
+    extra = record.get("extra") or {}
+    size = (extra.get("settings") or {}).get("size") or 0
+    points = extra.get("points") or []
+    moved = len([p for p in points if p.get("moved")])
+    left_out = size * size - len(points)
+    if not moved and left_out <= 0:
+        return ""
+    bits = ([f"{moved} moved"] if moved else []) + ([f"{left_out} left out"] if left_out > 0 else [])
+    return (f"Searched from {len(points)} of the {size}x{size} grid's {size * size} points, as adjusted on the map: "
+            + ", ".join(bits) + ".")
+
+
+def layout_text(points):
+    """Like "23 points: 2 moved, 2 left out", or "" for the plain grid."""
+    moved, removed = layout_counts(points)
+    if not moved and not removed:
+        return ""
+    bits = ([f"{moved} moved"] if moved else []) + ([f"{removed} left out"] if removed else [])
+    return f"{len(points) - removed} points: " + ", ".join(bits)
+
+
+def apply_edit(points, edited, business):
+    """The layout after an edit on the map, checked: the same rows and columns, real coordinates, nothing dragged
+    more than MAX_MOVE_KM from the business. Returns the new points, or None when the edit doesn't fit."""
+    if not isinstance(edited, list) or len(edited) != len(points):
+        return None
+    by_spot = {(p["row"], p["col"]): p for p in points}
+    out = []
+    for e in edited:
+        try:
+            spot = (int(e["row"]), int(e["col"]))
+            lat, lng = round(float(e["lat"]), 7), round(float(e["lng"]), 7)
+        except (KeyError, TypeError, ValueError):
+            return None
+        old = by_spot.get(spot)
+        if not old or not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            return None
+        lat_km, lng_km = km_per_degree(business["lat"])
+        if math.hypot((lat - business["lat"]) * lat_km, (lng - business["lng"]) * lng_km) > MAX_MOVE_KM:
+            return None
+        moved = bool(e.get("moved")) or (lat, lng) != (old["lat"], old["lng"])
+        point = {"row": spot[0], "col": spot[1], "lat": lat, "lng": lng}
+        if moved:
+            point["moved"] = True
+        if e.get("removed"):
+            point["removed"] = True
+        out.append(point)
+    return sorted(out, key=lambda p: (p["row"], p["col"]))
+
+
+def leave_out_centre(points):
+    """Leave out the middle point (often the business's own front door), or bring it back."""
+    size = round(math.sqrt(len(points)))
+    mid = int((size - 1) / 2)
+    return [{**p, "removed": not p.get("removed")} if (p["row"], p["col"]) == (mid, mid) else p for p in points]
 
 
 def host():
@@ -249,10 +344,12 @@ def tag_for(scan_id, k, row, col):
     return f"{scan_id}|{k}|{row}|{col}"
 
 
-def start_scan(business, keywords, settings, m):
+def start_scan(business, keywords, settings, m, points=None):
+    """points: the layout's points to search from (see active_points); the square grid when None."""
     spacing_km = to_km(settings["spacing"], settings["unit"])
-    center = settings.get("center") or (business["lat"], business["lng"])
-    points = grid_points(center[0], center[1], settings["size"], spacing_km)
+    points = default_layout(business, settings) if points is None else points
+    if not points:
+        raise core.DataForSEOError("Every point is left out. Bring at least one back on the map.")
     scan_id = uuid.uuid4().hex[:12]
     tasks = []
     for k, kw in enumerate(keywords):
@@ -269,12 +366,12 @@ def start_scan(business, keywords, settings, m):
         "created": datetime.now().isoformat(timespec="seconds"), "cost": 0.0, "status": "running",
         "extra": {"business": business, "keywords": keywords, "settings": settings, "points": points,
                   "country": m["country"], "language": m["language"], "spacing_km": spacing_km,
-                  "estimate": estimate(settings["size"], len(keywords), settings["queue"])},
+                  "estimate": estimate_points(len(points), len(keywords), settings["queue"])},
         "tasks": {}, "results": {}, "errors": [], "polls": 0,
     }
     if core.is_live():
         # Checked before the first batch, so a scan is never left half-sent for lack of credit.
-        core.require_funds(estimate(settings["size"], len(keywords), settings["queue"]))
+        core.require_funds(estimate_points(len(points), len(keywords), settings["queue"]))
         for i in range(0, len(tasks), 100):
             chunk = [{**t, "priority": QUEUES[settings["queue"]]["priority"]} for t in tasks[i:i + 100]]
             out = core.call_api_batch(PATH_POST, chunk, host=core.LIVE_HOST)

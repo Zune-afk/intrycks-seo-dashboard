@@ -463,6 +463,7 @@ button[data-variant="segmented_control"][aria-checked="true"] p {font-weight: 60
 .lg-cell {border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.9rem;
   box-shadow: 0 0 0 2px {WHITE}, 0 1px 3px rgba(15, 23, 42, 0.22); font-feature-settings: "tnum";}
 .lg-cell.lg-home {box-shadow: 0 0 0 2px {WHITE}, 0 0 0 5px {ACCENT};}
+.lg-cell.lg-gap {background: transparent; box-shadow: none; border: 1px dashed {LINE_STRONG};}  /* left out of the scan */
 .lg-legend {display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: 0.82rem; color: {INK_3}; margin: 8px 0 2px 0;}
 .lg-key {display: inline-flex; align-items: center; gap: 6px;}
 .lg-key i {width: 10px; height: 10px; border-radius: 50%; display: inline-block;}

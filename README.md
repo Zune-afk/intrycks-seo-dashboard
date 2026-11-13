@@ -167,6 +167,7 @@ Shows where a business ranks in Google Maps when someone searches from each poin
 
    Either way the business is saved and reused for free.
 2. **Scan:** type up to 5 keywords (one per line), then pick the grid size (3x3 to 9x9), the distance between points, the map zoom (13z suits most towns), the device and the queue. The cost shows before you run anything, and **Preview the grid on the map** is free.
+   To change the grid, open **Preview and adjust the grid on the map (free)**: drag a point to search from somewhere else (a pin over a lake or a field, say), or click a point to leave it out of the scan (click it again to bring it back). **Leave out the centre point** does that for the middle point, and **Back to the square grid** undoes every change. Each point left out is one search fewer, and the cost line shows the new total. The scan's report says when its grid was adjusted, and the grid view shows a dashed gap where a point was left out.
 3. Press **Run grid scan**. On the Standard queue results usually arrive within about 5 minutes; Priority is about a minute for twice the price. The page fills in as results arrive, and you can use other pages meanwhile.
 
 **Cost:** each point is one Google Maps search: $0.0006 on Standard, $0.0012 on Priority. A 5x5 grid with one keyword is about $0.015. Collecting results is free, and running the same scan twice in a day asks before charging again.

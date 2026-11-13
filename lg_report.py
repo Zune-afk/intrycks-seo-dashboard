@@ -256,16 +256,24 @@ def show_map(record, k, height=600, card=True):
 
 
 def grid_html(record, k, cell=44):
-    cells = point_cells(record, k)
+    cells = {(c["row"], c["col"]): c for c in point_cells(record, k)}
     size = record["extra"]["settings"]["size"]
     mid = (size - 1) / 2
     biz = record["extra"]["business"]
     centred = not record["extra"]["settings"].get("center")
     out = []
-    for c in cells:
-        ring = " lg-home" if centred and c["row"] == mid and c["col"] == mid else ""
-        out.append(f'<div class="lg-cell{ring}" title="Row {c["row"] + 1}, column {c["col"] + 1}: {html.escape(c["label"])}" '
-                   f'style="background:{c["color"]};color:{c["text_color"]};width:{cell}px;height:{cell}px">{c["shown"]}</div>')
+    for r in range(size):
+        for col in range(size):
+            c = cells.get((r, col))
+            if c is None:  # left out of this scan on the map
+                out.append(f'<div class="lg-cell lg-gap" title="Row {r + 1}, column {col + 1}: left out of this scan" '
+                           f'style="width:{cell}px;height:{cell}px"></div>')
+                continue
+            # the ring marks the business's own spot, so not on a point that was dragged away from it
+            ring = " lg-home" if centred and r == mid and col == mid and not c.get("moved") else ""
+            moved = ", moved on the map" if c.get("moved") else ""
+            out.append(f'<div class="lg-cell{ring}" title="Row {r + 1}, column {col + 1}{moved}: {html.escape(c["label"])}" '
+                       f'style="background:{c["color"]};color:{c["text_color"]};width:{cell}px;height:{cell}px">{c["shown"]}</div>')
     legend = "".join(f'<span class="lg-key"><i style="background:{color}"></i>{label}</span>'
                      for _, _, label, color, _ in lg.BANDS)
     note = (f'<div class="lg-note">The ringed point is {html.escape(biz.get("name") or "the business")}\'s location.</div>'
@@ -339,6 +347,8 @@ def render_scan(record, ctx, how=None):
                   delta_color="inverse", help="Average rank across the points where the business appears in the top 20")
         c4.metric("Found in", f"{m['found']} of {m['measured']} points",
                   help=f"{m['top3']} points in the top 3 and {m['top10']} in the top 10")
+    if lg.scan_layout_text(record):
+        st.caption(lg.scan_layout_text(record))
     if m["measured"] and not m["found"]:
         st.warning(f"{biz.get('name')} wasn't found in the top {lg.DEPTH} at any point. Check the keyword, or that the "
                    "right listing was picked.", icon=":material/search_off:")

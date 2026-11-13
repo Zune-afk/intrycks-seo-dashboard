@@ -51,7 +51,8 @@ def build(record, fetch=pr.fetch_tile):
                     subtitle=biz.get("address"),
                     intro=f"Where the business ranks in Google Maps across a {settings.get('size')}x{settings.get('size')} "
                           f"grid of points, {settings.get('spacing', 0):g} {unit} apart ({radius:g} {unit} radius), "
-                          f"searched as a {settings.get('device', 'phone')} at zoom {settings.get('zoom')}z.")
+                          f"searched as a {settings.get('device', 'phone')} at zoom {settings.get('zoom')}z."
+                          + (" " + lg.scan_layout_text(record) if lg.scan_layout_text(record) else ""))
     doc.add(map_css())
     for k, keyword in enumerate(keywords):
         keyword_part(doc, record, k, keyword, new_page=k > 0, fetch=fetch)
