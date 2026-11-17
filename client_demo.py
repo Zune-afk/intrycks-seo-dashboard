@@ -51,7 +51,7 @@ def request_domains(record):
             if isinstance(rule, list) and len(rule) == 3 and rule[0] == "domain":
                 found.append(rule[2])
     extra = record.get("extra") if isinstance(record.get("extra"), dict) else {}
-    found += [extra.get(k) for k in ("domain", "target", "client", "highlight", "url")]
+    found += [extra.get(k) for k in ("domain", "target", "client", "highlight", "url", "home")]
     for business in (extra.get("business"), record.get("business")):
         if isinstance(business, dict):
             found.append(business.get("domain"))

@@ -421,7 +421,7 @@ def save_record(record):
     (SAVE_DIR / f"{record['key']}.json").write_text(json.dumps(record), encoding="utf-8")
 
 
-INTERNAL_PREFIXES = ("sa_", "ta_", "lg_")
+INTERNAL_PREFIXES = ("sa_", "ta_", "lg_", "sc_")
 
 
 # Saved records already read, by file name: (modified time, size, record). Daily rank checks add a file per client

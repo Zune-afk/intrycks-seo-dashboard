@@ -267,3 +267,70 @@ def about(record):
                     "schema.org (Wikipedia, for one, tags its own markup this way) were left out.")
     st.markdown("**Google.** Google's rich results ask for more than schema.org does (certain properties on certain "
                 "types). Those requirements aren't part of this check.")
+
+
+def render_site(record, ctx, how=None):
+    """A check of a site's pages: what's used where, then any page's full check below the table."""
+    import schema_site  # here, not at the top: it imports schema_check, which this module also uses
+    extra = record.get("extra") or {}
+    s = schema_site.summary(record)
+    home = extra.get("home") or ""
+    with ui.card(f"schema-site-head-{ctx}"):
+        st.markdown(f'<div class="gbp-name"><a href="{html.escape(home, quote=True)}" target="_blank" rel="noopener">'
+                    f'{html.escape(home)}</a></div><div class="status-line"><span class="tag saved">'
+                    f'{html.escape(extra.get("scope") or "")}</span><span>{s["pages"]} different pages, from '
+                    f'{html.escape(extra.get("how") or "")}'
+                    + (f" (the first {extra['tried']} of {extra['found']} addresses)"
+                       if (extra.get("found") or 0) > (extra.get("tried") or extra.get("found") or 0) else "")
+                    + "</span></div>", unsafe_allow_html=True)
+        import pdf_report, pdf_schema  # here, not at the top: pdf_schema imports this module
+        pdf_report.download_button(lambda: pdf_schema.build_site(record), pdf_schema.site_file_name(record),
+                                   key=f"pdf-{ctx}-{record['key']}",
+                                   help_text="A client-ready PDF: the schema types across the site and every page "
+                                             "checked, in the Intrycks look.")
+    with st.container(key=f"kpis-schema-site-{ctx}"):
+        c1, c2, c3, c4, c5 = st.columns(5)
+        c1.metric("Pages checked", s["read"], help=f"{s['unread']} couldn't be read" if s["unread"] else None)
+        c2.metric("With structured data", f"{s['with_schema']} of {s['read']}")
+        c3.metric("Schema types", len(s["types"]), help="Types used as items of their own on at least one page")
+        c4.metric("Errors", s["errors"])
+        c5.metric("Warnings", s["warnings"])
+
+    types = schema_site.type_rows(record)
+    with ui.card(f"schema-site-types-{ctx}"):
+        ui.card_title("Schema types across the site", "Each type and the pages using it, as an item of its own or "
+                                                      "inside another item (an Organization inside a WebSite, say).")
+        if types:
+            table = pd.DataFrame([{**{k: v for k, v in r.items() if k != "On"},
+                                   "Pages using it": ", ".join(u.split("/", 3)[-1] or "home" for u in r["On"][:4])
+                                   + (f" and {len(r['On']) - 4} more" if len(r["On"]) > 4 else "")} for r in types])
+            st.dataframe(table, hide_index=True, width="stretch", key=f"schema-site-types-{ctx}-{record['key']}",
+                         height=ui.table_height(len(table), 420),
+                         column_config={"Share": st.column_config.ProgressColumn("Share of pages", min_value=0,
+                                                                                 max_value=100, format="%.0f%%"),
+                                        "Top level": st.column_config.NumberColumn(
+                                            help="Pages where it's an item of its own, not only inside another"),
+                                        "Pages using it": st.column_config.TextColumn(width="large")})
+            ui.download(table, record, f"{ctx}-types", "schema-types")
+        else:
+            st.caption("None of the pages checked has structured data.")
+
+    rows = schema_site.page_rows(record)
+    with ui.card(f"schema-site-pages-{ctx}"):
+        ui.card_title("Pages", "Tick a page to open its full check below.")
+        table = pd.DataFrame(rows)
+        event = st.dataframe(table, hide_index=True, width="stretch", key=f"schema-site-pages-{ctx}-{record['key']}",
+                             on_select="rerun", selection_mode="single-row", height=ui.table_height(len(table), 520),
+                             column_config={"Page": st.column_config.LinkColumn(width="large"),
+                                            "Types": st.column_config.TextColumn(width="medium"),
+                                            "Note": st.column_config.TextColumn(width="medium")})
+        ui.download(table, record, f"{ctx}-pages", "schema-pages")
+    picked = event.selection.rows if event and event.selection else []
+    if picked:
+        page = (record.get("pages") or [])[picked[0]]
+        full = schema_site.page_record(page)
+        if full:
+            st.subheader(page["url"], anchor=False)
+            render_report(full, f"{ctx}-page")
+        elif page.get("error"):
+            st.info(f"{page['url']} couldn't be read. {page['error']}", icon=":material/info:")

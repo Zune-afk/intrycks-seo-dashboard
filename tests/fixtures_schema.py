@@ -149,3 +149,50 @@ PAGES = {
 
 # Addresses that redirect: requested -> where the site sends the browser
 REDIRECTS = {SITE + "old-schema-page": SITE + "schema-sample"}
+
+# ---- A small site for checking schema across its pages (schema_site.py)
+# Worked out by hand:
+#   Menu pages: the home page plus the menu's own-site pages: /services/, /about/, /contact/ (listed twice, once with
+#     #form), leaving out the outside link, the email link, the brochure PDF and #top. /blog/ is linked only from
+#     the page body, so it isn't a menu page. 4 pages.
+#   Types: Dentist on the home page (an item) and inside the Service on /services/ (its provider): 2 pages, 1 top
+#     level. PostalAddress inside the home page's Dentist. Service on /services/. Organization on /about/, with one
+#     error: telphone isn't a schema.org property. /contact/ has none. So 3 of 4 pages have structured data, 3
+#     top-level types (Dentist, Organization, Service), 1 error.
+#   Whole site: the sitemap lists those 4, /blog/ (an Article) and /old-page/ (gone, HTTP 404): 6 pages, 5 read.
+SMILE = HTTPS + "smileco.com/"
+SMILE_HOME = f"""<!doctype html><html><head><title>Smile Co</title>
+<script type="application/ld+json">
+{{"@context": "{SCHEMA}", "@type": "Dentist", "name": "Smile Co",
+ "address": {{"@type": "PostalAddress", "postalCode": "55416"}}}}
+</script></head><body>
+<header><a href="#top">Skip</a>
+<nav class="main-menu"><a href="/services/">Services</a> <a href="{SMILE}about/">About</a>
+<a href="/contact/">Contact</a> <a href="/contact/#form">Book</a> <a href="mailto:hi@smileco.com">Email</a>
+<a href="/brochure.pdf">Brochure</a> <a href="{HTTPS}facebook.com/smileco">Facebook</a></nav></header>
+<main><p>Read our <a href="/blog/">blog</a>.</p></main></body></html>"""
+SMILE_SERVICES = f"""<html><head><script type="application/ld+json">
+{{"@context": "{SCHEMA}", "@type": "Service", "serviceType": "Whitening",
+ "provider": {{"@type": "Dentist", "name": "Smile Co"}}}}
+</script></head><body><p>Services</p></body></html>"""
+SMILE_ABOUT = f"""<html><head><script type="application/ld+json">
+{{"@context": "{SCHEMA}", "@type": "Organization", "name": "Smile Co", "telphone": "+1 952-555-0100"}}
+</script></head><body><p>About</p></body></html>"""
+SMILE_BLOG = f"""<html><head><script type="application/ld+json">
+{{"@context": "{SCHEMA}", "@type": "Article", "headline": "Five whitening tips"}}
+</script></head><body><p>Blog</p></body></html>"""
+SMILE_SITEMAP = ('<?xml version="1.0" encoding="UTF-8"?><urlset>'
+                 + "".join(f"<url><loc>{SMILE}{p}</loc></url>" for p in ("", "services/", "about/", "contact/", "blog/",
+                                                                          "old-page/"))
+                 + "</urlset>")
+PAGES.update({
+    SMILE: (200, "text/html; charset=utf-8", SMILE_HOME),
+    SMILE + "services/": (200, "text/html", SMILE_SERVICES),
+    SMILE + "about/": (200, "text/html", SMILE_ABOUT),
+    SMILE + "contact/": (200, "text/html", NONE),
+    SMILE + "blog/": (200, "text/html", SMILE_BLOG),
+    SMILE + "old-page/": (404, "text/html", "<html><body>Not found</body></html>"),
+    SMILE + "robots.txt": (200, "text/plain", f"User-agent: *\nSitemap: {SMILE}sitemap.xml\n"),
+    SMILE + "sitemap.xml": (200, "application/xml", SMILE_SITEMAP),
+})
+REDIRECTS[HTTPS + "smileco.com"] = SMILE

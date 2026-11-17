@@ -192,3 +192,38 @@ def file_name(record):
     url = (record.get("extra") or {}).get("url")
     subject = (host(url) + "-" + url.split("/", 3)[-1] if url and url.count("/") >= 3 else host(url)) or "pasted-code"
     return pr.file_name("schema-check", subject, record.get("created"))
+
+
+def build_site(record):
+    """PDF of a site check: the types across the site, then every page checked with its types and issues."""
+    import schema_site
+    extra = record.get("extra") or {}
+    s = schema_site.summary(record)
+    home = extra.get("home") or ""
+    doc = pr.Report("Schema across the site", home, prepared_for=pr.client_name(host(home)),
+                    data_date=record.get("created"), subtitle=extra.get("scope"),
+                    intro=f"The structured data on {s['pages']} pages, found from {extra.get('how') or 'the site'}.")
+    doc.tiles([("Pages checked", core.fmt_int(s["read"]), f"{s['unread']} couldn't be read" if s["unread"] else None,
+                None),
+               ("With structured data", f"{s['with_schema']} of {s['read']}", None, None),
+               ("Schema types", core.fmt_int(len(s["types"])), None, None),
+               ("Errors", core.fmt_int(s["errors"]), None, "bad" if s["errors"] else None),
+               ("Warnings", core.fmt_int(s["warnings"]), None, "warn" if s["warnings"] else None)])
+    types = schema_site.type_rows(record)
+    doc.section("Schema types across the site", "Each type and how many pages use it, as an item of its own or "
+                                                "inside another item")
+    if types:
+        doc.table(pd.DataFrame([{"Type": r["Type"], "Pages": r["Pages"], "Share of pages": r["Share"],
+                                 "Top level": r["Top level"]} for r in types]),
+                  {"Pages": "int", "Share of pages": "bar", "Top level": "int"}, more_note="types")
+    else:
+        doc.note("None of the pages checked has structured data.")
+    doc.section("Pages", "Every page checked, with its schema types, errors and warnings")
+    doc.table(pd.DataFrame(schema_site.page_rows(record)),
+              {"Page": "url", "Items": "int", "Errors": "int", "Warnings": "int"},
+              widths={"Page": "38%"}, max_rows=None, more_note="pages")
+    return doc
+
+
+def site_file_name(record):
+    return pr.file_name("schema-site", host((record.get("extra") or {}).get("home")), record.get("created"))
