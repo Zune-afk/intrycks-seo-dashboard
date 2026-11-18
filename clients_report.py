@@ -12,6 +12,7 @@ import competitor_engine as ce
 import competitor_report
 import core
 import daily_update as du
+import google_report as gr
 import keyword_lists as kl
 import project_form
 import rank_report
@@ -122,7 +123,7 @@ def card_html(client, health, snapshots, summary, days):
                           if cl.etv_switch_in_period(snapshots, days) else None)
             + metric_cell("Organic keywords", snapshots, "keywords", days, sub=keywords_sub)
             + tracked_cell(summary, client)
-            + "</div>")
+            + "</div>" + gr.card_row(client, days))
 
 
 # ---------------------------------------------------------------------------
@@ -470,6 +471,8 @@ def settings_tab(client, ctx):
     st.button("Save settings", key=f"{ctx}-save", type="primary", icon=":material/save:", on_click=save_settings,
               args=(pid, ctx))
     st.divider()
+    gr.settings_section(client, f"{ctx}-g")
+    st.divider()
     demo_section(client, ctx)
     st.divider()
     sure = st.checkbox("Yes, remove this client", key=f"{ctx}-sure")
@@ -480,6 +483,7 @@ def settings_tab(client, ctx):
 def render_client(client, checks, records, snapshots, days, ctx="pj"):
     """The client's numbers, then tabs for rankings, trends, the technical and site audits, competitors and
     settings."""
+    gr.ensure_fresh(client, days)  # Search Console and GA4, when they're from an earlier day
     health = cl.health(client["domain"], records)
     summary = cl.tracked(client, checks, days)
     with ui.card(f"pj-{client['id']}-detail"):
@@ -497,12 +501,16 @@ def render_client(client, checks, records, snapshots, days, ctx="pj"):
                                          "rankings and summaries of the latest technical and site audits, in the "
                                          "Intrycks look. Costs and settings aren't in it.")
     # A client demo has no Settings tab: the daily update, crawl schedule and their prices aren't the client's
-    tabs = st.tabs(["Rankings", "Trends", "Technical audit", "Site audit", "Competitors"]
-                   + ([] if core.PRESENTER else ["Settings"]))
+    tabs = st.tabs(["Rankings", "Search Console", "Analytics", "Trends", "Technical audit", "Site audit",
+                    "Competitors"] + ([] if core.PRESENTER else ["Settings"]))
     base = f"{ctx}-{client['id']}"
     with tabs[0]:
         rankings_tab(client, checks, base)
     with tabs[1]:
+        gr.gsc_tab(client, days, base)
+    with tabs[2]:
+        gr.ga4_tab(client, days, base)
+    with tabs[3]:
         with ui.card(f"pj-{client['id']}-trends"):
             a, b = st.columns(2, gap="large")
             with a:
@@ -514,14 +522,14 @@ def render_client(client, checks, records, snapshots, days, ctx="pj"):
             st.markdown('<p class="card-title" style="margin-top:8px">Tracked keywords by position</p>',
                         unsafe_allow_html=True)
             buckets_chart(checks, f"{base}-tr-buckets")
-    with tabs[2]:
-        audit_tab(client, records, base)
-    with tabs[3]:
-        site_tab(client, records, base)
     with tabs[4]:
+        audit_tab(client, records, base)
+    with tabs[5]:
+        site_tab(client, records, base)
+    with tabs[6]:
         competitors_tab(client, checks, records, snapshots, f"{base}-comp")
     if not core.PRESENTER:
-        with tabs[5]:
+        with tabs[7]:
             settings_tab(client, f"{base}-set")
 
 

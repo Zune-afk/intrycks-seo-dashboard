@@ -66,9 +66,32 @@ Every client on one screen, laid out like Ahrefs' dashboard. A client is a Rank 
 4. The folder buttons show one folder, or the **Starred** clients (press the star on a card). **Sort** orders the cards. To remove a client, press the **three dots** at the top right of its card, tick **Yes, remove this client**, then **Remove client**. Its rank checks, audits and other saved reports stay in Saved reports.
 5. Click a client's name for its full picture: the same numbers, then **Rankings** (every keyword, what moved, history, competing domains), **Trends** (charts of every number over time), **Technical audit**, **Site audit**, **Competitors** and **Settings** (folder, competitors, keywords, the daily update, the scheduled crawl, or remove the client). **Competitors** shows the tracked competitors' numbers, then finds more: **Local** reads the client's latest rank check, so it costs nothing and stays up to date with the daily update; **Country** and **Worldwide** search DataForSEO (about $0.024 and $0.09, reopened free afterwards). Tick sites and press **Track** to add them.
 
+### Search Console and GA4
+
+Each client can show its own Google Search Console and Google Analytics 4 numbers. It's free (Google doesn't charge, and no DataForSEO credit is used) and read-only: the dashboard can see Search Console and GA4, never change them.
+
+**Once, about 10 minutes: the sign-in file from Google Cloud.** Signed in with your intrycks.com Google account:
+1. Open console.cloud.google.com. In the project picker at the top, choose **New project**, name it Intrycks SEO, and **Create**.
+2. **APIs and services**, **Library**: search for and **Enable** each of **Google Search Console API**, **Google Analytics Data API** and **Google Analytics Admin API**.
+3. Open **Google Auth Platform** (search for it at the top) and press **Get started**. App name Intrycks SEO, your email as support email, **Next**. Audience: **Internal** when every Google account you'll sign in with is an intrycks.com address. If any is a Gmail or other address, choose **External**, finish, then under **Audience** press **Publish app**. Add your email as contact, agree, **Create**.
+4. **Clients**, **Create client**, Application type **Desktop app**, name it Intrycks SEO, **Create**. Press **Download JSON** straight away: Google shows the secret only once.
+
+**In the dashboard.** In the sidebar, under Google, press **Google accounts**, choose the file you downloaded, then press **Sign in with Google**. A browser tab opens on Google's sign-in page: choose the account that sees your clients' Search Console and GA4 and allow both boxes. Clients in another Google account? Press **Sign in with Google** again and choose that account. With External, Google first shows "Google hasn't verified this app": press **Advanced**, then go on to Intrycks SEO (it's your own app).
+
+**Connecting a client.** Open the client, **Settings** tab, **Google data**: press **Load my Search Console and GA4 properties**, check the two choices (the dashboard picks the ones matching the client's domain; a Search Console Domain property is picked first since it covers http, https, www and subdomains), and press **Save Google data**. The numbers load in a few seconds. A client not in the list adds your Google account in Search Console (**Settings**, **Users and permissions**, Restricted is enough) and in GA4 (**Admin**, **Property access management**, Viewer); then press **Reload the lists**.
+
+**What you see.** The client's card gets a second row: Search Console clicks, impressions and average position, GA4 organic sessions and organic key events, with the change over the period picked at the top. Two tabs:
+- **Search Console**: clicks, impressions, CTR and average position against the period before, clicks and impressions by day, then **Queries** (tick queries to check one in the SERP checker, add them to a keyword list, or track them for this client), **Pages**, **Opportunities** (close to page one, CTR below the site's usual, falling queries and pages, several pages for one query), **Brand** (brand, non-brand and searches Google doesn't list) and **Countries and devices**.
+- **Analytics**: organic search sessions, users, engagement rate, key events, revenue when the site records any, and organic's share of all sessions; organic sessions by day and every channel's sessions; organic **Landing pages**; **Search Console and GA4** (each page's Search Console clicks beside its Google organic sessions, for the same days); **Devices and countries**.
+
+The client's **Download PDF report** adds both. Client demos show the saved numbers, but never the Google sign-ins.
+
+**Why the numbers are what they are.** Search Console runs 2 to 3 days behind on California time, so its period ends on its last whole day; GA4's ends yesterday in the property's time zone. Google leaves rare searches out of the query list, so the queries add up to less than the total; the tab says how much. Page totals and site totals are counted differently by Google, so they're never added together. Average position is weighted by impressions, as Google does. The dashboard keeps every day it fetches, so a client's history grows past Google's 16 months from the day it's connected. The numbers refresh when you open a client and they're from an earlier day, when you press **Refresh**, and in the daily update.
+
 **The daily update** (the **Daily update** button). Once a day, at the time you pick, for each client with the daily update on:
 - a **rank check** of its keywords (every day)
 - its **domain numbers** (every week: DataForSEO's traffic data only changes every few weeks, so daily would pay for repeats)
+- its **Search Console and GA4** numbers, when connected (free)
 - a **crawl** for the health score, on each client's schedule: every week, every 2 weeks, every month or off, in the crawl mode and up to the pages you pick under the client's Settings (every week, Standard mode, 100 pages unless changed). A crawl you start yourself counts, so the next scheduled one waits. Scheduled crawls check structured data and read the sitemap, like crawls from the Technical audit page, so the two compare like with like
 
 It runs through Windows Task Scheduler while you're signed in to this computer, even with the dashboard closed. If the computer is off at that time, it runs as soon as it's back on. Before sending anything it adds up the day's cost and stops if that's more than your balance. Each run is listed under **Recent runs** in the same menu. **Run today's update now** runs it straight away. **Turn the daily update off** stops it.
@@ -351,7 +374,7 @@ Inter is stored in `static/fonts` with its SIL Open Font License, so the dashboa
 
 ## Sharing with your team
 
-Each teammate runs their own copy on their own computer, with their own history. To make one, double-click **make_team_copy.bat**. It puts **Intrycks SEO team copy.zip** on your desktop with the program only: no saved reports, clients, keyword lists, spending or API details. Send them the zip; its **READ ME FIRST** file has the steps (setup.bat, their API details in secrets.toml, make_shortcut.bat). Never send your own **secrets.toml** or your **saved_results** folder.
+Each teammate runs their own copy on their own computer, with their own history. To make one, double-click **make_team_copy.bat**. It puts **Intrycks SEO team copy.zip** on your desktop with the program only: no saved reports, clients, keyword lists, spending or API details. Send them the zip; its **READ ME FIRST** file has the steps (setup.bat, their API details in secrets.toml, make_shortcut.bat). Never send your own **secrets.toml** or your **saved_results** folder. For Search Console and GA4, give them the Google sign-in file (the JSON from Google Cloud): they add it under **Google accounts** and sign in with their own Google account. Your Google sign-ins (**google_accounts.json**) stay on your computer and are never in the zip.
 
 The dashboard only opens on the computer it runs on, and it has no login. Opening one copy from several computers would need hosting with a login in front of it.
 

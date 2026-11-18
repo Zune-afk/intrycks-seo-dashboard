@@ -9,6 +9,7 @@ import fixtures_rank as FRK
 import fixtures_schema as FS
 import fixtures_projects as FP
 import fixtures_comp as FC
+import fixtures_google as FGO
 import math
 GBP = {'review_gets': 0}
 RANK = {'posted': {}, 'checks': 0}
@@ -41,7 +42,7 @@ class PageResp:
         self.content = body.encode("utf-8")
 
 
-def route(url, payload):
+def route(url, payload, kw=None):
     CALLS.append((url, payload))
     path = url.split(".com", 1)[1]
     if QUEUE.get(path):
@@ -51,6 +52,8 @@ def route(url, payload):
         return reply
     if path in FAIL:
         return FAIL[path]
+    if "googleapis.com" in url.split("?")[0]:  # Search Console, GA4 and Google sign-in
+        return FGO.reply(url, payload, kw)
     if url in FS.PAGES or url in FS.REDIRECTS:
         return PageResp(url)
     if url in FA.WEB:
@@ -182,5 +185,5 @@ def route(url, payload):
     if "bulk_traffic_estimation" in path: return Resp(FP.traffic(payload[0]["targets"]))
     raise AssertionError("unexpected " + path)
 
-requests.post = lambda url, auth=None, json=None, timeout=None: route(url, json)
-requests.get = lambda url, auth=None, timeout=None, **kw: route(url, None)
+requests.post = lambda url, auth=None, json=None, timeout=None, **kw: route(url, json if json is not None else kw.get("data"), kw)
+requests.get = lambda url, auth=None, timeout=None, **kw: route(url, None, kw)

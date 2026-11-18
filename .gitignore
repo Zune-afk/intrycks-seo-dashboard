@@ -10,3 +10,6 @@ brand_terms.json
 app_state.json
 spend_log.jsonl
 demos/
+google_client.json
+google_accounts.json
+google_data/

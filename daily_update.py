@@ -20,6 +20,7 @@ os.environ.setdefault("STREAMLIT_LOGGER_LEVEL", "error")  # run outside the app,
 import streamlit as st  # noqa: E402 (after the line above, on purpose)
 
 import clients as cl  # noqa: E402
+import google_data as gd  # noqa: E402
 import core  # noqa: E402
 import rank_tracker as rt  # noqa: E402
 import tech_audit as ta  # noqa: E402
@@ -30,6 +31,7 @@ CRAWL_EVERY = 7     # days between crawls, unless the client's settings say othe
 CRAWL_MODE = "Standard"
 WAIT_MINUTES = 30
 LOG_KEEP = 60       # runs kept in the log
+GOOGLE_DAYS = 30    # the period whose Search Console and GA4 tables the daily update gets ready
 
 
 def live_checks(pid, records):
@@ -106,11 +108,12 @@ def run(today=None, wait_minutes=WAIT_MINUTES, sleep=time.sleep, poll_every=60):
     """One day's update. Returns the log entry it wrote."""
     st.session_state["mode"] = core.LIVE  # the app's helpers read the mode and balance from here
     entry = {"started": datetime.now().isoformat(timespec="seconds"), "done": [], "problems": [], "cost": 0.0}
+    google_update(entry)
     try:
         balance = core.get_balance(force=True)
     except core.DataForSEOError as err:
-        entry.update({"finished": datetime.now().isoformat(timespec="seconds"),
-                      "problems": [f"Couldn't reach DataForSEO: {err}"]})
+        entry["finished"] = datetime.now().isoformat(timespec="seconds")
+        entry["problems"].append(f"Couldn't reach DataForSEO: {err}")
         write_log(entry)
         return entry
     clients = cl.load()
@@ -188,6 +191,18 @@ def run(today=None, wait_minutes=WAIT_MINUTES, sleep=time.sleep, poll_every=60):
     entry["finished"] = datetime.now().isoformat(timespec="seconds")
     write_log(entry)
     return entry
+
+
+def google_update(entry, days=GOOGLE_DAYS):
+    """Search Console and GA4 for every connected client in the daily update. Free: Google doesn't charge."""
+    due = [c for c in cl.load().values() if c.get("daily", True) and gd.connected(c)]
+    fine = 0
+    for c in due:
+        problems = gd.refresh(c, days)
+        entry["problems"] += [f"{c['name']}: {p}" for p in problems]
+        fine += not problems
+    if fine:
+        entry["done"].append(f"Search Console and GA4 refreshed for {fine} client{'s' if fine != 1 else ''} (free)")
 
 
 def main():

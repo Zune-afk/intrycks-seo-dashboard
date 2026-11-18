@@ -1,7 +1,8 @@
 """Client demos: a copy of one client's data in a folder of its own, for a client to try the dashboard.
 
 The copy holds that client's project, its history and the saved reports about its site: audits, crawls, rankings,
-competitors, its Business Profile and local grid scans, and SERP checks that highlight it. Keyword searches,
+competitors, its Business Profile and local grid scans, SERP checks that highlight it, and its Search Console and GA4
+numbers (not the Google sign-ins). Keyword searches,
 keyword lists, other clients and the spending log are left out. Your own data is only read, never changed.
 
 Its desktop shortcut (desktop_app.py --demo) opens the copy in client demo mode (core.PRESENTER): no balance,
@@ -14,6 +15,7 @@ import shutil
 from datetime import datetime
 
 import core
+import google_data as gd
 import rank_tracker as rt
 
 DEMO_DIR = core.DATA_DIR / "demos"
@@ -134,6 +136,10 @@ def make(pid):
             shutil.copy2(code, saves / "page_code" / code.name)
 
     write_json(folder / rt.PROJECTS_FILE.name, {pid: {**client, "daily": False}})
+    google = gd.path(pid)  # the client's Search Console and GA4 numbers (never the Google sign-ins)
+    if google.is_file():
+        (folder / gd.DIR.name).mkdir(exist_ok=True)
+        shutil.copy2(google, folder / gd.DIR.name / google.name)
     history = read_json(core.DATA_DIR / HISTORY_FILE)
     if history.get(pid):
         write_json(folder / HISTORY_FILE, {pid: history[pid]})

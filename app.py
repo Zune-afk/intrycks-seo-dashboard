@@ -135,6 +135,9 @@ def account_panel():
                 usage_details(used)
         if balance_error:
             st.caption(f"Couldn't check the DataForSEO credit. {balance_error}")
+        with st.container(key="side-google-card"):
+            import google_report  # here: the Google accounts, after the page's own imports
+            google_report.sidebar_panel()
 
 
 def usage_details(used):

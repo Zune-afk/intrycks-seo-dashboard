@@ -168,7 +168,7 @@ hr {border-color: {LINE_SOFT} !important;}
 [data-testid="stSidebarNavLink"][aria-current="page"] [data-testid="stIconMaterial"] {color: {ACCENT};}
 [data-testid="stSidebarNavSeparator"] {border-color: {LINE_SOFT};}
 /* Your usage: no box, a hairline above */
-.st-key-side-balance-card, .side-card {background: none; border: none; border-top: 1px solid {LINE_SOFT};
+.st-key-side-balance-card, .st-key-side-google-card, .side-card {background: none; border: none; border-top: 1px solid {LINE_SOFT};
   border-radius: 0; padding: 16px 0 0 0; margin-top: 16px; gap: 0.1rem;}
 [data-testid="stMarkdownContainer"] p.side-label, .side-label {font-size: 0.68rem; color: {FAINT}; margin: 0 0 4px 0;
   text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600;}

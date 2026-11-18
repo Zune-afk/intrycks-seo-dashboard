@@ -2,7 +2,9 @@
   "permissions": {
     "deny": [
       "Read(./.streamlit/secrets.toml)",
-      "Read(**/secrets.toml)"
+      "Read(**/secrets.toml)",
+      "Read(**/google_accounts.json)",
+      "Read(**/google_client.json)"
     ]
   }
 }

@@ -8,6 +8,7 @@ import pandas as pd
 import clients as cl
 import core
 import pdf_gbp
+import pdf_google
 import pdf_rank
 import pdf_report as pr
 import pdf_site_audit
@@ -40,7 +41,8 @@ def build(client, checks, records, snapshots, days):
     doc = pr.Report("Client report", domain, prepared_for=client.get("name"), subtitle=rt.where(client),
                     data_date=latest_date(snapshots, checks),
                     intro=f"The site's search numbers over the {period_name(days)}: health, links, organic traffic and "
-                          "keywords, tracked rankings, and summaries of the latest technical audit and site audit.")
+                          "keywords, Google Search Console and Analytics when connected, tracked rankings, and "
+                          "summaries of the latest technical audit and site audit.")
     health = cl.health(domain, records)
     summary = cl.tracked(client, checks, days)
     doc.section("At a glance", f"Changes over the {period_name(days)}")
@@ -58,6 +60,8 @@ def build(client, checks, records, snapshots, days):
                        + (f", compared with {pr.day_text(summary['compared'])}." if summary.get("compared") else "."))
     doc.note(" ".join(sources))
     trends(doc, snapshots)
+    pdf_google.search_console(doc, client, days)
+    pdf_google.analytics(doc, client, days)
     if pdf_rank.finished(checks):
         pdf_rank.body(doc, client, checks, title="Tracked rankings")
     technical(doc, domain, records)
