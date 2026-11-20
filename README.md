@@ -360,6 +360,7 @@ Every Live search lands here. Filter by type or search by keyword or domain, the
 - **Login not accepted**: check secrets.toml has the API login and API password from the API Access page, with quote marks around each.
 - **"DataForSEO had a temporary problem on their side"**: the dashboard already tried a second time by itself. Requests that fail this way aren't charged. Wait a minute and try again.
 - **The browser didn't open**: open a browser and type `localhost:8501` in the address bar.
+- **Google says "Access blocked: ... has not completed the Google verification process" (Error 403: access_denied)**: the Google sign-in is still in Testing. In Google Cloud, in the project whose sign-in file you added, open **Google Auth Platform**, **Audience**, and press **Make internal** (every account is an intrycks.com address) or **Publish app** (any other address). Wait a minute, then press **Sign in with Google** again. Don't add test users instead: in Testing, Google ends the sign-in every 7 days.
 - **Anything else**: copy the message from the black window or the red box in the dashboard and send it to Claude.
 
 ## Map library
