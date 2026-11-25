@@ -55,6 +55,10 @@ pages = {
     "Clients": [
         st.Page(str(views / "projects.py"), title="Projects", icon=":material/dashboard:", url_path="projects",
                 default=True),
+        # Search Console and GA4 for each client; a client demo has no Google controls
+        *([] if core.PRESENTER else [
+            st.Page(str(views / "connections.py"), title="Google connections", icon=":material/link:",
+                    url_path="google")]),
     ],
     "Research": [
         st.Page(str(views / "keywords.py"), title="Keyword explorer", icon=":material/manage_search:",
@@ -135,9 +139,6 @@ def account_panel():
                 usage_details(used)
         if balance_error:
             st.caption(f"Couldn't check the DataForSEO credit. {balance_error}")
-        with st.container(key="side-google-card"):
-            import google_report  # here: the Google accounts, after the page's own imports
-            google_report.sidebar_panel()
 
 
 def usage_details(used):

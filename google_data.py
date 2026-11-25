@@ -3,7 +3,8 @@ copied into the client's demo). A client's connection lives on its project as
 {"gsc": {"site", "account"}, "ga4": {"property", "name", "account"}}.
 
 Refreshing is free (Google doesn't charge for these APIs) and happens when a client is opened and its data is from
-an earlier day, when Refresh is pressed, after a property is chosen, and in the daily update. Never in a client demo.
+an earlier day, when Refresh is pressed, when properties are saved on the Google connections page, and in the daily
+update. Never in a client demo. Google is read as the robot account (google_auth.py).
 """
 
 import json

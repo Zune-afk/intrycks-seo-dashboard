@@ -15,6 +15,9 @@ and GA4.
 - The client PDF gains both sections. Client demos show the saved numbers, with no Google controls.
 - Free: Google charges nothing for these APIs, and no DataForSEO credit is used.
 
+> Changed 25 November 2026: the user chose a robot account (service account) and one Google connections page
+> instead of the sign-in below and the Settings dropdowns. See HANDOVER and README; the rest of this plan stands.
+
 ## 1. Signing in to Google (once per person)
 
 **Chosen: Google's "Desktop app" sign-in, read-only.** You sign in with the Google account that already sees your

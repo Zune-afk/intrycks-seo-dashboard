@@ -471,7 +471,7 @@ def settings_tab(client, ctx):
     st.button("Save settings", key=f"{ctx}-save", type="primary", icon=":material/save:", on_click=save_settings,
               args=(pid, ctx))
     st.divider()
-    gr.settings_section(client, f"{ctx}-g")
+    gr.settings_note(client)
     st.divider()
     demo_section(client, ctx)
     st.divider()

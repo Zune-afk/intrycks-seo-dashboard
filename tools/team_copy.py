@@ -1,6 +1,6 @@
 """Makes a copy of the dashboard for a teammate: the program only, as a zip on your desktop.
 
-Left out: your saved reports, clients, keyword lists, history, spending log, client demos, Google sign-ins and
+Left out: your saved reports, clients, keyword lists, history, spending log, client demos, the Google robot key and
 Search Console and GA4 numbers, and your API details
 (secrets.toml). The copy has an empty secrets.toml for the teammate's own details, so everything they search is
 saved on their own computer, in their own history.
@@ -21,7 +21,7 @@ NAME = "Intrycks SEO team copy"
 NEVER_FOLDERS = {".git", "__pycache__", "saved_results", "location_cache", "demos", "google_data"}
 NEVER_FILES = {"secrets.toml", "keyword_lists.json", "rank_projects.json", "client_history.json",
                "daily_update_log.json", "brand_terms.json", "app_state.json", "spend_log.jsonl",
-               "google_client.json", "google_accounts.json"}
+               "google_client.json", "google_accounts.json", "google_robot.json"}
 SECRETS_TEMPLATE = """# Your DataForSEO API details, from the API Access page at app.dataforseo.com.
 # Replace the two paste lines, keep the quote marks, and save.
 [dataforseo]
@@ -42,8 +42,8 @@ computer only, in your own history.
 
 The dashboard opens in Sandbox, which is free sample data. Live searches use the DataForSEO credit.
 
-Search Console and GA4: in the sidebar, Google accounts. Add the sign-in file you were given (a .json
-file), then Sign in with Google with your own Google account.
+Search Console and GA4: open Google connections (under Clients) and add the robot key you were given
+(a .json file). Then choose each client's Search Console and GA4 property there.
 """
 
 

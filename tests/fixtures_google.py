@@ -1,4 +1,5 @@
-"""A simulated Google for the Search Console and GA4 tests: sign-in (token and revoke), Search Console's sites and
+"""A simulated Google for the Search Console and GA4 tests: the robot's token (its signed JWT is checked against the
+public half of the test key), Search Console's sites and
 Search Analytics, GA4's account summaries and batchRunReports. tests/harness.py sends every googleapis.com request
 here. The numbers are simple on purpose: tests/test_google.py works out the right answers from them by hand.
 
@@ -17,8 +18,16 @@ import json
 from datetime import date, timedelta
 from urllib.parse import unquote
 
-EMAIL = "seo@agency.test"
-EMAIL2 = "other@agency.test"
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+EMAIL = "intrycks-seo@intrycks-test.iam.gserviceaccount.com"  # the robot
+KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+PEM = KEY.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                        serialization.NoEncryption()).decode()
+ROBOT_FILE = json.dumps({"type": "service_account", "project_id": "intrycks-test", "private_key_id": "k1",
+                         "private_key": PEM, "client_email": EMAIL, "client_id": "42",
+                         "auth_uri": "x", "token_uri": "y"}).encode()
 SITE = "sc-domain:clientdental.com"
 PROPERTY = "properties/111"
 TODAY = date.today()
@@ -28,20 +37,19 @@ Y = TODAY - timedelta(days=1)
 OLDEST = TODAY - timedelta(days=486)
 H = "https:" + "/" * 2 + "clientdental.com"
 
-STATE = {"codes": {}, "access": {}, "refreshes": 0, "revoked": [], "branded": False, "bad_refresh": set(),
-         "forbidden": set(), "queries": []}
+STATE = {"access": {}, "refreshes": 0, "grants": [], "branded": False, "bad_key": False, "forbidden": set(),
+         "queries": []}
 
 SITES = {EMAIL: [{"siteUrl": SITE, "permissionLevel": "siteFullUser"},
                  {"siteUrl": H + "/", "permissionLevel": "siteOwner"},
-                 {"siteUrl": "https:" + "/" * 2 + "unverified.com/", "permissionLevel": "siteUnverifiedUser"}],
-         EMAIL2: [{"siteUrl": "https:" + "/" * 2 + "www.otherclient.com/", "permissionLevel": "siteRestrictedUser"}]}
+                 {"siteUrl": "https:" + "/" * 2 + "unverified.com/", "permissionLevel": "siteUnverifiedUser"},
+                 {"siteUrl": "https:" + "/" * 2 + "www.otherclient.com/", "permissionLevel": "siteRestrictedUser"}]}
 
 ACCOUNTS = {EMAIL: [[{"account": "accounts/1", "displayName": "Client Dental",
                       "propertySummaries": [{"property": "properties/222", "displayName": "Old site"},
                                             {"property": PROPERTY, "displayName": "Client Dental - GA4"}]}],
                     [{"account": "accounts/2", "displayName": "Agency",
-                      "propertySummaries": [{"property": "properties/333", "displayName": "Agency site"}]}]],
-            EMAIL2: [[]]}
+                      "propertySummaries": [{"property": "properties/333", "displayName": "Agency site"}]}]]}
 
 # Search Console tables: [key, clicks, impressions, position]. The same for any period length.
 QUERIES = [["clientdental", 40, 100, 1.0], ["client dental reviews", 30, 100, 1.2], ["clientdental hours", 20, 100, 1.4],
@@ -85,9 +93,8 @@ class Resp:
         return self._b
 
 
-def id_token(email):
-    part = base64.urlsafe_b64encode(json.dumps({"email": email}).encode()).decode().rstrip("=")
-    return f"head.{part}.sig"
+def unb64(text):
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
 def who(kw):
@@ -103,21 +110,21 @@ def new_access(email):
 
 
 def token(form):
-    if form.get("grant_type") == "authorization_code":
-        email = STATE["codes"].get(form.get("code"))
-        if not email or not form.get("code_verifier"):
-            return Resp({"error": "invalid_grant"}, 400)
-        return Resp({"access_token": new_access(email), "expires_in": 3599, "refresh_token": f"rt-{email}",
-                     "scope": "openid https:" + "/" * 2 + "www.googleapis.com/auth/webmasters.readonly https:" + "/" * 2
-                              + "www.googleapis.com/auth/analytics.readonly https:" + "/" * 2
-                              + "www.googleapis.com/auth/userinfo.email",
-                     "token_type": "Bearer", "id_token": id_token(email)})
-    if form.get("grant_type") == "refresh_token":
-        email = form.get("refresh_token", "")[3:]
-        if email in STATE["bad_refresh"]:
-            return Resp({"error": "invalid_grant", "error_description": "Token has been expired or revoked."}, 400)
-        return Resp({"access_token": new_access(email), "expires_in": 3599, "token_type": "Bearer"})
-    return Resp({"error": "unsupported_grant_type"}, 400)
+    """The robot's JWT: signed with the test key's private half, for the token address, asking for both scopes."""
+    if form.get("grant_type") != "urn:ietf:params:oauth:grant-type:jwt-bearer":
+        return Resp({"error": "unsupported_grant_type"}, 400)
+    head, claims, sig = form.get("assertion", "").split(".")
+    try:
+        KEY.public_key().verify(unb64(sig), f"{head}.{claims}".encode(), padding.PKCS1v15(), hashes.SHA256())
+    except Exception:  # noqa: BLE001 (any bad signature)
+        return Resp({"error": "invalid_grant", "error_description": "Invalid JWT Signature."}, 400)
+    c = json.loads(unb64(claims))
+    STATE["grants"].append({"head": json.loads(unb64(head)), **c})
+    if STATE["bad_key"]:
+        return Resp({"error": "invalid_grant", "error_description": "Invalid JWT Signature."}, 400)
+    if c["aud"] != "https:" + "/" * 2 + "oauth2.googleapis.com/token" or c["exp"] - c["iat"] > 3600:
+        return Resp({"error": "invalid_grant", "error_description": "Bad claims."}, 400)
+    return Resp({"access_token": new_access(c["iss"]), "expires_in": 3599, "token_type": "Bearer"})
 
 
 def sc_value(day):
@@ -204,9 +211,6 @@ def reply(url, payload, kw):
     if url.startswith("https:" + "/" * 2 + "oauth2.googleapis.com"):
         if path == "/token":
             return token(payload or {})
-        if path == "/revoke":
-            STATE["revoked"].append((payload or {}).get("token"))
-            return Resp({})
     email = who(kw)
     if not email:
         return Resp({"error": {"code": 401, "message": "Request had invalid authentication credentials."}}, 401)

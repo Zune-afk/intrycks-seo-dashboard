@@ -1,15 +1,14 @@
-"""Search Console and GA4: signing in, choosing a client's properties, the sums, the client's tabs and card, the
-daily update, the client PDF and client demos. Google is simulated by tests/fixtures_google.py, whose docstring gives
-the sample numbers; every right answer below is worked out by hand from them. Nothing reaches Google or DataForSEO.
+"""Search Console and GA4: the robot account's key, choosing each client's properties on the Google connections page,
+the sums, the client's tabs and card, the daily update, the client PDF and client demos. Google is simulated by
+tests/fixtures_google.py, whose docstring gives the sample numbers; every right answer below is worked out by hand from
+them. Nothing reaches Google or DataForSEO.
 """
+import json
 import os
 import sys
 import tempfile
-import threading
-import urllib.request
 from datetime import timedelta
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 TESTS = Path(__file__).resolve().parent
@@ -45,70 +44,49 @@ def raises(label, fn, part):
     raise AssertionError(f"{label}: expected an error with {part!r}")
 
 
-# ---- The sign-in file from Google Cloud
-raises("a file that isn't JSON", lambda: ga.save_client_file(b"not json"), "isn't the file from Google Cloud")
-raises("a Web application client is refused", lambda: ga.save_client_file(
-    b'{"web": {"client_id": "1.apps.googleusercontent.com", "client_secret": "x"}}'), "Desktop app")
-raises("a file with no client", lambda: ga.save_client_file(b'{"installed": {"client_id": "abc"}}'), "no Desktop app")
-same("nothing saved yet", ga.client_info(), None)
-raises("signing in needs the file", lambda: ga.sign_in(open_browser=lambda url: None), "sign-in file")
-ga.save_client_file(b'{"installed": {"client_id": "123-abc.apps.googleusercontent.com", "client_secret": "s3",'
-                    b' "auth_uri": "x", "redirect_uris": ["http:' + b'/' * 2 + b'localhost"]}}')
-same("the Desktop app client is kept", ga.client_info(),
-     {"client_id": "123-abc.apps.googleusercontent.com", "client_secret": "s3"})
+# ---- The robot's key file from Google Cloud
+raises("a file that isn't JSON", lambda: ga.save_robot_file(b"not json"), "isn't a key file")
+raises("the old sign-in (OAuth client) file is refused, with where the key is",
+       lambda: ga.save_robot_file(b'{"installed": {"client_id": "1.apps.googleusercontent.com"}}'), "Service accounts")
+raises("a file with no service account in it",
+       lambda: ga.save_robot_file(b'{"type": "authorized_user", "client_email": "a@b.com"}'), "no service account key")
+broken = json.loads(FG.ROBOT_FILE)
+broken["private_key"] = "-----BEGIN PRIVATE KEY-----\nnot a key\n-----END PRIVATE KEY-----\n"
+raises("a key that can't be read", lambda: ga.save_robot_file(json.dumps(broken)), "can't be read")
+same("nothing saved yet", (ga.robot(), ga.accounts()), (None, {}))
+raises("no key, no access", lambda: ga.access_token(), "Google connections page")
+same("the robot is added: its email, never its key", ga.save_robot_file(FG.ROBOT_FILE), FG.EMAIL)
+same("what the screens get", ga.robot(), {"email": FG.EMAIL, "project": "intrycks-test"})
+same("only the fields needed are kept", sorted(json.loads(ga.ROBOT_FILE.read_text(encoding="utf-8"))),
+     ["client_email", "client_id", "private_key", "private_key_id", "project_id", "type"])
 
-
-# ---- Signing in: the browser goes to Google, and Google sends it back to this computer with a code
-def browser(code=None, error=None, state=None):
-    seen = {}
-
-    def open_browser(url):
-        q = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
-        seen.update(q, host=urlsplit(url).netloc)
-        back = q["redirect_uri"] + "?" + (f"code={code}" if code else f"error={error}") + f"&state={state or q['state']}"
-        threading.Thread(target=lambda: urllib.request.urlopen(back, timeout=10).read(), daemon=True).start()
-    return open_browser, seen
-
-
-FG.STATE["codes"]["code-1"] = FG.EMAIL
-open_browser, seen = browser("code-1")
-same("signed in as the account Google names", ga.sign_in(open_browser=open_browser), FG.EMAIL)
-same("Google's own sign-in page, read-only scopes, offline, PKCE, a loopback address",
-     (seen["host"], seen["scope"].split(), seen["access_type"], seen["code_challenge_method"],
-      seen["redirect_uri"].startswith("http:" + "/" * 2 + "127.0.0.1:")),
-     ("accounts.google.com", ["openid", "email", ga.SEARCH_CONSOLE, ga.ANALYTICS], "offline", "S256", True))
-same("both allowed", ga.accounts()[FG.EMAIL], {"added": ga.accounts()[FG.EMAIL]["added"], "search_console": True,
-                                               "analytics": True})
-open_browser, _ = browser(error="access_denied")
-raises("cancelled on Google's page", lambda: ga.sign_in(open_browser=open_browser), "Sign-in was cancelled.")
-open_browser, _ = browser("code-1", state="someone-else")
-raises("an answer for another sign-in isn't used", lambda: ga.sign_in(open_browser=open_browser), "didn't match")
-FG.STATE["codes"]["code-2"] = FG.EMAIL2
-same("a second account", ga.sign_in(open_browser=browser("code-2")[0]), FG.EMAIL2)
-same("two accounts, no tokens in what the screens get", (sorted(ga.accounts()), "refresh_token" in str(ga.accounts())),
-     ([FG.EMAIL2, FG.EMAIL], False))
-
-# ---- Access tokens: reused until they run out, then refreshed
+# ---- Access tokens: the robot signs a note, Google checks it and answers with a token for an hour
 before = FG.STATE["refreshes"]
-ga.access_token(FG.EMAIL)
-same("a current token is reused", FG.STATE["refreshes"], before)
-ga.save_account(FG.EMAIL, {"expires": 0})
-ga.access_token(FG.EMAIL)
-same("an old one is refreshed", FG.STATE["refreshes"], before + 1)
-FG.STATE["bad_refresh"].add(FG.EMAIL2)
-ga.save_account(FG.EMAIL2, {"expires": 0})
-err = raises("a sign-in Google no longer accepts", lambda: ga.access_token(FG.EMAIL2), "Sign in again")
-same("and it says the account has to sign in again", err.expired, True)
-FG.STATE["bad_refresh"].clear()
-print("Google sign-in: OK")
+ga.access_token()
+grant = FG.STATE["grants"][-1]
+same("signed with the robot's key (checked by the simulated Google against the key's public half), read-only scopes, "
+     "for an hour", (grant["head"], grant["iss"], grant["scope"].split(), grant["exp"] - grant["iat"]),
+     ({"alg": "RS256", "typ": "JWT", "kid": "k1"}, FG.EMAIL, [ga.SEARCH_CONSOLE, ga.ANALYTICS], 3600))
+ga.access_token()
+same("a current token is reused", FG.STATE["refreshes"], before + 1)
+ga._TOKEN["expires"] = 0
+ga.access_token()
+same("an old one is asked for again", FG.STATE["refreshes"], before + 2)
+FG.STATE["bad_key"] = True
+ga._TOKEN.clear()
+err = raises("a key Google no longer accepts", lambda: ga.access_token(), "make a new one")
+same("and it says so", err.expired, True)
+FG.STATE["bad_key"] = False
+print("Google robot key: OK")
 
 # ---- The property lists
 sites = gsc.sites(FG.EMAIL)
 same("Search Console: unverified sites left out", [(s["site"], s["permission"]) for s in sites],
-     [(FG.SITE, "Full user"), (H + "/", "Owner")])
+     [(FG.SITE, "Full user"), (H + "/", "Owner"), ("https:" + "/" * 2 + "www.otherclient.com/", "Restricted user")])
 same("the Domain property is suggested first", gsc.suggest("www.clientdental.com", sites)["site"], FG.SITE)
 same("then the URL prefix", gsc.suggest("clientdental.com", sites[1:])["site"], H + "/")
 same("nothing for another site", gsc.suggest("nothere.com", sites), None)
+same("www and a URL prefix", gsc.suggest("otherclient.com", sites)["site"], "https:" + "/" * 2 + "www.otherclient.com/")
 props = ga4.properties(FG.EMAIL)
 same("GA4: every property across both pages of accounts", [p["property"] for p in props],
      ["properties/222", FG.PROPERTY, "properties/333"])
@@ -260,22 +238,24 @@ has("with the hidden share: 108 of 206 clicks", html_page, f"{108 / 206 * 100:.1
 # ---- Client demos get the numbers, never the sign-ins
 made = client_demo.make(pid)
 folder = Path(made["folder"])
-same("the demo copy", ((folder / "google_data" / f"{pid}.json").is_file(), (folder / "google_accounts.json").exists(),
-                       (folder / "google_client.json").exists()), (True, False, False))
+same("the demo copy has the numbers, never the robot's key",
+     ((folder / "google_data" / f"{pid}.json").is_file(), (folder / "google_robot.json").exists(),
+      ga.ROBOT_FILE.is_file()), (True, False, True))
 print("Google data kept, refreshed, printed and copied: OK")
 
-# ---- On the page
+# ---- The client's page
 other = rt.create_project("New Client", "newclient.com", [], "United States", "English", None, "desktop", 20,
+                          "Standard", keywords_required=False)
+third = rt.create_project("Other Client", "otherclient.com", [], "United States", "English", None, "desktop", 20,
                           "Standard", keywords_required=False)
 at = AppTest.from_file(APP, default_timeout=120)
 at.secrets["dataforseo"] = {"login": "a", "password": "b"}
 at.session_state["pj_open"] = pid
 at.run()
 assert not at.exception, [e.value for e in at.exception]
-has("the sidebar says Google is connected", " ".join(m.value for m in at.markdown), "through 2 Google accounts")
 labels = [t.label for t in at.tabs]
-same("the client's tabs", [l for l in labels if l in ("Rankings", "Search Console", "Analytics", "Trends", "Technical audit", "Site audit", "Competitors", "Settings")], ["Rankings", "Search Console", "Analytics", "Trends", "Technical audit",
-                                       "Site audit", "Competitors", "Settings"])
+TOP = ("Rankings", "Search Console", "Analytics", "Trends", "Technical audit", "Site audit", "Competitors", "Settings")
+same("the client's tabs", [l for l in labels if l in TOP], list(TOP))
 metrics = [(m.label, m.value) for m in at.metric]
 same("Search Console's numbers", metrics[:4],
      [("Clicks", "206"), ("Impressions", "4,120"), ("CTR", "5.0%"), ("Average position", "6.4")])
@@ -286,26 +266,49 @@ same("their changes", [m.delta for m in at.metric][:9], ["+56", "+1,120", "", "-
 card = " ".join(m.value for m in at.markdown if "pj-grid-google" in m.value)
 for part in ("Clicks", "206", "Organic sessions", "405", "Search Console", "GA4, organic"):
     has("the card's Google row", card, part)
-prefix = f"pj-{pid}-set-g"
-same("no lists until asked", at.button(key=f"{prefix}-glists").label, "Load my Search Console and GA4 properties")
-at.button(key=f"{prefix}-glists").click().run()
-same("the connected properties are chosen",
-     (at.selectbox(key=f"{prefix}-gsc").value, at.selectbox(key=f"{prefix}-ga4").value),
-     (f"{FG.EMAIL}|{FG.SITE}", f"{FG.EMAIL}|{FG.PROPERTY}"))
+has("Settings says which properties it reads", " ".join(c.value for c in at.caption),
+    "Search Console: clientdental.com (Domain property). GA4: Client Dental - GA4. Choose or change them on the Google "
+    "connections page.")
 at.session_state["pj_open"] = other
 at.run()
-o = f"pj-{other}-set-g"
-same("a new client gets the suggestions it matches: none for newclient.com",
-     (at.selectbox(key=f"{o}-gsc").value, at.selectbox(key=f"{o}-ga4").value), ("", ""))
-has("its Search Console tab explains how to connect", " ".join(m.value for m in at.markdown), "Connect Search Console")
-at.selectbox(key=f"{o}-gsc").set_value(f"{FG.EMAIL2}|https:" + "/" * 2 + "www.otherclient.com/")
-at.button(key=f"{o}-gsave").click().run()
-assert not at.exception, [e.value for e in at.exception]
-same("saved, then fetched", (cl.load()[other]["google"], bool(gd.load(other).get("gsc", {}).get("daily"))),
-     ({"gsc": {"site": "https:" + "/" * 2 + "www.otherclient.com/", "account": FG.EMAIL2}}, True))
-print("Search Console and GA4 on the page: OK")
+has("an unconnected client's Search Console tab explains how to connect", " ".join(m.value for m in at.markdown),
+    "Connect Search Console")
+print("Search Console and GA4 on the client's page: OK")
 
-# ---- Signing out cancels the sign-in at Google too
-ga.sign_out(FG.EMAIL2)
-same("signed out", (sorted(ga.accounts()), FG.STATE["revoked"][-1]), ([FG.EMAIL], f"rt-{FG.EMAIL2}"))
-print("Google sign-out: OK")
+# ---- The Google connections page
+at.switch_page("views/connections.py")
+at.run()
+assert not at.exception, [e.value for e in at.exception]
+same("the robot's email, to copy", [c.value for c in at.code], [FG.EMAIL])
+has("what the robot can see", " ".join(c.value for c in at.caption),
+    "The robot can see 3 Search Console properties and 3 GA4 properties.")
+same("each client's choices: the saved ones; the match for a client never set up; nothing for no match",
+     [(at.selectbox(key=f"gc-gsc-{p}").value, at.selectbox(key=f"gc-ga4-{p}").value) for p in (pid, other, third)],
+     [(FG.SITE, FG.PROPERTY), ("", ""), ("https:" + "/" * 2 + "www.otherclient.com/", "")])
+captions = " ".join(c.value for c in at.caption)
+has("a working client says so", captions, "Working: 206 clicks, 405 organic sessions in the last 30 days")
+has("a match not saved yet", captions, "Not saved yet")
+has("properties no saved client uses (unverified sites aren't listed at all)", captions,
+    "Not used by any client yet: " + H + "/ (URL prefix), https:" + "/" * 2 + "www.otherclient.com/ (URL prefix), "
+    "Old site (Client Dental), Agency site (Agency).")
+same("one change to save", at.button(key="gc_save").label, "Save connections (1)")
+at.button(key="gc_save").click().run()
+assert not at.exception, [e.value for e in at.exception]
+same("saved as the robot, then fetched",
+     (cl.load()[third]["google"], bool(gd.load(third).get("gsc", {}).get("daily"))),
+     ({"gsc": {"site": "https:" + "/" * 2 + "www.otherclient.com/", "account": FG.EMAIL}}, True))
+has("its numbers came through", " ".join(c.value for c in at.caption),
+    "Working: 206 clicks in the last 30 days")
+same("a client set to nothing keeps nothing", "google" in cl.load()[other], False)
+at.selectbox(key=f"gc-ga4-{pid}").set_value("").run()
+at.button(key="gc_save").click().run()
+same("taking GA4 off one client", cl.load()[pid]["google"], {"gsc": {"site": FG.SITE, "account": FG.EMAIL}})
+same("its card shows Search Console only", sorted(gd.card_numbers(cl.load()[pid], 30)), ["gsc"])
+FG.STATE["queries"].clear()
+at.button(key="gc_check").click().run()
+same("checking every connection asks Google again for both connected clients",
+     len([q for q in FG.STATE["queries"] if q["dimensions"] == ["date"]]), 2)
+ga.remove_robot()
+at.run()
+has("without the key, the page shows how to make the robot", " ".join(m.value for m in at.markdown), "Make the robot")
+print("Google connections page: OK")

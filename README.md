@@ -70,21 +70,26 @@ Every client on one screen, laid out like Ahrefs' dashboard. A client is a Rank 
 
 Each client can show its own Google Search Console and Google Analytics 4 numbers. It's free (Google doesn't charge, and no DataForSEO credit is used) and read-only: the dashboard can see Search Console and GA4, never change them.
 
-**Once, about 10 minutes: the sign-in file from Google Cloud.** Signed in with your intrycks.com Google account:
-1. Open console.cloud.google.com. In the project picker at the top, choose **New project**, name it Intrycks SEO, and **Create**.
-2. **APIs and services**, **Library**: search for and **Enable** each of **Google Search Console API**, **Google Analytics Data API** and **Google Analytics Admin API**.
-3. Open **Google Auth Platform** (search for it at the top) and press **Get started**. App name Intrycks SEO, your email as support email, **Next**. Audience: **Internal** when every Google account you'll sign in with is an intrycks.com address. If any is a Gmail or other address, choose **External**, finish, then under **Audience** press **Publish app**. Add your email as contact, agree, **Create**.
-4. **Clients**, **Create client**, Application type **Desktop app**, name it Intrycks SEO, **Create**. Press **Download JSON** straight away: Google shows the secret only once.
+**Once, about 15 minutes: the robot account.** The dashboard reads Search Console and GA4 as a "robot" (a Google Cloud service account): a Google account of its own that only reads what it's given. No sign-in screens, and nothing runs out. The **Google connections** page (under Clients) shows these steps too. Signed in to Google with your intrycks.com account:
+1. Open console.cloud.google.com and pick your Intrycks SEO project at the top (or make one: **New project**).
+2. **APIs and services**, **Library**: **Enable** **Google Search Console API**, **Google Analytics Data API** and **Google Analytics Admin API**. All three are free.
+3. **IAM and admin**, **Service accounts**, **Create service account**. Name it intrycks-seo, press **Create and continue**, then **Done**. It needs no roles.
+4. Click the robot, open **Keys**, **Add key**, **Create new key**, **JSON**, **Create**. A file downloads.
+5. In the dashboard, open **Google connections** and choose that file.
 
-**In the dashboard.** In the sidebar, under Google, press **Google accounts**, choose the file you downloaded, then press **Sign in with Google**. A browser tab opens on Google's sign-in page: choose the account that sees your clients' Search Console and GA4 and allow both boxes. Clients in another Google account? Press **Sign in with Google** again and choose that account. With External, Google first shows "Google hasn't verified this app": press **Advanced**, then go on to Intrycks SEO (it's your own app).
+If step 4 says key creation is disabled: Google switches it off on new Workspace accounts. At the top, pick your organisation (intrycks.com), open **IAM and admin**, **IAM**, **Grant access**, type your email and give yourself the role **Organization Policy Administrator**. Pick the project again, open **IAM and admin**, **Organization policies**, search for "service account key creation", open **Disable service account key creation**, **Manage policy**, choose **Override parent's policy**, set **Enforcement** to **Off** and **Set policy** (do the same for a second policy of that name if there is one). Then try step 4 again.
 
-**Connecting a client.** Open the client, **Settings** tab, **Google data**: press **Load my Search Console and GA4 properties**, check the two choices (the dashboard picks the ones matching the client's domain; a Search Console Domain property is picked first since it covers http, https, www and subdomains), and press **Save Google data**. The numbers load in a few seconds. A client not in the list adds your Google account in Search Console (**Settings**, **Users and permissions**, Restricted is enough) and in GA4 (**Admin**, **Property access management**, Viewer); then press **Reload the lists**.
+**Give the robot each client's properties.** The page shows the robot's email with a copy button. For each client:
+- Search Console: open the client's property, **Settings**, **Users and permissions**, **Add user**, paste the email, choose **Restricted**, **Add**. You need to be an Owner of the property.
+- GA4: **Admin**, **Property access management**, the **+** button, **Add users**, paste the email, choose **Viewer**, untick **Notify**, **Add**. You need the Administrator role on the property.
+
+**Choosing each client's properties.** The **Google connections** page lists every client in one table, with a Search Console dropdown and a GA4 dropdown on each row, holding every property the robot can see. The matches for each client's domain are picked for you (a Search Console Domain property first, since it covers http, https, www and subdomains). Check them, change any, and press **Save connections**: the numbers load straight away, and the **Status** column says "Working" with the client's clicks and sessions, or what went wrong. **Check every connection now** asks Google again for every client. Below the table, the properties no client uses yet are listed, so a missed one is easy to spot. Press **Reload the lists** after adding the robot to more properties. A client's **Settings** tab says which properties it reads.
 
 **What you see.** The client's card gets a second row: Search Console clicks, impressions and average position, GA4 organic sessions and organic key events, with the change over the period picked at the top. Two tabs:
 - **Search Console**: clicks, impressions, CTR and average position against the period before, clicks and impressions by day, then **Queries** (tick queries to check one in the SERP checker, add them to a keyword list, or track them for this client), **Pages**, **Opportunities** (close to page one, CTR below the site's usual, falling queries and pages, several pages for one query), **Brand** (brand, non-brand and searches Google doesn't list) and **Countries and devices**.
 - **Analytics**: organic search sessions, users, engagement rate, key events, revenue when the site records any, and organic's share of all sessions; organic sessions by day and every channel's sessions; organic **Landing pages**; **Search Console and GA4** (each page's Search Console clicks beside its Google organic sessions, for the same days); **Devices and countries**.
 
-The client's **Download PDF report** adds both. Client demos show the saved numbers, but never the Google sign-ins.
+The client's **Download PDF report** adds both. Client demos show the saved numbers, but never the robot's key.
 
 **Why the numbers are what they are.** Search Console runs 2 to 3 days behind on California time, so its period ends on its last whole day; GA4's ends yesterday in the property's time zone. Google leaves rare searches out of the query list, so the queries add up to less than the total; the tab says how much. Page totals and site totals are counted differently by Google, so they're never added together. Average position is weighted by impressions, as Google does. The dashboard keeps every day it fetches, so a client's history grows past Google's 16 months from the day it's connected. The numbers refresh when you open a client and they're from an earlier day, when you press **Refresh**, and in the daily update.
 
@@ -360,7 +365,8 @@ Every Live search lands here. Filter by type or search by keyword or domain, the
 - **Login not accepted**: check secrets.toml has the API login and API password from the API Access page, with quote marks around each.
 - **"DataForSEO had a temporary problem on their side"**: the dashboard already tried a second time by itself. Requests that fail this way aren't charged. Wait a minute and try again.
 - **The browser didn't open**: open a browser and type `localhost:8501` in the address bar.
-- **Google says "Access blocked: ... has not completed the Google verification process" (Error 403: access_denied)**: the Google sign-in is still in Testing. In Google Cloud, in the project whose sign-in file you added, open **Google Auth Platform**, **Audience**, and press **Make internal** (every account is an intrycks.com address) or **Publish app** (any other address). Wait a minute, then press **Sign in with Google** again. Don't add test users instead: in Testing, Google ends the sign-in every 7 days.
+- **Google connections says "The robot can't see this in Google"**: the robot's email isn't added to that client's Search Console or GA4 yet, or was removed. Add it (see Projects, Search Console and GA4), then press **Reload the lists**.
+- **"An API isn't switched on in Google Cloud"**: enable the API it names under **APIs and services**, **Library**, in the robot's project.
 - **Anything else**: copy the message from the black window or the red box in the dashboard and send it to Claude.
 
 ## Map library
@@ -375,7 +381,7 @@ Inter is stored in `static/fonts` with its SIL Open Font License, so the dashboa
 
 ## Sharing with your team
 
-Each teammate runs their own copy on their own computer, with their own history. To make one, double-click **make_team_copy.bat**. It puts **Intrycks SEO team copy.zip** on your desktop with the program only: no saved reports, clients, keyword lists, spending or API details. Send them the zip; its **READ ME FIRST** file has the steps (setup.bat, their API details in secrets.toml, make_shortcut.bat). Never send your own **secrets.toml** or your **saved_results** folder. For Search Console and GA4, give them the Google sign-in file (the JSON from Google Cloud): they add it under **Google accounts** and sign in with their own Google account. Your Google sign-ins (**google_accounts.json**) stay on your computer and are never in the zip.
+Each teammate runs their own copy on their own computer, with their own history. To make one, double-click **make_team_copy.bat**. It puts **Intrycks SEO team copy.zip** on your desktop with the program only: no saved reports, clients, keyword lists, spending or API details. Send them the zip; its **READ ME FIRST** file has the steps (setup.bat, their API details in secrets.toml, make_shortcut.bat). Never send your own **secrets.toml** or your **saved_results** folder. For Search Console and GA4, give them the robot's key file (the JSON from Google Cloud) only if they should read every client the robot can; they add it on **Google connections**. The key you added (**google_robot.json**) stays on your computer and is never in the zip.
 
 The dashboard only opens on the computer it runs on, and it has no login. Opening one copy from several computers would need hosting with a login in front of it.
 

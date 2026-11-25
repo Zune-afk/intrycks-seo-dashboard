@@ -1,14 +1,12 @@
-"""Screens for Search Console and GA4: the Google accounts in the sidebar, a client's Google data section in its
-Settings tab, the Search Console and Analytics tabs, and the Google numbers on the client card."""
+"""Screens for Search Console and GA4: the property lists for the Google connections page, a client's Google line in
+its Settings tab, the Search Console and Analytics tabs, and the Google numbers on the client card."""
 
-import html
 from datetime import date
 
 import altair as alt
 import pandas as pd
 import streamlit as st
 
-import clients as cl
 import core
 import ga4
 import google_auth as ga
@@ -61,13 +59,6 @@ def change_text(now, before, kind="int"):
     return None
 
 
-def accounts_note(conn):
-    """"as someone@agency.com", shown when more than one account is signed in, never in a client demo."""
-    if core.PRESENTER or len(ga.accounts()) < 2:
-        return ""
-    return f" as {conn.get('account')}"
-
-
 def day_chart(df, field, title, key, number_format=",.0f"):
     """One number by day: a line with a soft wash under it, a tooltip on each day."""
     if df.empty or df[field].isna().all():
@@ -83,175 +74,45 @@ def day_chart(df, field, title, key, number_format=",.0f"):
 
 
 # ---------------------------------------------------------------------------
-# Google accounts, in the sidebar
+# The properties the robot can see (for the Google connections page)
 # ---------------------------------------------------------------------------
 
-def take_client_file():
-    upload = st.session_state.get("g_client_file")
-    if upload is None:
-        return
-    try:
-        ga.save_client_file(upload.getvalue())
-        core.queue_toast("Sign-in file saved. Now press Sign in with Google.", ":material/check_circle:")
-    except ValueError as err:
-        core.queue_toast(str(err), ":material/error:")
-
-
-def sign_out(email):
-    ga.sign_out(email)
-    st.session_state.pop("g_lists", None)
-    core.queue_toast(f"{email} signed out here and at Google.", ":material/logout:")
-
-
-def forget_client_file():
-    ga.remove_client_file()
-    core.queue_toast("Sign-in file removed.", ":material/delete:")
-
-
-SETUP_STEPS = [
-    ("Google Cloud", "Signed in with your agency Google account, open console.cloud.google.com and create a project "
-                     "(top bar, project picker, New project)."),
-    ("Switch on the APIs", "APIs and services, Library: enable Google Search Console API, Google Analytics Data API "
-                           "and Google Analytics Admin API. All three are free."),
-    ("Sign-in screen", "Google Auth Platform, Get started: name it Intrycks SEO. Audience Internal when every account "
-                       "you'll use is an intrycks.com address; otherwise External, then Publish app under Audience."),
-    ("Make the client", "Google Auth Platform, Clients, Create client, type Desktop app. Download the JSON file "
-                        "straight away: Google shows the secret only once."),
-    ("Add it here", "Choose that file below, then Sign in with Google. Sign in again for each other Google account "
-                    "that holds clients."),
-]
-
-
-def sidebar_panel():
-    """The Google accounts signed in on this computer, with sign-in and sign-out."""
-    people = ga.accounts()
-    st.markdown('<p class="side-label">Google</p>', unsafe_allow_html=True)
-    note = ("Search Console and GA4: not connected yet." if not people else
-            f"Search Console and GA4 through {len(people)} Google account{'s' if len(people) != 1 else ''}.")
-    st.markdown(f'<p class="side-note">{html.escape(note)}</p>', unsafe_allow_html=True)
-    with st.popover("Google accounts", icon=":material/account_circle:", type="tertiary", key="side_google"):
-        st.markdown("**Google accounts**")
-        st.caption("Read-only: the dashboard can see Search Console and GA4, never change them. Free, no "
-                   "DataForSEO credit.")
-        for email, info in people.items():
-            a, b = st.columns([3, 1.3], vertical_alignment="center")
-            missing = [name for name, ok in (("Search Console", info["search_console"]),
-                                             ("GA4", info["analytics"])) if not ok]
-            a.markdown(f"{html.escape(email)}" + (f"<br><small>Not allowed: {', '.join(missing)}. Sign in again and "
-                                                  "tick every box.</small>" if missing else ""),
-                       unsafe_allow_html=True)
-            b.button("Sign out", key=f"g_out_{core.slug(email)}", on_click=sign_out, args=(email,), type="tertiary")
-        if not ga.client_info():
-            st.markdown("**First, the sign-in file from Google Cloud** (once, about 10 minutes):")
-            st.markdown('<div class="steps">' + "".join(
-                f'<div class="step"><b>{html.escape(a)}</b><span>{html.escape(b)}</span></div>' for a, b in SETUP_STEPS
-            ) + "</div>", unsafe_allow_html=True)
-            st.file_uploader("Sign-in file (JSON)", type=["json"], key="g_client_file", on_change=take_client_file)
-            return
-        if st.button("Sign in with Google", key="g_sign_in", icon=":material/login:", type="primary",
-                     width="stretch"):
-            with st.spinner("Waiting for you to sign in, in the browser tab that opened..."):
-                try:
-                    email = ga.sign_in()
-                    st.session_state.pop("g_lists", None)
-                    core.queue_toast(f"Signed in as {email}.", ":material/check_circle:")
-                except ga.GoogleError as err:
-                    core.queue_toast(str(err), ":material/error:")
-            st.rerun()
-        st.caption("A browser tab opens on Google's sign-in page. Choose the account that sees your clients' Search "
-                   "Console and GA4, and allow both. Add another account the same way.")
-        st.button("Remove the sign-in file", key="g_forget_file", on_click=forget_client_file, type="tertiary",
-                  icon=":material/delete:")
-
-
-# ---------------------------------------------------------------------------
-# A client's Google data, in its Settings tab
-# ---------------------------------------------------------------------------
-
-def load_lists():
-    out = {"sites": [], "properties": [], "problems": []}
-    for email, info in ga.accounts().items():
-        if info["search_console"]:
-            try:
-                out["sites"] += gsc.sites(email)
-            except ga.GoogleError as err:
-                out["problems"].append(f"Search Console for {email}: {err}")
-        if info["analytics"]:
-            try:
-                out["properties"] += ga4.properties(email)
-            except ga.GoogleError as err:
-                out["problems"].append(f"GA4 for {email}: {err}")
-    st.session_state.g_lists = out
-
-
-def option_key(option, field):
-    return f"{option['account']}|{option[field]}" if option else ""
-
-
-def save_connection(client, ctx):
-    lists = st.session_state.get("g_lists") or {}
-    sites = {option_key(o, "site"): o for o in lists.get("sites") or []}
-    props = {option_key(o, "property"): o for o in lists.get("properties") or []}
-    site = sites.get(st.session_state.get(f"{ctx}-gsc") or "")
-    prop = props.get(st.session_state.get(f"{ctx}-ga4") or "")
-    google = {}
-    if site:
-        google["gsc"] = {"site": site["site"], "account": site["account"]}
-    if prop:
-        google["ga4"] = {"property": prop["property"], "name": prop["name"], "account": prop["account"]}
-    updated = cl.update(client["id"], google=google or None)
-    if not google:
-        gd.forget(client["id"])
-        core.queue_toast("Google data disconnected for this client.", ":material/link_off:")
-        return
-    st.session_state[f"g-fetch-{client['id']}"] = updated
-
-
-def settings_section(client, ctx):
-    st.markdown("**Google data**")
-    st.caption("Search Console and GA4 for this client, shown in its Search Console and Analytics tabs and on its "
-               "card. Free, read-only.")
-    if not ga.accounts():
-        st.info("Sign in to Google first: in the sidebar, Google accounts.", icon=":material/account_circle:")
-        return
+def property_lists(force=False):
+    """{"robot", "sites", "properties", "problems"}: every Search Console and GA4 property the robot can read, asked
+    once per visit (Reload asks again)."""
     lists = st.session_state.get("g_lists")
-    if not lists:
-        if st.button("Load my Search Console and GA4 properties", key=f"{ctx}-glists", icon=":material/sync:"):
-            with st.spinner("Asking Google for the properties your accounts can see..."):
-                load_lists()
-            st.rerun()
-        return
-    for problem in lists["problems"]:
-        st.warning(problem, icon=":material/error:")
+    robot = ga.robot()
+    if lists and not force and robot and lists.get("robot") == robot["email"]:
+        return lists
+    out = {"robot": robot["email"] if robot else None, "sites": [], "properties": [], "problems": []}
+    if robot:
+        try:
+            out["sites"] = gsc.sites(robot["email"])
+        except ga.GoogleError as err:
+            out["problems"].append(f"Search Console: {err}")
+        try:
+            out["properties"] = ga4.properties(robot["email"])
+        except ga.GoogleError as err:
+            out["problems"].append(f"GA4: {err}")
+    st.session_state.g_lists = out
+    return out
+
+
+def connection_text(client):
     conn = gd.connection(client)
-    many = len(ga.accounts()) > 1
-    sites = {option_key(o, "site"): o for o in lists["sites"]}
-    props = {option_key(o, "property"): o for o in lists["properties"]}
-    have_site = option_key({**conn["gsc"]}, "site") if conn.get("gsc") else None
-    have_prop = option_key({**conn["ga4"]}, "property") if conn.get("ga4") else None
-    st.session_state.setdefault(f"{ctx}-gsc", have_site if have_site in sites else option_key(
-        gsc.suggest(client["domain"], lists["sites"]), "site"))
-    st.session_state.setdefault(f"{ctx}-ga4", have_prop if have_prop in props else option_key(
-        ga4.suggest(client, lists["properties"]), "property"))
-    a, b = st.columns(2)
-    a.selectbox("Search Console property", [""] + list(sites), key=f"{ctx}-gsc",
-                format_func=lambda k: "Not connected" if not k else gsc.label(sites[k]["site"])
-                + (f", {sites[k]['account']}" if many else ""),
-                help="A Domain property covers http, https, www and subdomains, so it's picked first when there is "
-                     "one.")
-    b.selectbox("GA4 property", [""] + list(props), key=f"{ctx}-ga4",
-                format_func=lambda k: "Not connected" if not k else ga4.label(props[k])
-                + (f", {props[k]['account']}" if many else ""))
-    c, d = st.columns([1, 1.2], vertical_alignment="center")
-    c.button("Save Google data", key=f"{ctx}-gsave", icon=":material/link:", on_click=save_connection,
-             args=(client, ctx))
-    d.button("Reload the lists", key=f"{ctx}-greload", type="tertiary", icon=":material/sync:",
-             on_click=lambda: st.session_state.pop("g_lists", None))
-    if not lists["sites"] and not lists["properties"]:
-        st.caption("Your Google accounts can't see any Search Console or GA4 property yet.")
-    st.caption("Not in the list? The client adds your Google account in Search Console (Settings, Users and "
-               "permissions, Restricted is enough) and in GA4 (Admin, Property access management, Viewer). Then "
-               "press Reload the lists.")
+    parts = []
+    if conn.get("gsc"):
+        parts.append("Search Console: " + gsc.label(conn["gsc"]["site"]))
+    if conn.get("ga4"):
+        parts.append("GA4: " + (conn["ga4"].get("name") or conn["ga4"]["property"]))
+    return ". ".join(parts) + "." if parts else "Not connected."
+
+
+def settings_note(client):
+    """The client's Settings tab: which properties it reads, and where to change them."""
+    st.markdown("**Google data**")
+    st.caption(connection_text(client) + " Choose or change them on the Google connections page.")
+    st.page_link("views/connections.py", label="Open Google connections", icon=":material/link:")
 
 
 # ---------------------------------------------------------------------------
@@ -259,17 +120,11 @@ def settings_section(client, ctx):
 # ---------------------------------------------------------------------------
 
 def ensure_fresh(client, days):
-    """Fetch the client's Google data when it's from an earlier day or a property was just chosen."""
-    just_saved = st.session_state.pop(f"g-fetch-{client['id']}", None)
-    if just_saved:
-        client = {**client, **just_saved}
-    if not (just_saved or gd.due(client, days)):
+    """Fetch the client's Google data when it's from an earlier day."""
+    if not gd.due(client, days):
         return
     with st.spinner("Getting the latest Search Console and GA4 numbers (free)..."):
-        problems = gd.refresh(client, days, force=bool(just_saved))
-    if just_saved:
-        core.queue_toast("Google data connected." if not problems else "Saved, but: " + problems[0],
-                         ":material/link:" if not problems else ":material/error:")
+        gd.refresh(client, days)
 
 
 def refresh_now(client, days):
@@ -279,14 +134,15 @@ def refresh_now(client, days):
 
 
 def not_connected(what, client):
-    steps = [("Sign in", "In the sidebar, Google accounts: add the sign-in file once, then Sign in with Google."),
-             ("Choose the property", f"This client's Settings tab, Google data: pick its {what} property and press "
-                                     "Save Google data.")]
     if core.PRESENTER:
         st.caption(f"No {what} data for this client.")
         return
-    ui.empty_state(f"Connect {what}", f"See {client['name']}'s own {what} numbers here, free.", steps,
-                   icon="link")
+    steps = [("Add the robot", "Google connections page: add the robot's key once, then add its email to the "
+                               f"client's {what} as a user."),
+             ("Choose the property", f"On the same page, pick {client['name']}'s {what} property and press Save "
+                                     "connections.")]
+    ui.empty_state(f"Connect {what}", f"See {client['name']}'s own {what} numbers here, free.", steps, icon="link")
+    st.page_link("views/connections.py", label="Open Google connections", icon=":material/link:")
 
 
 def refresh_bar(kept, client, days, ctx, what):
@@ -365,7 +221,7 @@ def gsc_tab(client, days, ctx):
         both = gsc.compare(daily, end, days)
         (start, stop), (pstart, pstop) = both["dates"]
         now, before = both["current"], both["previous"]
-        ui.card_title("Search Console", f"{gsc.label(conn['site'])}{accounts_note(conn)}. Google web search, "
+        ui.card_title("Search Console", f"{gsc.label(conn['site'])}. Google web search, "
                                         f"{span_text(start, stop)} compared with {span_text(pstart, pstop)} "
                                         "(California time).")
         refresh_bar(kept, client, days, ctx, "gsc")
@@ -567,7 +423,7 @@ def ga4_tab(client, days, ctx):
             return
         (start, stop), (pstart, pstop) = spans
         tz = kept.get("time_zone")
-        ui.card_title("Analytics (GA4)", f"{name}{accounts_note(conn)}. Organic search (Google, Bing and other search "
+        ui.card_title("Analytics (GA4)", f"{name}. Organic search (Google, Bing and other search "
                                          f"engines), {span_text(start, stop)} compared with "
                                          f"{span_text(pstart, pstop)}" + (f" ({tz} time)." if tz else "."))
         refresh_bar(kept, client, days, ctx, "ga4")

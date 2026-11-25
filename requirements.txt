@@ -9,3 +9,5 @@ altair>=5.0,<7
 vl-convert-python>=1.6,<2
 # Puts the map pictures together for the Local rank grid PDF (Streamlit installs it too)
 pillow>=10,<13
+# Signs the Google robot account's key for Search Console and GA4 (google_auth.py)
+cryptography>=42,<52
