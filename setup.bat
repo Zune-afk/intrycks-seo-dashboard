@@ -2,19 +2,25 @@
 title Intrycks SEO Dashboard setup
 cd /d "%~dp0"
 
-set "PY=py"
-where py >nul 2>nul || set "PY=python"
-
-%PY% --version >nul 2>nul
-if errorlevel 1 (
+call pick_python.bat
+if not defined PY (
   echo.
-  echo Python was not found on this computer.
-  echo Install it from python.org first, and tick "Add python.exe to PATH" on the first installer screen.
-  echo Then double-click setup.bat again.
+  echo The dashboard needs Python 3.13, the 64-bit kind, and this computer doesn't have it.
+  echo Newer Pythons like 3.14, and 32-bit ones, can't install some of its parts.
+  echo.
+  echo Pythons on this computer now:
+  py --list 2>nul || python --version 2>nul || echo   none found
+  echo.
+  echo 1. Open python.org, Downloads, Windows, and pick the newest Python 3.13 release.
+  echo 2. Download "Windows installer (64-bit)" and run it.
+  echo 3. On the first screen tick "Add python.exe to PATH", then press Install Now.
+  echo 4. Double-click setup.bat again. Other Pythons can stay installed.
   echo.
   pause
   exit /b 1
 )
+echo Using Python:
+%PY% --version
 
 echo Installing what the dashboard needs. The first time this takes a few minutes...
 echo.

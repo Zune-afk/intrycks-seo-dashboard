@@ -2069,13 +2069,17 @@ print("Local only: OK")
 
 EM_DASH = chr(0x2014)
 DOUBLE_SLASH = "/" * 2
-SKIP = {"static", ".git", "saved_results", "location_cache", "__pycache__", "demos"}  # static: third-party fonts and Leaflet
+sys.path.insert(0, str(ROOT / "tools"))
+import team_copy  # noqa: E402
+# Only the program's own files: static holds third-party fonts and Leaflet; the user's data files (client lists, Google
+# numbers, which hold web addresses) are left out, and secrets.toml and the Google robot's key are never opened, not
+# even by the tests. team_copy's lists are the data files the program never ships.
+SKIP = {"static", ".git", "__pycache__"} | team_copy.NEVER_FOLDERS
 problems = []
 for folder, subfolders, files in os.walk(ROOT):
     subfolders[:] = [d for d in subfolders if d not in SKIP]
     for name in files:
-        # secrets.toml is never opened, not even by the tests
-        if name == "secrets.toml" or Path(name).suffix not in (".py", ".md", ".toml", ".bat", ".txt", ".json"):
+        if name in team_copy.NEVER_FILES or Path(name).suffix not in (".py", ".md", ".toml", ".bat", ".txt", ".json"):
             continue
         path = Path(folder) / name
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):

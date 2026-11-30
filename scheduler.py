@@ -1,7 +1,7 @@
 """Switching the daily update on and off in Windows Task Scheduler, from the Projects page.
 
-The task runs daily_update.py once a day at the chosen time, with the same Python launcher as run.bat (pyw, so no
-window opens), while you're signed in to Windows. If the computer is off or asleep at that time, Windows runs it as
+The task runs daily_update.py once a day at the chosen time, with the windowless Python beside the one running the
+dashboard (pythonw, so no window opens and the packages are the same), while you're signed in to Windows. If the computer is off or asleep at that time, Windows runs it as
 soon as it can. Switching it on sends nothing to DataForSEO; the cost comes from each day's run.
 """
 
@@ -21,7 +21,10 @@ TASK_NS = "http:" + "/" * 2 + "schemas.microsoft.com/windows/2004/02/mit/task"
 
 
 def python_for_task():
-    return shutil.which("pyw") or shutil.which("py") or sys.executable
+    """The windowless Python beside the one running the dashboard (so the task has the same packages), else the
+    launcher."""
+    here = Path(sys.executable).with_name("pythonw.exe")
+    return str(here) if here.is_file() else (shutil.which("pyw") or shutil.which("py") or sys.executable)
 
 
 def task_xml(at="07:00", python=None, user=None):

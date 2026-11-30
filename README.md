@@ -21,7 +21,7 @@ Changes are made in this folder with Claude Code, and each one is saved in Git, 
 
 ## First-time setup (new computer)
 
-1. Install Python from python.org. On the first installer screen, tick **Add python.exe to PATH**, then click **Install Now**.
+1. Install **Python 3.13, 64-bit** from python.org (Downloads, Windows, the newest 3.13 release, **Windows installer (64-bit)**). On the first installer screen, tick **Add python.exe to PATH**, then click **Install Now**. Newer Pythons such as 3.14, and 32-bit ones, can't install some of the dashboard's parts (setup.bat stops with "Failed building wheel for pyarrow"); setup.bat, run.bat and make_shortcut.bat pick a 3.13, 3.12 or 3.11 64-bit Python by themselves when there are several.
 2. Extract the dashboard zip somewhere easy to find, like Documents.
 3. Open the **.streamlit** folder, open **secrets.toml** with Notepad, and paste your API login and API password from the API Access page at app.dataforseo.com. Keep the quote marks and save. The API password is not the password you sign in with.
 4. Double-click **setup.bat**, wait for "All set", then double-click **run.bat**.

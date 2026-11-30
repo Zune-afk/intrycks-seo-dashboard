@@ -34,7 +34,8 @@ This copy has no saved reports, clients or API details in it. Everything you sea
 computer only, in your own history.
 
 1. Unzip this folder somewhere that stays put, like Documents.
-2. Install Python from python.org if you don't have it (tick "Add python.exe to PATH" on the first screen).
+2. Install Python 3.13 from python.org: Downloads, Windows, the newest 3.13 release, "Windows installer
+   (64-bit)". Tick "Add python.exe to PATH" on the first screen. Not 3.14 or newer: some parts won't install.
 3. Double-click setup.bat and wait for "All set".
 4. Open the .streamlit folder, open secrets.toml with Notepad, paste the API login and API password
    you were given (keep the quote marks) and save.

@@ -214,7 +214,10 @@ class Splash:
 def make_shortcuts(name="Intrycks SEO", demo=None):
     """The Intrycks SEO shortcut on the desktop and in the Start menu, opening this app without a console window.
     With demo (a client demo's folder): that demo's shortcut, on the desktop only."""
-    python = shutil.which("pyw") or str(Path(sys.executable).with_name("pythonw.exe"))
+    # The windowless Python beside the one running this (the one make_shortcut.bat picked), not whichever Python
+    # the pyw launcher finds first, which may be one the dashboard's parts aren't installed in
+    here = Path(sys.executable).with_name("pythonw.exe")
+    python = str(here) if here.is_file() else (shutil.which("pyw") or str(here))
 
     def quoted(value):
         return "'" + str(value).replace("'", "''") + "'"
