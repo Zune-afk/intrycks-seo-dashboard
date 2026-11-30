@@ -6,7 +6,8 @@ call pick_python.bat
 if not defined PY (
   echo.
   echo The dashboard needs Python 3.13, the 64-bit kind, and this computer doesn't have it.
-  echo Newer Pythons like 3.14, and 32-bit ones, can't install some of its parts.
+  echo Newer Pythons like 3.14, 32-bit ones and ARM64 ones can't install some of its parts.
+  echo On a laptop with an ARM processor such as Snapdragon, still choose the 64-bit installer, not ARM64.
   echo.
   echo Pythons on this computer now:
   py --list 2>nul || python --version 2>nul || echo   none found
