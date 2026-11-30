@@ -1,9 +1,10 @@
-"""Makes a copy of the dashboard for a teammate: the program only, as a zip on your desktop.
+"""Makes a copy of the dashboard for a teammate, as a zip on your desktop: the program and your API details.
 
-Left out: your saved reports, clients, keyword lists, history, spending log, client demos, the Google robot key and
-Search Console and GA4 numbers, and your API details
-(secrets.toml). The copy has an empty secrets.toml for the teammate's own details, so everything they search is
-saved on their own computer, in their own history.
+In it: the program, and your secrets.toml (the DataForSEO and Teamwork API details) copied as it is, so the copy works
+straight away (the user's choice, November 2026; the file is copied byte for byte and never read here). Left out:
+your saved reports, clients, keyword lists, history, spending log, client demos, the Google robot key and Search
+Console and GA4 numbers, so everything a teammate searches is saved on their own computer, in their own history.
+Without a secrets.toml, the copy gets an empty one with paste lines.
 
     py tools/team_copy.py        (or double-click make_team_copy.bat)
 """
@@ -17,7 +18,8 @@ from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent.parent
 NAME = "Intrycks SEO team copy"
-# Never in a copy, whatever else is true: the same names .gitignore keeps out of Git, plus client demos
+# Never copied as program files: the same names .gitignore keeps out of Git, plus client demos. secrets.toml is added
+# on its own by build()
 NEVER_FOLDERS = {".git", "__pycache__", "saved_results", "location_cache", "demos", "google_data"}
 NEVER_FILES = {"secrets.toml", "keyword_lists.json", "rank_projects.json", "client_history.json",
                "daily_update_log.json", "brand_terms.json", "app_state.json", "spend_log.jsonl",
@@ -30,16 +32,14 @@ password = "paste your API password here"
 """
 READ_ME = """Intrycks SEO dashboard: setting up your own copy
 
-This copy has no saved reports, clients or API details in it. Everything you search is saved on your
-computer only, in your own history.
+This copy has the API details in it, but no saved reports or clients. Everything you search is saved
+on your computer only, in your own history. Keep this zip private: it holds the API password.
 
 1. Unzip this folder somewhere that stays put, like Documents.
 2. Install Python 3.13 from python.org: Downloads, Windows, the newest 3.13 release, "Windows installer
    (64-bit)". Tick "Add python.exe to PATH" on the first screen. Not 3.14 or newer: some parts won't install.
 3. Double-click setup.bat and wait for "All set".
-4. Open the .streamlit folder, open secrets.toml with Notepad, paste the API login and API password
-   you were given (keep the quote marks) and save.
-5. Double-click make_shortcut.bat. Then open Intrycks SEO from your desktop.
+4. Double-click make_shortcut.bat. Then open Intrycks SEO from your desktop.
 
 The dashboard opens in Sandbox, which is free sample data. Live searches use the DataForSEO credit.
 
@@ -78,19 +78,27 @@ def desktop():
     return Path.home() / "Desktop"
 
 
-def build(target=None):
-    """Write the zip. Returns its path and how many program files are in it."""
+SECRETS = APP_DIR / ".streamlit" / "secrets.toml"
+
+
+def build(target=None, secrets=SECRETS):
+    """Write the zip. Returns its path and how many program files are in it. secrets: the API details file copied
+    into it as it is (byte for byte, never read here), or the empty template when there's none."""
     target = Path(target) if target else desktop() / f"{NAME}.zip"
     target.parent.mkdir(parents=True, exist_ok=True)
     names = tracked_files()
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zf:
         for name in names:
             zf.write(APP_DIR / name, f"{NAME}/{name}")
-        zf.writestr(f"{NAME}/.streamlit/secrets.toml", SECRETS_TEMPLATE)
+        if secrets and Path(secrets).is_file():
+            zf.write(secrets, f"{NAME}/.streamlit/secrets.toml")
+        else:
+            zf.writestr(f"{NAME}/.streamlit/secrets.toml", SECRETS_TEMPLATE)
         zf.writestr(f"{NAME}/READ ME FIRST.txt", READ_ME.replace("\n", "\r\n"))
     return target, len(names)
 
 
 if __name__ == "__main__":
     where, count = build(sys.argv[1] if len(sys.argv) > 1 else None)
-    print(f"Made {where} with {count} program files. No saved reports, clients or API details are in it.")
+    print(f"Made {where} with {count} program files and your API details. No saved reports or clients are in it. "
+          "Keep it private: it holds the API password.")

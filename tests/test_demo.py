@@ -200,18 +200,26 @@ core.PRESENTER = False
 same("outside a demo they stay", list(ui.without_costs(pd.DataFrame([{"Date": 1, "Cost": 2}]))), ["Date", "Cost"])
 print("Client demo mode: OK")
 
-# ---- The team copy: the program, never your data or API details
+# ---- The team copy: the program and the API details, never your data
 names = team_copy.tracked_files()
 for needed in ("app.py", "core.py", "run.bat", "setup.bat", "requirements.txt", "views/projects.py"):
     has("the program is in the team copy", names, needed)
 leaks = [n for n in names if set(Path(n).parts[:-1]) & team_copy.NEVER_FOLDERS or Path(n).name in team_copy.NEVER_FILES]
 same("no saved reports, clients, lists, history, spending, demos or secrets", leaks, [])
-zip_path, count = team_copy.build(Path(tempfile.mkdtemp(prefix="intrycks-team-")) / "copy.zip")
+# A stand-in API details file: the real secrets.toml is never read by the tests
+spare = Path(tempfile.mkdtemp(prefix="intrycks-team-"))
+fake = spare / "secrets.toml"
+fake.write_bytes(b'[dataforseo]' + bytes([13, 10]) + b'login = "team-login"' + bytes([13, 10]))
+zip_path, count = team_copy.build(spare / "copy.zip", secrets=fake)
 with zipfile.ZipFile(zip_path) as zf:
     inside = zf.namelist()
-    template = zf.read(f"{team_copy.NAME}/.streamlit/secrets.toml").decode("utf-8")
+    copied = zf.read(f"{team_copy.NAME}/.streamlit/secrets.toml")
 same("every program file plus secrets.toml and READ ME FIRST", len(inside), count + 2)
-same("secrets.toml there is the empty template, with paste lines",
+same("the API details are copied as they are", copied, fake.read_bytes())
+zip_path, _ = team_copy.build(spare / "empty.zip", secrets=spare / "none.toml")
+with zipfile.ZipFile(zip_path) as zf:
+    template = zf.read(f"{team_copy.NAME}/.streamlit/secrets.toml").decode("utf-8")
+same("without API details, the empty template with paste lines",
      (template == team_copy.SECRETS_TEMPLATE, template.count('"paste ')), (True, 2))
 same("nothing from a data folder is in the zip",
      [n for n in inside if set(Path(n).parts) & {"saved_results", "location_cache", "demos", ".git"}], [])
