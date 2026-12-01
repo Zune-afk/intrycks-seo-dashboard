@@ -40,7 +40,6 @@ on your computer only, in your own history. Keep this zip private: it holds the 
    (64-bit)". Tick "Add python.exe to PATH" on the first screen. Not 3.14 or newer: some parts won't install.
 3. Double-click setup.bat and wait for "All set".
 4. Double-click make_shortcut.bat. Then open Intrycks SEO from your desktop.
-5. Open QUICK_GUIDE.md (in Notepad is fine) for a short guide to every page.
 
 The dashboard opens in Sandbox, which is free sample data. Live searches use the DataForSEO credit.
 
