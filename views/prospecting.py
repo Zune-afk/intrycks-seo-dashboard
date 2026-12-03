@@ -1,5 +1,6 @@
-"""Prospecting: find businesses with their own website for the sales team (step 1 of the plan: a Google Maps
-search by category and place, or a CSV of domains)."""
+"""Prospecting: find businesses with their own website for the sales team (step 1: a Google Maps search by category
+and place, or a CSV of domains), then each site's monthly traffic and a lead range (step 2: 5 domains first, the
+cost shown and approved before every paid request)."""
 
 import pandas as pd
 import streamlit as st
@@ -92,4 +93,107 @@ if plist:
                                             help="Listings on Google Maps that share this website")})
             st.download_button("Download CSV", core.csv_bytes(df), file_name=f"{core.slug(plist['label'])}.csv",
                                mime="text/csv", key="pr_dl", on_click="ignore", icon=":material/download:")
-            st.caption("Next: each site's traffic and a lead estimate (step 2, coming next).")
+
+
+# Step 2: traffic and leads ------------------------------------------------------------------------
+
+
+def traffic_now(rows):
+    """The traffic known for these domains: kept for 30 days on Live, this visit's samples in Sandbox."""
+    domains = [r["Domain"] for r in rows]
+    if core.is_live():
+        return pr.known_traffic(domains, core.market()["loc_code"])
+    kept = st.session_state.get("pr_sb_traffic") or {}
+    return {d: kept[d] for d in domains if d in kept}
+
+
+def ask(domains):
+    st.session_state.pop("error_pr2", None)
+    st.session_state.pr_confirm = {"domains": domains, "cost": pr.traffic_estimate(len(domains)),
+                                   "country": core.market()["country"]}
+
+
+def cancel():
+    st.session_state.pop("pr_confirm", None)
+
+
+def run_check():
+    c = st.session_state.pop("pr_confirm", None)
+    if not c:
+        return
+    m = core.market()
+    try:
+        with st.spinner(f"Getting the traffic for {len(c['domains'])} sites..."):
+            if core.is_live():
+                found, cost = pr.check_traffic(c["domains"], m)
+                st.session_state.spent = st.session_state.get("spent", 0.0) + cost
+                st.session_state.pop("balance", None)
+                core.queue_toast(f"Traffic for {len(found)} sites. Cost ${cost:.4f}.", ":material/check_circle:")
+            else:
+                st.session_state.setdefault("pr_sb_traffic", {}).update(pr.sample_traffic(c["domains"], m))
+                core.queue_toast("Sandbox traffic loaded (made-up numbers).", ":material/science:")
+    except core.DataForSEOError as err:
+        st.session_state.error_pr2 = str(err)
+
+
+if plist and plist["rows"]:
+    rows = plist["rows"]
+    traffic = traffic_now(rows)
+    todo = [r["Domain"] for r in rows if r["Domain"] not in traffic]
+    live = core.is_live()
+    with ui.card("pr-traffic"):
+        ui.card_title("2. Traffic and leads", "Each site's estimated monthly visits from Google search, and the "
+                                              "leads those visits might bring.")
+        st.caption(f"{len(rows) - len(todo)} of {len(rows)} sites checked"
+                   + (f" (kept for {pr.KEEP_DAYS} days, so they aren't paid for again)." if live else "."))
+        confirm = st.session_state.get("pr_confirm")
+        if confirm and not live:
+            run_check()
+            st.rerun()
+        if confirm:
+            st.markdown(f"<div class='estimate'>About to check the traffic of {len(confirm['domains'])} sites in "
+                        f"{confirm['country']}: one request to DataForSEO, at most "
+                        f"${confirm['cost']:.4f}. Sites DataForSEO has no data for cost less.</div>",
+                        unsafe_allow_html=True)
+            a, b = st.columns([1.3, 3], vertical_alignment="center")
+            a.button(f"Yes, spend ${confirm['cost']:.4f}", key="pr_yes", type="primary", icon=":material/check:",
+                     on_click=run_check)
+            b.button("Cancel", key="pr_no", type="tertiary", on_click=cancel)
+        elif todo:
+            first = len(todo) == len(rows) and len(todo) > pr.TEST_SIZE
+            batch = todo[:pr.TEST_SIZE] if first else todo[:pr.MAX_DOMAINS]
+            cost = pr.traffic_estimate(len(batch))
+            label = (f"Check {len(batch)} first" if first else f"Check {'the other ' if len(todo) < len(rows) else ''}"
+                     f"{len(batch)}")
+            st.markdown("<div class='estimate'>" + (
+                f"Live: about ${cost:.4f} for {len(batch)} sites. You'll be asked before anything is sent."
+                + (f" Trying {pr.TEST_SIZE} first, so you can see the numbers before checking the rest." if first
+                   else "") if live else "Sandbox: free made-up traffic numbers.") + "</div>",
+                unsafe_allow_html=True)
+            st.button(label, key="pr_check", icon=":material/query_stats:", on_click=ask, args=(batch,))
+        ui.show_error("pr2")
+        if traffic:
+            a, b, _ = st.columns([1, 1, 2])
+            a.number_input("Leads from visits (%)", min_value=0.1, max_value=100.0, step=0.1, format="%.1f",
+                           key="pr_rate", value=pr.LEAD_RATE,
+                           help="The share of monthly visits that become a lead. The range shown is 60% to 100% of "
+                                "that number.")
+            b.number_input("Minimum monthly traffic", min_value=0, step=100, key="pr_min", value=pr.MIN_TRAFFIC)
+            rate = float(st.session_state.get("pr_rate") or pr.LEAD_RATE)
+            lines, unchecked, no_data = pr.table(rows, traffic, rate, int(st.session_state.get("pr_min") or 0))
+            notes = [f"{len(lines)} site{'s' if len(lines) != 1 else ''} with at least "
+                     f"{core.fmt_int(st.session_state.get('pr_min') or 0)} visits a month, highest first."]
+            if no_data:
+                notes.append(f"{no_data} DataForSEO has no traffic data for (usually very small sites).")
+            if unchecked:
+                notes.append(f"{unchecked} not checked yet.")
+            notes.append(f"Leads a month: visits x {rate:g}%, shown from 60% to 100% of that. A rough guide only.")
+            st.caption(" ".join(notes))
+            if lines:
+                df = pd.DataFrame(lines)
+                st.dataframe(df.drop(columns=["Leads low", "Leads high"]), key="pr_traffic_table", hide_index=True,
+                             width="stretch", height=ui.table_height(len(df), 520),
+                             column_config={"Monthly traffic": st.column_config.NumberColumn(format="localized")})
+                st.download_button("Download CSV", core.csv_bytes(df), key="pr_dl2", on_click="ignore",
+                                   file_name=f"{core.slug(plist['label'])}-traffic.csv", mime="text/csv",
+                                   icon=":material/download:")

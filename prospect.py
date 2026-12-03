@@ -12,7 +12,8 @@ Step 1, finding the businesses:
 import csv
 import functools
 import io
-from datetime import datetime
+import json
+from datetime import datetime, timedelta
 
 import core
 
@@ -156,3 +157,126 @@ def render_saved(record, ctx, how=None):
         st.dataframe(df, key=f"{ctx}-{record['key']}-prospects", hide_index=True, width="stretch",
                      height=ui.table_height(len(df), 520))
         ui.download(df, record, ctx, record.get("label") or "prospects")
+
+
+# ---------------------------------------------------------------------------
+# Step 2: each site's monthly organic traffic, and the leads it might bring
+# ---------------------------------------------------------------------------
+
+PATH_TRAFFIC = "/v3/dataforseo_labs/google/bulk_traffic_estimation/live"
+TEST_SIZE = 5               # the first check covers this many domains, before the rest
+LEAD_RATE = 2.5             # percent of monthly visits that become a lead (editable on the page)
+LOW_SHARE = 0.6             # the lead range runs from 60% to 100% of traffic x rate
+MIN_TRAFFIC = 1000          # the table's default minimum monthly traffic
+TRAFFIC_FILE = core.DATA_DIR / "prospect_traffic.json"  # traffic by country and domain, kept 30 days (not in Git)
+
+
+def traffic_estimate(count):
+    """What checking this many domains costs: one bulk request (DataForSEO Labs: per request plus per domain)."""
+    return core.labs_estimate(count) if count else 0.0
+
+
+def load_traffic():
+    try:
+        data = json.loads(TRAFFIC_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def traffic_key(domain, loc_code):
+    return f"{loc_code}|{core.clean_domain(domain)}"
+
+
+def known_traffic(domains, loc_code, kept=None, now=None):
+    """{domain: {"traffic", "keywords", "checked"}} for domains checked in this country in the last 30 days.
+    traffic None: DataForSEO has no data for the site."""
+    kept = load_traffic() if kept is None else kept
+    now = now or datetime.now()
+    out = {}
+    for d in domains:
+        entry = kept.get(traffic_key(d, loc_code))
+        if entry and now - datetime.fromisoformat(entry["checked"]) < timedelta(days=KEEP_DAYS):
+            out[d] = entry
+    return out
+
+
+def traffic_payload(domains, m):
+    return [{"targets": list(domains), "location_code": m["loc_code"], "language_code": m["lang_code"]}]
+
+
+def traffic_from(result, domains, now=None):
+    """{domain: {"traffic", "keywords", "checked"}} from a bulk reply; a domain DataForSEO didn't return gets
+    traffic None (no data), so it isn't asked for again within 30 days."""
+    stamp = (now or datetime.now()).isoformat(timespec="seconds")
+    items = ((result or [{}])[0] or {}).get("items") or []
+    got = {core.clean_domain(i.get("target")): i for i in items if i and i.get("target")}
+    out = {}
+    for d in domains:
+        organic = ((got.get(d) or {}).get("metrics") or {}).get("organic") or {}
+        etv = organic.get("etv")
+        out[d] = {"traffic": int(float(etv) + 0.5) if etv is not None else None,
+                  "keywords": organic.get("count"), "checked": stamp}
+    return out
+
+
+def check_traffic(domains, m):
+    """Ask DataForSEO for these domains' traffic (one bulk request) and keep it. Live only: the caller has shown
+    the cost and had it approved. Returns (found, cost)."""
+    estimate = traffic_estimate(len(domains))
+    core.require_funds(estimate)
+    out = core.call_api(PATH_TRAFFIC, traffic_payload(domains, m), host=core.LIVE_HOST)
+    found = traffic_from(out["result"], domains)
+    kept = load_traffic()
+    kept.update({traffic_key(d, m["loc_code"]): v for d, v in found.items()})
+    TRAFFIC_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temp = TRAFFIC_FILE.with_suffix(".tmp")
+    temp.write_text(json.dumps(kept), encoding="utf-8")
+    temp.replace(TRAFFIC_FILE)
+    return found, out["cost"]
+
+
+def sample_traffic(domains, m):
+    """Sandbox: DataForSEO's free sample reply, kept for this visit only."""
+    out = core.call_api(PATH_TRAFFIC, traffic_payload(domains, m), host=core.SANDBOX_HOST)
+    return traffic_from(out["result"], domains)
+
+
+def whole(value):
+    return int(value + 0.5)
+
+
+def leads(traffic, rate=LEAD_RATE):
+    """(low, high) leads a month: traffic x rate%, and 60% of that. 1,000 visits at 2.5%: 15 to 25."""
+    if traffic is None:
+        return None, None
+    high = traffic * rate / 100
+    return whole(high * LOW_SHARE), whole(high)
+
+
+def lead_text(low, high):
+    if low is None:
+        return ""
+    return f"{low:,}" if low == high else f"{low:,} to {high:,}"
+
+
+def table(rows, traffic, rate=LEAD_RATE, minimum=MIN_TRAFFIC):
+    """(lines, unchecked, no_data): the prospects with traffic of at least `minimum`, highest first, with their
+    lead range; how many aren't checked yet; how many DataForSEO has no data for."""
+    lines, unchecked, no_data = [], 0, 0
+    for r in rows:
+        t = traffic.get(r["Domain"])
+        if t is None:
+            unchecked += 1
+            continue
+        if t["traffic"] is None:
+            no_data += 1
+            continue
+        if t["traffic"] < minimum:
+            continue
+        low, high = leads(t["traffic"], rate)
+        lines.append({"Name": r["Name"], "Domain": r["Domain"], "Phone": r["Phone"],
+                      "Monthly traffic": t["traffic"], "Leads a month": lead_text(low, high),
+                      "Leads low": low, "Leads high": high})
+    lines.sort(key=lambda x: (-x["Monthly traffic"], x["Domain"]))
+    return lines, unchecked, no_data

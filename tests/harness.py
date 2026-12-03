@@ -185,6 +185,8 @@ def route(url, payload, kw=None):
     if "backlinks/summary" in path: return Resp(FA.BL_SUMMARY)
     if "backlinks/bulk_ranks" in path: return Resp(FP.ranks(payload[0]["targets"]))
     if "backlinks/bulk_referring_domains" in path: return Resp(FP.refdomains(payload[0]["targets"]))
+    if "bulk_traffic_estimation" in path and any(t in FPR.TRAFFIC or t == "oakhilldental.com" for t in payload[0]["targets"]):
+        return Resp(FPR.traffic(payload[0]))  # Prospecting
     if "bulk_traffic_estimation" in path: return Resp(FP.traffic(payload[0]["targets"]))
     raise AssertionError("unexpected " + path)
 

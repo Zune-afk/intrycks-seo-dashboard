@@ -96,3 +96,60 @@ same("after 30 days it's asked for again", len(FPR.CALLS) - sent, 2)
 at.segmented_control(key="pr_source").set_value("Upload a CSV").run(); ok(at, "csv mode")
 has("free", " ".join(m.value for m in at.markdown), "Free: the file is read on your computer.")
 print("Prospecting on the page: OK")
+
+# ---- Step 2: traffic and leads, by hand from fixtures_prospect.TRAFFIC
+def leads_table(at):
+    return next(d.value for d in at.dataframe if "Leads a month" in d.value.columns)
+
+
+same("1,000 visits at 2.5%: 15 to 25 leads", (pr.leads(1000), pr.lead_text(*pr.leads(1000))), ((15, 25), "15 to 25"))
+same("2,500 visits: 62.5 rounds to 63, 60% of it 37.5 to 38", pr.leads(2500), (38, 63))
+same("a check of 5 sites: $0.012 a request plus $0.00012 a site", round(pr.traffic_estimate(5), 6), 0.0126)
+EIGHT = ["brightsmile.com", "austinfamilydentistry.com", "oakhilldental.com", "d4.com", "d5.com", "d6.com", "d7.com",
+         "d8.com"]
+at.session_state["pr_list"] = pr.prospect_list([{"Name": d.split(".")[0], "Domain": d, "Phone": "", "Address": "",
+                                                 "Category": "", "Rating": None, "Reviews": None, "Branches": 1}
+                                                for d in EIGHT], pr.empty_skips(), "csv", "Prospects: eight.csv")
+at.run(); ok(at, "eight")
+same("five first", at.button(key="pr_check").label, "Check 5 first")
+has("its cost, and that it will ask", " ".join(m.value for m in at.markdown),
+    "Live: about $0.0126 for 5 sites. You'll be asked before anything is sent.")
+sent = len(FPR.TRAFFIC_CALLS)
+at.button(key="pr_check").click().run(); ok(at, "ask")
+same("nothing sent before saying yes", len(FPR.TRAFFIC_CALLS) - sent, 0)
+same("the question", at.button(key="pr_yes").label, "Yes, spend $0.0126")
+at.button(key="pr_no").click().run(); ok(at, "cancel")
+same("cancel sends nothing", (len(FPR.TRAFFIC_CALLS) - sent, at.button(key="pr_check").label), (0, "Check 5 first"))
+at.button(key="pr_check").click().run()
+at.button(key="pr_yes").click().run(); ok(at, "yes")
+same("one request: the first 5 sites, in the country picked", FPR.TRAFFIC_CALLS[-1],
+     {"targets": EIGHT[:5], "location_code": 2840, "language_code": "en"})
+table = leads_table(at)
+same("at least 1,000 visits, highest first: 12,000 (180 to 300), 4,200 (63 to 105), 1,000 (15 to 25); 950 is under",
+     list(zip(table["Domain"], table["Monthly traffic"], table["Leads a month"])),
+     [("d5.com", 12000, "180 to 300"), ("brightsmile.com", 4200, "63 to 105"), ("d4.com", 1000, "15 to 25")])
+has("and what's not in it", " ".join(c.value for c in at.caption),
+    "3 sites with at least 1,000 visits a month, highest first. 1 DataForSEO has no traffic data for (usually very "
+    "small sites). 3 not checked yet.")
+same("then the other 3", at.button(key="pr_check").label, "Check the other 3")
+at.button(key="pr_check").click().run()
+same("their cost", at.button(key="pr_yes").label, "Yes, spend $0.0124")
+at.button(key="pr_yes").click().run(); ok(at, "rest")
+same("only the 3 not checked yet are sent", FPR.TRAFFIC_CALLS[-1]["targets"], ["d6.com", "d7.com", "d8.com"])
+table = leads_table(at)
+same("all of them now: 2,500 (38 to 63) and 1,500 (23 to 38) join",
+     list(zip(table["Domain"], table["Leads a month"])),
+     [("d5.com", "180 to 300"), ("brightsmile.com", "63 to 105"), ("d7.com", "38 to 63"), ("d8.com", "23 to 38"),
+      ("d4.com", "15 to 25")])
+at.number_input(key="pr_rate").set_value(5.0).run()
+at.number_input(key="pr_min").set_value(500).run(); ok(at, "rate")
+table = leads_table(at)
+same("at 5% and 500 visits: 1,000 gives 30 to 50, and 950 (28.5 to 47.5, so 29 to 48) is in",
+     list(zip(table["Domain"], table["Leads a month"]))[-2:], [("d4.com", "30 to 50"), ("austinfamilydentistry.com", "29 to 48")])
+same("nothing left to check", [b.key for b in at.button if b.key == "pr_check"], [])
+kept = pr.known_traffic(EIGHT, 2840)
+same("kept for 30 days, no data included", (len(kept), kept["oakhilldental.com"]["traffic"]), (8, None))
+same("a month later they're asked for again",
+     len(pr.known_traffic(EIGHT, 2840, now=datetime.now() + timedelta(days=31))), 0)
+same("another country is its own", pr.known_traffic(EIGHT, 2826), {})
+print("Prospecting traffic and leads: OK")

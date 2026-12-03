@@ -34,3 +34,18 @@ ITEMS = [listing("Bright Smile Dental", "brightsmile.com", "+1 512-555-0101", 4.
 def maps(task):
     CALLS.append(task)
     return ok([{"keyword": task["keyword"], "items": ITEMS}], cost=0.002)
+
+
+# Step 2: monthly organic traffic DataForSEO knows for each site (oakhilldental.com: no data). The bulk request costs
+# $0.012 plus $0.00012 for each site it returns.
+TRAFFIC = {"brightsmile.com": 4200, "austinfamilydentistry.com": 950, "d4.com": 1000, "d5.com": 12000,
+           "d6.com": 300, "d7.com": 2500, "d8.com": 1500}
+TRAFFIC_CALLS = []
+
+
+def traffic(task):
+    TRAFFIC_CALLS.append(task)
+    items = [{"se_type": "google", "target": t, "metrics": {"organic": {"etv": TRAFFIC[t], "count": 40},
+                                                            "paid": {"etv": 0, "count": 0}}}
+             for t in task["targets"] if t in TRAFFIC]
+    return ok([{"items_count": len(items), "items": items}], cost=round(0.012 + 0.00012 * len(items), 6))
