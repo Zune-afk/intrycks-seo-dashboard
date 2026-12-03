@@ -13,7 +13,11 @@ import csv
 import functools
 import io
 import json
+import re
+import time
 from datetime import datetime, timedelta
+
+import requests
 
 import core
 
@@ -280,3 +284,292 @@ def table(rows, traffic, rate=LEAD_RATE, minimum=MIN_TRAFFIC):
                       "Leads low": low, "Leads high": high})
     lines.sort(key=lambda x: (-x["Monthly traffic"], x["Domain"]))
     return lines, unchecked, no_data
+
+
+# ---------------------------------------------------------------------------
+# Step 3: the decision maker's name and email, from the site's own pages (free), or Hunter.io (optional)
+# ---------------------------------------------------------------------------
+
+CONTACTS_FILE = core.DATA_DIR / "prospect_contacts.json"  # what was found, by domain, kept 30 days (not in Git)
+PAGE_WORDS = ("contact", "about", "team", "staff", "meet", "leadership", "who-we-are", "our-story", "people",
+              "doctor", "dentist", "attorney", "founder", "owner", "company")
+MAX_PAGES = 5               # the home page and up to 4 contact, about or team pages
+PAGE_PAUSE = 0.3            # seconds between pages of one site
+TEST_CONTACTS = 5
+# Roles that can say yes to a purchase, the most senior first
+ROLES = ["Owner", "Co-Owner", "Founder", "Co-Founder", "CEO", "President", "Managing Director", "Managing Partner",
+         "Principal", "Partner", "Director", "General Manager", "Practice Manager", "Office Manager", "Manager",
+         "DDS", "DMD"]
+GENERIC = {"info", "contact", "contactus", "hello", "hi", "office", "admin", "support", "sales", "enquiries",
+           "enquiry", "inquiries", "inquiry", "team", "reception", "frontdesk", "front.desk", "appointments",
+           "appointment", "booking", "bookings", "mail", "email", "help", "service", "services", "customerservice",
+           "marketing", "noreply", "no-reply", "donotreply", "billing", "accounts", "careers", "jobs", "hr",
+           "general", "post", "webmaster", "privacy", "legal", "press", "media", "news"}
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}")
+NOT_EMAILS = ("example.", "sentry", "wixpress", "@2x", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg",
+              "yourdomain", "domain.com", "email.com", "yoursite", "godaddy")
+NAME = r"([A-Z][a-z]+(?:\s+[A-Z]\.)?\s+[A-Z][a-z]+(?:-[A-Z][a-z]+)?)"
+ROLE_RE = "|".join(re.escape(r) for r in sorted(ROLES, key=len, reverse=True))
+# Between a name and its role only separators, short joining words and letters after a name ("Sarah Lane, DDS,
+# Owner", "Maria Gomez - Office Manager"), so "Bright Smile Dental. Learn More About Owner Benefits" isn't a person
+DASHES = re.escape("-" + chr(0x2013) + chr(0x2014))
+CONNECT = (r"(?:\s*(?:[,:|()" + DASHES + r"]|\bis\b|\bthe\b|\bour\b|\band\b|"
+           r"\b(?:DDS|DMD|MD|PhD|Esq|CPA|Jr|Sr)\b\.?))*\s*")
+NAME_THEN_ROLE = re.compile(r"(?:Dr\.?\s+)?" + NAME + CONNECT + r"\b((?i:" + ROLE_RE + r"))\b")
+# A role, then a colon or "is", then the name ("Owner: Maria Gomez", "Our owner is Dr. Sarah Lane")
+ROLE_THEN_NAME = re.compile(r"\b((?i:" + ROLE_RE + r"))\b\s*(?::|\bis\b)\s*(?:Dr\.?\s+)?" + NAME)
+FOUNDED_BY = re.compile(r"\bfounded by\s+(?:Dr\.?\s+)?" + NAME, re.I)
+NOT_NAMES = {"Our", "The", "Contact", "About", "Meet", "Team", "Dental", "Dentistry", "Family", "Office", "Services",
+             "Home", "Book", "Call", "Read", "More", "Learn", "Welcome", "Clinic", "Center", "Centre", "Practice",
+             "Group", "Company", "Business", "Privacy", "Policy", "Us", "Today", "New", "Patients", "Online",
+             "Request", "Appointment", "Free", "Get", "Your", "Why", "Choose", "All", "Rights", "Reserved", "Terms",
+             "Copyright", "Site", "Map", "Blog", "News", "Care", "Health", "Medical", "Law", "Firm", "Owner",
+             "Founder", "President", "Director", "Manager", "Partner", "Principal", "Benefits", "Special", "Offer"}
+
+
+def canonical(role):
+    """A role as ROLES spells it (owner: Owner)."""
+    return next((r for r in ROLES if r.lower() == role.lower()), role)
+
+
+def role_rank(role):
+    low = [r.lower() for r in ROLES]
+    return low.index(role.lower()) if role and role.lower() in low else len(ROLES)
+
+
+def page_text(code):
+    """The words a visitor reads (no scripts or styles), with a space between elements."""
+    import schema_check as sc
+    parts, todo = [], [sc.parse_html(code)]
+    while todo:
+        n = todo.pop()
+        if isinstance(n, str):
+            parts.append(n)
+        elif n.tag not in ("script", "style", "noscript", "template"):
+            todo += reversed(n.children)
+            parts.append(" ")
+    return " ".join("".join(parts).split())
+
+
+def is_name(name):
+    return all(w.strip(".") not in NOT_NAMES for w in name.split())
+
+
+def people_in_text(text):
+    """[(name, role)] named with a decision-making role in the page's words."""
+    found = []
+    for m in NAME_THEN_ROLE.finditer(text):
+        name = m.group(1)
+        span = text[m.end(1):m.end()]  # every role written right after the name: the most senior counts
+        roles = [r for r in ROLES if re.search(r"\b" + re.escape(r) + r"\b", span, re.I)]
+        found.append((name, min(roles, key=role_rank) if roles else canonical(m.group(2))))
+    found += [(m.group(2), canonical(m.group(1))) for m in ROLE_THEN_NAME.finditer(text)]
+    found += [(m.group(1), "Founder") for m in FOUNDED_BY.finditer(text)]
+    return [(n, r) for n, r in found if is_name(n)]
+
+
+def jsonld_people(code):
+    """[(name, role, email)] for people in the page's JSON-LD: a Person, or an organisation's founder or employee."""
+    out = []
+
+    def visit(node, role=None):
+        if isinstance(node, list):
+            for x in node:
+                visit(x, role)
+        elif isinstance(node, dict):
+            kind = node.get("@type")
+            kinds = kind if isinstance(kind, list) else [kind]
+            if "Person" in kinds and isinstance(node.get("name"), str):
+                out.append((node["name"].strip(), node.get("jobTitle") or role or "",
+                            str(node.get("email") or "").replace("mailto:", "").strip()))
+            for key, value in node.items():
+                visit(value, {"founder": "Founder", "employee": "", "owner": "Owner"}.get(key, role))
+
+    for block in re.findall(r"<script[^>]+application/ld\+json[^>]*>(.*?)</script>", code, re.S | re.I):
+        try:
+            visit(json.loads(block))
+        except ValueError:
+            continue
+    return out
+
+
+def cloudflare_email(hexed):
+    """An email address Cloudflare's email protection hides in data-cfemail."""
+    try:
+        key = int(hexed[:2], 16)
+        return "".join(chr(int(hexed[i:i + 2], 16) ^ key) for i in range(2, len(hexed), 2))
+    except ValueError:
+        return ""
+
+
+def emails_in(code):
+    """Email addresses in a page's code: mailto links, Cloudflare-protected ones and plain text."""
+    found = re.findall(r"mailto:([^\"'?>\s]+)", code, re.I)
+    found += [cloudflare_email(h) for h in re.findall(r"data-cfemail=[\"']([0-9a-fA-F]+)[\"']", code)]
+    found += EMAIL.findall(code)
+    out = []
+    for e in found:
+        e = e.strip().strip(".").lower()
+        if EMAIL.fullmatch(e) and not any(bad in e for bad in NOT_EMAILS) and e not in out:
+            out.append(e)
+    return out
+
+
+def contact_pages(code, home):
+    """Up to 4 of the site's own pages whose address or link text points to contact, about or team details."""
+    import schema_check as sc
+    import schema_site
+    pages = []
+    for node in sc.walk(sc.parse_html(code)):
+        if node.tag != "a":
+            continue
+        url = schema_site.tidy(node.attrs.get("href"), home)
+        if not url or not schema_site.same_site(url, home) or url.rstrip("/") == home.rstrip("/"):
+            continue
+        words = (url + " " + sc.text_of(node)).lower()
+        if any(w in words for w in PAGE_WORDS) and url not in pages:
+            pages.append(url)
+    return pages[:MAX_PAGES - 1]
+
+
+def email_kind(email, name=None):
+    local = email.split("@")[0].lower()
+    if name and any(len(p) > 1 and p.lower() in local for p in name.split()):
+        return "personal"
+    return "general" if local in GENERIC or re.sub(r"[0-9]+$", "", local) in GENERIC else "other"
+
+
+def pick(people, emails, domain):
+    """The decision maker and the best email: the most senior role found; an email naming them, else one that
+    isn't a shared inbox, else a shared inbox like info@; the site's own domain first each time."""
+    person = min(people, key=lambda p: role_rank(p[1])) if people else None
+    name, role = (person[0], person[1]) if person else ("", "")
+
+    def score(e):
+        own = core.domain_matches(e.split("@")[1], domain)
+        return ({"personal": 0, "other": 1, "general": 2}[email_kind(e, name)], 0 if own else 1)
+
+    email = min(emails, key=score) if emails else ""
+    return name, role, email, email_kind(email, name) if email else ""
+
+
+def find_contact(domain, pause=PAGE_PAUSE, now=None):
+    """Read the site's home page and up to 4 contact, about or team pages, and pick the decision maker and email.
+    Free: read straight from this computer. Returns a dict kept for 30 days."""
+    import schema_check as sc
+    stamp = (now or datetime.now()).isoformat(timespec="seconds")
+    base = {"domain": domain, "via": "site", "checked": stamp, "name": "", "role": "", "email": "", "kind": "",
+            "found_on": "", "pages": 0, "problem": ""}
+    try:
+        home, code = sc.fetch(core.url_for(domain))
+    except sc.FetchError as err:
+        return {**base, "problem": "Couldn't read the site: " + str(err).split(" Some sites")[0]}
+    people, emails, where = [], [], {}
+    pages = [(home, code)]
+    for url in contact_pages(code, home):
+        time.sleep(pause)
+        try:
+            pages.append(sc.fetch(url))
+        except sc.FetchError:
+            continue
+    for url, page in pages:
+        for name, role, email in jsonld_people(page):
+            people.append((name, role))
+            where.setdefault(name, url)
+            if email and email.lower() not in emails:
+                emails.append(email.lower())
+                where.setdefault(email.lower(), url)
+        for name, role in people_in_text(page_text(page)):
+            people.append((name, role))
+            where.setdefault(name, url)
+        for e in emails_in(page):
+            if e not in emails:
+                emails.append(e)
+                where.setdefault(e, url)
+    name, role, email, kind = pick(people, emails, domain)
+    return {**base, "name": name, "role": role, "email": email, "kind": kind, "pages": len(pages),
+            "found_on": where.get(name) or where.get(email) or "",
+            "problem": "" if (name or email) else "No name or email on the pages read."}
+
+
+def load_contacts():
+    try:
+        data = json.loads(CONTACTS_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_contacts(found):
+    kept = load_contacts()
+    kept.update(found)
+    CONTACTS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temp = CONTACTS_FILE.with_suffix(".tmp")
+    temp.write_text(json.dumps(kept, indent=1), encoding="utf-8")
+    temp.replace(CONTACTS_FILE)
+
+
+def known_contacts(domains, now=None):
+    now = now or datetime.now()
+    kept = load_contacts()
+    return {d: kept[d] for d in domains if d in kept
+            and now - datetime.fromisoformat(kept[d]["checked"]) < timedelta(days=KEEP_DAYS)}
+
+
+# Hunter.io (optional): its Domain Search finds people and emails at a domain. One search per site, from the user's
+# own Hunter plan (25 free a month). The key goes in secrets.toml under [hunter] api_key = "...". Apollo has a
+# similar people search, on paid plans only: its slot is the same shape and can be added the same way.
+HUNTER_HOST = "api.hunter.io"
+
+
+def hunter_key():
+    import streamlit as st
+    try:
+        return (st.secrets.get("hunter") or {}).get("api_key") or None
+    except Exception:  # noqa: BLE001 (no secrets file, or no [hunter] part)
+        return None
+
+
+def hunter_contact(domain, key, now=None):
+    """The decision maker and email Hunter.io knows for a domain: the most senior person, else the most confident
+    personal email."""
+    stamp = (now or datetime.now()).isoformat(timespec="seconds")
+    base = {"domain": domain, "via": "hunter", "checked": stamp, "name": "", "role": "", "email": "", "kind": "",
+            "found_on": "Hunter.io", "pages": 0, "problem": ""}
+    try:
+        reply = requests.get(core.api_url(HUNTER_HOST, "/v2/domain-search"), params={"domain": domain, "limit": 10},
+                             headers={"X-API-KEY": key}, timeout=30)
+        body = reply.json()
+    except (requests.RequestException, ValueError):
+        return {**base, "problem": "Couldn't reach Hunter.io."}
+    if reply.status_code != 200:
+        errors = (body or {}).get("errors") or [{}]
+        return {**base, "problem": "Hunter.io: " + (errors[0].get("details") or f"HTTP {reply.status_code}")}
+    people = [e for e in (body.get("data") or {}).get("emails") or [] if e.get("value")]
+    if not people:
+        return {**base, "problem": "Hunter.io knows no email for this site."}
+
+    def score(e):
+        senior = {"executive": 0, "senior": 1}.get(e.get("seniority"), 2)
+        role = next((r for r in ROLES if r.lower() in (e.get("position") or "").lower()), "")
+        return (role_rank(role), senior, 0 if e.get("type") == "personal" else 1, -(e.get("confidence") or 0))
+
+    best = min(people, key=score)
+    name = " ".join(x for x in (best.get("first_name"), best.get("last_name")) if x)
+    return {**base, "name": name, "role": best.get("position") or "", "email": best["value"].lower(),
+            "kind": "personal" if best.get("type") == "personal" else "general"}
+
+
+def contact_rows(lines, contacts):
+    """The leads table with each site's decision maker and email beside it."""
+    out = []
+    for line in lines:
+        c = contacts.get(line["Domain"]) or {}
+        out.append({"Name": line["Name"], "Domain": line["Domain"], "Phone": line["Phone"],
+                    "Monthly traffic": line["Monthly traffic"], "Leads a month": line["Leads a month"],
+                    "Decision maker": c.get("name", ""), "Role": c.get("role", ""), "Email": c.get("email", ""),
+                    "Email type": {"personal": "Personal", "general": "Shared inbox", "other": "Other"}.get(
+                        c.get("kind"), ""),
+                    "Found on": c.get("found_on", ""),
+                    "Note": c.get("problem", "") if c else "Not looked for yet"})
+    return out

@@ -153,3 +153,65 @@ same("a month later they're asked for again",
      len(pr.known_traffic(EIGHT, 2840, now=datetime.now() + timedelta(days=31))), 0)
 same("another country is its own", pr.known_traffic(EIGHT, 2826), {})
 print("Prospecting traffic and leads: OK")
+
+# ---- Step 3: decision makers, by hand from fixtures_prospect.PAGES and HUNTER
+same("names with a role written right by them; the most senior role; any capitals; a business name isn't a person",
+     pr.people_in_text("Our owner is Dr. Ann Fox. Welcome to Bright Smile Dental Learn More About Owner Benefits. "
+                       "Sarah Lane, DDS, owner. Tom Reed is our office manager. Owner Jo Bell. Jane Doe - Hygienist"),
+     [("Sarah Lane", "Owner"), ("Tom Reed", "Office Manager"), ("Ann Fox", "Owner")])
+c = pr.find_contact("brightsmile.com", pause=0)
+same("the owner, from the about page, with the email that names her",
+     (c["name"], c["role"], c["email"], c["kind"], c["found_on"], c["pages"]),
+     ("Sarah Lane", "Owner", "sarah.lane@brightsmile.com", "personal", FPR.W("brightsmile.com", "/about-us/"), 3))
+c = pr.find_contact("austinfamilydentistry.com", pause=0)
+same("the founder from the page's JSON-LD, and Cloudflare's hidden email", (c["name"], c["role"], c["email"], c["kind"]),
+     ("James Ortiz", "Founder", "office@austinfamilydentistry.com", "general"))
+same("a site that turns visitors away", pr.find_contact("d8.com", pause=0)["problem"],
+     "Couldn't read the site: The site answered with HTTP 403.")
+same("a page with no names", (pr.find_contact("d5.com", pause=0)["name"], pr.find_contact("d5.com", pause=0)["problem"]),
+     ("", "No name or email on the pages read."))
+same("email types", [pr.email_kind(e, "Sarah Lane") for e in ("sarah@x.com", "s.lane@x.com", "info@x.com", "office2@x.com",
+                                                              "d4dental@gmail.com")],
+     ["personal", "personal", "general", "general", "other"])
+
+has("free, and how long", " ".join(m.value for m in at.markdown), "Free: your computer reads each site's home page and up to 4")
+same("5 sites first", at.button(key="pr_find").label, "Find contacts for 5 first")
+has("Hunter is optional, and how to add it", " ".join(c.value for c in at.caption), "Optional: Hunter.io can find names")
+at.button(key="pr_find").click().run(); ok(at, "find 5")
+
+
+def contacts_table(at):
+    return next(d.value for d in at.dataframe if "Decision maker" in d.value.columns)
+
+
+table = contacts_table(at)
+same("the first 5 in the table's order (d5, brightsmile, d7, d8, d4); austin not yet",
+     list(zip(table["Domain"], table["Decision maker"], table["Role"], table["Email"], table["Email type"])),
+     [("d5.com", "", "", "", ""), ("brightsmile.com", "Sarah Lane", "Owner", "sarah.lane@brightsmile.com", "Personal"),
+      ("d7.com", "John Carter", "President", "john@d7.com", "Personal"), ("d8.com", "", "", "", ""),
+      ("d4.com", "Maria Gomez", "Office Manager", "d4dental@gmail.com", "Other"),
+      ("austinfamilydentistry.com", "", "", "", "")])
+same("their notes", list(table["Note"]), ["No name or email on the pages read.", "", "",
+                                          "Couldn't read the site: The site answered with HTTP 403.", "",
+                                          "Not looked for yet"])
+at.button(key="pr_find").click().run(); ok(at, "find the rest")
+same("then the other 1", contacts_table(at).iloc[-1][["Decision maker", "Email type"]].tolist(), ["James Ortiz", "Shared inbox"])
+same("kept for 30 days, nothing left to look for", (len(pr.known_contacts(["d5.com", "austinfamilydentistry.com"])),
+                                                    [b.key for b in at.button if b.key == "pr_find"]), (2, []))
+
+# Hunter.io, only with a key, and only after saying yes
+at.secrets["hunter"] = {"api_key": "test-key"}
+at.run(); ok(at, "hunter key")
+same("offered for the 2 with no name", at.button(key="pr_hunter_ask").label, "Ask Hunter.io about the 2 with no name found")
+at.button(key="pr_hunter_ask").click().run()
+same("nothing asked before yes", FPR.HUNTER_CALLS, [])
+same("the question names the searches it uses", at.button(key="pr_hunter_yes").label, "Yes, use 2 Hunter searches")
+at.button(key="pr_hunter_yes").click().run(); ok(at, "hunter")
+same("one Hunter search per site, with the key", FPR.HUNTER_CALLS, [("d5.com", "test-key"), ("d8.com", "test-key")])
+table = contacts_table(at)
+same("d5: the practice manager, ahead of info@; d8: Hunter knows nobody, the site's note stays",
+     [table[table["Domain"] == d][["Decision maker", "Role", "Email", "Found on"]].iloc[0].tolist() for d in ("d5.com", "d8.com")],
+     [["Amy Chen", "Practice Manager", "amy.chen@d5.com", "Hunter.io"], ["", "", "", ""]])
+has("d8's note", table[table["Domain"] == "d8.com"]["Note"].iloc[0], "Hunter.io knows no email for this site.")
+same("asked once only", [b.key for b in at.button if b.key == "pr_hunter_ask"], [])
+print("Prospecting decision makers: OK")

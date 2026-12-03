@@ -1,6 +1,7 @@
 """Prospecting: find businesses with their own website for the sales team (step 1: a Google Maps search by category
 and place, or a CSV of domains), then each site's monthly traffic and a lead range (step 2: 5 domains first, the
-cost shown and approved before every paid request)."""
+cost shown and approved before every paid request), then the decision maker's name and email (step 3: the site's own
+pages, free, with Hunter.io as an option)."""
 
 import pandas as pd
 import streamlit as st
@@ -197,3 +198,100 @@ if plist and plist["rows"]:
                 st.download_button("Download CSV", core.csv_bytes(df), key="pr_dl2", on_click="ignore",
                                    file_name=f"{core.slug(plist['label'])}-traffic.csv", mime="text/csv",
                                    icon=":material/download:")
+
+
+# Step 3: the decision maker -------------------------------------------------------------------------
+
+
+def ask_hunter(domains):
+    st.session_state.pr_hunter = domains
+
+
+def cancel_hunter():
+    st.session_state.pop("pr_hunter", None)
+
+
+def leads_lines():
+    """The step 2 table's sites, as filtered there."""
+    if not (plist and plist["rows"]):
+        return []
+    traffic = traffic_now(plist["rows"])
+    lines, _, _ = pr.table(plist["rows"], traffic, float(st.session_state.get("pr_rate") or pr.LEAD_RATE),
+                           int(st.session_state.get("pr_min") if st.session_state.get("pr_min") is not None
+                               else pr.MIN_TRAFFIC))
+    return lines
+
+
+lines = leads_lines()
+if lines:
+    domains = [x["Domain"] for x in lines]
+    contacts = pr.known_contacts(domains)
+    todo = [d for d in domains if d not in contacts]
+    with ui.card("pr-contacts"):
+        ui.card_title("3. Decision makers", "The owner's or manager's name and email, from each site's own contact, "
+                                            "about and team pages.")
+        st.caption(f"{len(domains) - len(todo)} of the {len(domains)} sites in the table looked at (kept for "
+                   f"{pr.KEEP_DAYS} days).")
+        if todo:
+            first = len(todo) == len(domains) and len(todo) > pr.TEST_CONTACTS
+            batch = todo[:pr.TEST_CONTACTS] if first else todo
+            label = (f"Find contacts for {len(batch)} first" if first
+                     else f"Find contacts for {'the other ' if len(todo) < len(domains) else ''}{len(batch)}")
+            st.markdown(f"<div class='estimate'>Free: your computer reads each site's home page and up to "
+                        f"{pr.MAX_PAGES - 1} contact, about or team pages, about 3 seconds a site"
+                        + (f" (about {max(1, round(len(batch) * 3 / 60))} minutes)" if len(batch) > 20 else "")
+                        + ".</div>", unsafe_allow_html=True)
+            if st.button(label, key="pr_find", icon=":material/contact_mail:"):
+                bar = st.progress(0.0, text="Reading the first site...")
+                found = {}
+                for n, d in enumerate(batch):
+                    bar.progress(n / len(batch), text=f"Reading {d} ({n + 1} of {len(batch)})...")
+                    found[d] = pr.find_contact(d)
+                    pr.save_contacts({d: found[d]})
+                bar.empty()
+                named = len([c for c in found.values() if c["name"]])
+                mailed = len([c for c in found.values() if c["email"]])
+                core.queue_toast(f"{named} names and {mailed} emails found on {len(batch)} sites.",
+                                 ":material/contact_mail:")
+                st.rerun()
+        key = pr.hunter_key()
+        unnamed = [d for d in domains if d in contacts and not contacts[d]["name"]
+                   and contacts[d].get("via") != "hunter"]
+        asked = st.session_state.get("pr_hunter")
+        if key and asked:
+            st.markdown(f"<div class='estimate'>About to ask Hunter.io about {len(asked)} sites. That uses "
+                        f"{len(asked)} searches from your Hunter plan (its free plan has 25 a month). No "
+                        "DataForSEO credit.</div>", unsafe_allow_html=True)
+            a, b = st.columns([1.5, 3], vertical_alignment="center")
+            if a.button(f"Yes, use {len(asked)} Hunter searches", key="pr_hunter_yes", type="primary",
+                        icon=":material/check:"):
+                st.session_state.pop("pr_hunter", None)
+                for d in asked:
+                    got = pr.hunter_contact(d, key)
+                    before = contacts.get(d) or {}
+                    if got["name"] or got["email"]:
+                        pr.save_contacts({d: got})
+                    else:
+                        pr.save_contacts({d: {**before, "problem": (before.get("problem") or "") + " "
+                                              + got["problem"], "via": "hunter"}})
+                core.queue_toast("Hunter.io answered.", ":material/person_search:")
+                st.rerun()
+            b.button("Cancel", key="pr_hunter_no", type="tertiary", on_click=cancel_hunter)
+        elif key and unnamed:
+            st.button(f"Ask Hunter.io about the {len(unnamed)} with no name found", key="pr_hunter_ask",
+                      icon=":material/person_search:", on_click=ask_hunter, args=(unnamed,))
+        elif not key:
+            st.caption("Optional: Hunter.io can find names a site doesn't show (its free plan has 25 searches a "
+                       "month). To use it, add these two lines at the end of secrets.toml in the .streamlit folder "
+                       "and restart the dashboard:  [hunter]  and  api_key = \"your Hunter API key\".")
+        if contacts:
+            df = pd.DataFrame(pr.contact_rows(lines, contacts))
+            st.dataframe(df, key="pr_contacts_table", hide_index=True, width="stretch",
+                         height=ui.table_height(len(df), 520),
+                         column_config={"Monthly traffic": st.column_config.NumberColumn(format="localized"),
+                                        "Found on": st.column_config.LinkColumn(width="small")})
+            st.caption("Personal: an email that names the person. Shared inbox: info@, office@ and the like. Names "
+                       "come from the site's own words, so check them before writing.")
+            st.download_button("Download CSV", core.csv_bytes(df), key="pr_dl3", on_click="ignore",
+                               file_name=f"{core.slug(plist['label'])}-contacts.csv", mime="text/csv",
+                               icon=":material/download:")

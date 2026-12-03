@@ -49,3 +49,68 @@ def traffic(task):
                                                             "paid": {"etv": 0, "count": 0}}}
              for t in task["targets"] if t in TRAFFIC]
     return ok([{"items_count": len(items), "items": items}], cost=round(0.012 + 0.00012 * len(items), 6))
+
+
+# Step 3: the sites' own pages, read for the decision maker. Right answers (worked out by hand):
+#   brightsmile.com   Sarah Lane, Owner (the about page says "Dr. Sarah Lane, DDS, Owner"; Owner outranks DDS),
+#                     sarah.lane@brightsmile.com, personal (it names her; info@ is a shared inbox)
+#   austinfamilydentistry.com  James Ortiz, Founder (the home page's JSON-LD), office@... from Cloudflare's
+#                     protected email on the contact page, a shared inbox
+#   d4.com            Maria Gomez, Office Manager (the team page), d4dental@gmail.com, other (not her name)
+#   d5.com            nothing on the page ("Our Team", "Contact Us Today" aren't names)
+#   d7.com            John Carter, President, john@d7.com, personal
+#   d8.com            the site turns visitors away (HTTP 403)
+# The services page isn't a contact, about or team page, so it's never read (reading it would fail the test).
+def W(domain, path="/"):
+    return "https:" + "/" * 2 + domain + path
+
+
+def cf(email, key=0x42):
+    return f"{key:02x}" + "".join(f"{ord(c) ^ key:02x}" for c in email)
+
+
+SCHEMA = "https:" + "/" * 2 + "schema.org"
+PAGES = {
+    W("brightsmile.com"): (200, '<html><body><nav><a href="/about-us/">About us</a><a href="/contact/">Contact</a>'
+                                '<a href="/services/">Services</a></nav><h1>Welcome to Bright Smile Dental</h1>'
+                                '<p>Learn More About Owner Benefits</p></body></html>'),
+    W("brightsmile.com", "/about-us/"): (200, "<h1>About</h1><p>Meet Dr. Sarah Lane, DDS, Owner of Bright Smile "
+                                              "Dental.</p><p>Office Manager: Maria Gomez</p>"),
+    W("brightsmile.com", "/contact/"): (200, '<p><a href="mailto:info@brightsmile.com">Email us</a></p><p>Reach Dr. '
+                                             'Lane directly: sarah.lane@brightsmile.com</p>'),
+    W("austinfamilydentistry.com"): (200, '<script type="application/ld+json">{"@context": "' + SCHEMA + '", '
+                                          '"@type": "Dentist", "name": "Austin Family Dentistry", "founder": '
+                                          '{"@type": "Person", "name": "James Ortiz"}}</script>'
+                                          '<a href="/contact-us/">Contact</a><h1>Austin Family Dentistry</h1>'),
+    W("austinfamilydentistry.com", "/contact-us/"): (200, '<p>Write to <a href="/cdn-cgi/l/email-protection" '
+                                                          f'class="__cf_email__" data-cfemail="{cf("office@austinfamilydentistry.com")}">'
+                                                          '[email protected]</a></p>'),
+    W("d4.com"): (200, '<a href="/team/">Our team</a><footer>Write to d4dental@gmail.com</footer>'),
+    W("d4.com", "/team/"): (200, "<ul><li>Maria Gomez - Office Manager</li><li>Tom Reed - Hygienist</li></ul>"),
+    W("d5.com"): (200, "<h1>Our Team Family Dentistry</h1><p>Contact Us Today</p>"),
+    W("d7.com"): (200, '<p>John Carter, President</p><a href="mailto:john@d7.com">Email John</a>'),
+    W("d8.com"): (403, "Forbidden"),
+}
+
+
+class PageResp:
+    def __init__(self, url):
+        self.url = url
+        self.status_code, body = PAGES[url]
+        self.headers = {"content-type": "text/html; charset=utf-8"}
+        self.content = body.encode("utf-8")
+
+
+# Hunter.io's Domain Search, for the sites with no name found
+HUNTER = {"d5.com": [{"value": "info@d5.com", "type": "generic", "confidence": 80},
+                     {"value": "amy.chen@d5.com", "type": "personal", "first_name": "Amy", "last_name": "Chen",
+                      "position": "Practice Manager", "seniority": "senior", "confidence": 91}],
+          "d8.com": []}
+HUNTER_CALLS = []
+
+
+def hunter(kw):
+    domain = (kw.get("params") or {}).get("domain")
+    HUNTER_CALLS.append((domain, (kw.get("headers") or {}).get("X-API-KEY")))
+    from fixtures_google import Resp
+    return Resp({"data": {"domain": domain, "emails": HUNTER.get(domain, [])}, "meta": {"results": 1}})

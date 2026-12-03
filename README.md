@@ -121,7 +121,7 @@ So 10 clients with 50 keywords each come to about $19.40 a month. Competitors ad
 
 ## Prospecting
 
-Finds businesses with their own website for the sales team. Being built one step at a time: finding businesses, traffic and leads work now; contacts and email drafts come next.
+Finds businesses with their own website for the sales team. Being built one step at a time: finding businesses, traffic and leads, and decision makers work now; email drafts come next.
 
 1. Open **Prospecting** (under Sales). Pick the country at the top right.
 2. Type the **Kind of business** (like dentist) and the **Place** (like Austin, Texas), choose **Up to** 20, 50 or 100 businesses, and press **Find businesses**. On Live that's one Google Maps search, $0.002, whatever the number. The same search is reused free for 30 days.
@@ -130,6 +130,15 @@ Finds businesses with their own website for the sales team. Being built one step
 Businesses with no website, listings that point to Yelp, Facebook or another directory, and a chain's extra branches are left out, and the page says how many. **Download CSV** saves the list.
 
 **Traffic and leads.** Under the list, **Check 5 first** gets the first 5 sites' estimated monthly visits from Google search. On Live you see the cost and press **Yes, spend $...** before anything is sent (5 sites about $0.013). Then **Check the other ...** does the rest in one go (100 sites about $0.024). Each site's traffic is kept for 30 days, so it's never paid for twice. The table shows sites with at least the **Minimum monthly traffic** (1,000 to start), highest first, with **Leads a month**: visits x **Leads from visits (%)** (2.5% to start), shown from 60% to 100% of that, so 1,000 visits shows 15 to 25. Sites DataForSEO has no data for (usually very small ones) are counted under the table. **Download CSV** saves it, with the low and high lead numbers in their own columns.
+
+**Decision makers.** Under that, **Find contacts for 5 first** (then **for the other ...**) reads each site's home page and up to 4 contact, about or team pages, free, about 3 seconds a site. It shows the most senior person named (owner, founder, president, then managers) and the best email: one with their name first, then others, then shared inboxes like info@. Names come from the site's own words, so check them before writing. Each site is kept for 30 days.
+
+**Hunter.io (optional)** finds names a site doesn't show; its free plan has 25 searches a month. To use it, open the .streamlit folder, open secrets.toml with Notepad, add these two lines at the end, save, and restart the dashboard:
+
+    [hunter]
+    api_key = "your Hunter API key"
+
+Then **Ask Hunter.io about the ... with no name found** appears; it says how many Hunter searches it uses and waits for **Yes**. Apollo works the same way but needs a paid Apollo plan, so it isn't built yet.
 
 ## Keyword explorer
 

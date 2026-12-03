@@ -24,7 +24,7 @@ NEVER_FOLDERS = {".git", "__pycache__", "saved_results", "location_cache", "demo
 NEVER_FILES = {"secrets.toml", "keyword_lists.json", "rank_projects.json", "client_history.json",
                "daily_update_log.json", "brand_terms.json", "app_state.json", "spend_log.jsonl",
                "google_client.json", "google_accounts.json", "google_robot.json",
-               "prospect_traffic.json"}
+               "prospect_traffic.json", "prospect_contacts.json"}
 SECRETS_TEMPLATE = """# Your DataForSEO API details, from the API Access page at app.dataforseo.com.
 # Replace the two paste lines, keep the quote marks, and save.
 [dataforseo]

@@ -45,6 +45,10 @@ class PageResp:
 
 def route(url, payload, kw=None):
     CALLS.append((url, payload))
+    if "api.hunter.io" in url:  # Prospecting's optional Hunter.io lookups
+        return FPR.hunter(kw or {})
+    if url in FPR.PAGES:  # Prospecting: the sample sites' own pages
+        return FPR.PageResp(url)
     path = url.split(".com", 1)[1]
     if QUEUE.get(path):
         reply = QUEUE[path].pop(0)
