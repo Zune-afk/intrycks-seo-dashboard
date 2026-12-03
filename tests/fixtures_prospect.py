@@ -90,13 +90,43 @@ PAGES = {
     W("d5.com"): (200, "<h1>Our Team Family Dentistry</h1><p>Contact Us Today</p>"),
     W("d7.com"): (200, '<p>John Carter, President</p><a href="mailto:john@d7.com">Email John</a>'),
     W("d8.com"): (403, "Forbidden"),
+    # The finder's second version, checked on its own (these sites aren't in the leads table):
+    #   e1.com  the contact link comes 5th in the menu but is read first; the email is written "Hello (at) E1 (dot)
+    #           com" -> hello@e1.com; the services page and the cosmetic-dentistry page are never read
+    #   e2.com  no contact link; /contact/ isn't there (404), /contact-us/ is: Jane Roe, Owner, and a mailto with %40
+    #           -> jane.roe@e2.com, personal; the privacy page isn't needed, so it isn't read
+    #   e3.com  nothing on the home or about page; the privacy page has info&#64;e3.com and a code-like address
+    #           from an error tracker (left out) -> info@e3.com; the terms page isn't needed
+    W("e1.com"): (200, '<nav><a href="/about/">About</a><a href="/meet-our-team/">Team</a><a href="/our-story/">Story'
+                       '</a><a href="/staff/">Staff</a><a href="/contact/">Contact</a><a href="/services/cosmetic-'
+                       'dentistry/">Cosmetic</a></nav><p>Kind words &amp; reviews</p>'),
+    W("e1.com", "/about/"): (200, "<p>About us</p>"),
+    W("e1.com", "/meet-our-team/"): (200, "<p>Our team</p>"),
+    W("e1.com", "/our-story/"): (200, "<p>Since 1990</p>"),
+    W("e1.com", "/contact/"): (200, "<p>Email us: Hello (at) E1 (dot) com</p>"),
+    W("e2.com"): (200, '<a href="/about/">About</a><a href="/privacy-policy/">Privacy</a>'),
+    W("e2.com", "/about/"): (200, "<p>Family owned</p>"),
+    W("e2.com", "/contact-us/"): (200, '<p>Jane Roe, Owner</p><a href="mailto:jane.roe%40e2.com">Write</a>'),
+    W("e3.com"): (200, '<a href="/about/">About</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a>'
+                       '<a href="/contact/">Contact</a>'),
+    W("e3.com", "/about/"): (200, "<p>About</p>"),
+    W("e3.com", "/contact/"): (200, "<form>Email (required)</form>"),
+    W("e3.com", "/privacy/"): (200, '<p>Questions: info&#64;e3.com</p><script>var dsn="0123456789abcdef0123'
+                                    '@o1.ingest.tracker.io"</script>'),
 }
+SITES = {u.split("/")[2] for u in PAGES}
+READ = []  # the sample sites' pages asked for, in order
+
+
+def is_site(url):
+    return url.split("/")[2] in SITES if url.count("/") >= 2 else False
 
 
 class PageResp:
     def __init__(self, url):
+        READ.append(url)
         self.url = url
-        self.status_code, body = PAGES[url]
+        self.status_code, body = PAGES.get(url, (404, "Not found"))
         self.headers = {"content-type": "text/html; charset=utf-8"}
         self.content = body.encode("utf-8")
 

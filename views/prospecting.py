@@ -237,8 +237,9 @@ if lines:
             batch = todo[:pr.TEST_CONTACTS] if first else todo
             label = (f"Find contacts for {len(batch)} first" if first
                      else f"Find contacts for {'the other ' if len(todo) < len(domains) else ''}{len(batch)}")
-            st.markdown(f"<div class='estimate'>Free: your computer reads each site's home page and up to "
-                        f"{pr.MAX_PAGES - 1} contact, about or team pages, about 3 seconds a site"
+            st.markdown(f"<div class='estimate'>Free: your computer reads each site's home page, its contact "
+                        f"page and its about or team pages (up to {pr.MAX_PAGES + pr.MAX_EXTRA} pages), about 3 "
+                        "seconds a site"
                         + (f" (about {max(1, round(len(batch) * 3 / 60))} minutes)" if len(batch) > 20 else "")
                         + ".</div>", unsafe_allow_html=True)
             if st.button(label, key="pr_find", icon=":material/contact_mail:"):
@@ -290,8 +291,11 @@ if lines:
                          height=ui.table_height(len(df), 520),
                          column_config={"Monthly traffic": st.column_config.NumberColumn(format="localized"),
                                         "Found on": st.column_config.LinkColumn(width="small")})
-            st.caption("Personal: an email that names the person. Shared inbox: info@, office@ and the like. Names "
-                       "come from the site's own words, so check them before writing.")
-            st.download_button("Download CSV", core.csv_bytes(df), key="pr_dl3", on_click="ignore",
-                               file_name=f"{core.slug(plist['label'])}-contacts.csv", mime="text/csv",
-                               icon=":material/download:")
+            st.caption("Personal: an email that names the person. Shared inbox: info@, office@ and the like. Other "
+                       "emails: the rest found on the site. Names come from the site's own words, so check them "
+                       "before writing. A site that turns automated visits away needs a look in your browser.")
+            st.markdown("**Lead list for the sales team**: every site in the table with its phone, traffic, leads, "
+                        "decision maker and emails, as a CSV file that opens in Excel or Google Sheets.")
+            st.download_button("Download lead list", core.csv_bytes(df), key="pr_dl3", on_click="ignore",
+                               file_name=f"{core.slug(plist['label'])}-lead-list.csv", mime="text/csv",
+                               type="primary", icon=":material/download:")

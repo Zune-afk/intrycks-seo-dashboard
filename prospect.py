@@ -11,6 +11,7 @@ Step 1, finding the businesses:
 
 import csv
 import functools
+import html
 import io
 import json
 import re
@@ -291,9 +292,16 @@ def table(rows, traffic, rate=LEAD_RATE, minimum=MIN_TRAFFIC):
 # ---------------------------------------------------------------------------
 
 CONTACTS_FILE = core.DATA_DIR / "prospect_contacts.json"  # what was found, by domain, kept 30 days (not in Git)
-PAGE_WORDS = ("contact", "about", "team", "staff", "meet", "leadership", "who-we-are", "our-story", "people",
-              "doctor", "dentist", "attorney", "founder", "owner", "company")
+# Pages read, in this order: contact pages first (where most sites put their email), then about and team pages.
+# "dentist" isn't a page word: it matched service pages like cosmetic-dentistry.
+CONTACT_WORDS = ("contact", "get-in-touch", "reach-us", "find-us", "location")
+PAGE_WORDS = ("about", "team", "staff", "meet", "leadership", "who-we-are", "our-story", "people", "doctor",
+              "attorney", "founder", "owner", "company")
+LEGAL_WORDS = ("privacy", "terms", "accessibility", "legal", "disclaimer")  # read only when nothing else had an email
+GUESSES = ("/contact", "/contact-us")  # tried when the home page links to no contact page
 MAX_PAGES = 5               # the home page and up to 4 contact, about or team pages
+MAX_EXTRA = 2               # then, with no email yet, up to 2 more (a guessed contact page, the privacy page)
+FINDER = 2                  # the finder's version: contacts saved by an older one are looked for again
 PAGE_PAUSE = 0.3            # seconds between pages of one site
 TEST_CONTACTS = 5
 # Roles that can say yes to a purchase, the most senior first
@@ -307,7 +315,13 @@ GENERIC = {"info", "contact", "contactus", "hello", "hi", "office", "admin", "su
            "general", "post", "webmaster", "privacy", "legal", "press", "media", "news"}
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}")
 NOT_EMAILS = ("example.", "sentry", "wixpress", "@2x", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg",
-              "yourdomain", "domain.com", "email.com", "yoursite", "godaddy")
+              "yourdomain", "domain.com", "email.com", "yoursite", "godaddy", "your@", "you@", "name@", "user@",
+              "test@", "johndoe@", "john.doe@", "jane.doe@")
+# An email written to dodge spam robots: "info (at) site (dot) com", "info [at] site [dot] com"
+AT = r"\s*[\[\(\{]\s*at\s*[\]\)\}]\s*"
+DOT = r"\s*(?:[\[\(\{]\s*dot\s*[\]\)\}]|\.)\s*"
+DISGUISED = re.compile(r"([A-Za-z0-9._%+-]+)" + AT + r"([A-Za-z0-9-]+(?:" + DOT + r"[A-Za-z0-9-]+)*" + DOT
+                       + r"[A-Za-z]{2,24})\b", re.I)
 NAME = r"([A-Z][a-z]+(?:\s+[A-Z]\.)?\s+[A-Z][a-z]+(?:-[A-Z][a-z]+)?)"
 ROLE_RE = "|".join(re.escape(r) for r in sorted(ROLES, key=len, reverse=True))
 # Between a name and its role only separators, short joining words and letters after a name ("Sarah Lane, DDS,
@@ -324,7 +338,18 @@ NOT_NAMES = {"Our", "The", "Contact", "About", "Meet", "Team", "Dental", "Dentis
              "Group", "Company", "Business", "Privacy", "Policy", "Us", "Today", "New", "Patients", "Online",
              "Request", "Appointment", "Free", "Get", "Your", "Why", "Choose", "All", "Rights", "Reserved", "Terms",
              "Copyright", "Site", "Map", "Blog", "News", "Care", "Health", "Medical", "Law", "Firm", "Owner",
-             "Founder", "President", "Director", "Manager", "Partner", "Principal", "Benefits", "Special", "Offer"}
+             "Founder", "President", "Director", "Manager", "Partner", "Principal", "Benefits", "Special", "Offer",
+             "Administrative", "Assistant", "Clinical", "Premier", "Access", "As", "Pediatric", "Orthodontic",
+             "Orthodontics", "Executive", "Regional", "Operations", "Marketing", "Patient", "Insurance", "Financial",
+             "Treatment", "Coordinator", "Front", "Desk", "Lead", "Senior", "Associate", "General", "Emergency",
+             "Smile", "Smiles", "Kids", "Children", "Implant", "Implants", "Cosmetic", "Sales", "Customer", "Service",
+             "Support", "Development", "Human", "Resources", "Chief", "Officer", "Vice", "Head", "Board", "With",
+             "For", "And", "By", "In", "At", "On", "To", "Of", "From", "Is", "Hygienist", "Hygiene", "Surgeon",
+             "Surgery", "Oral", "Doctor", "Doctors", "Staff", "Members", "Member", "Location", "Locations"}
+# Shared inboxes that aren't for sales: picked only when nothing else was found
+LAST = {"careers", "jobs", "hr", "billing", "accounts", "privacy", "legal", "press", "media", "webmaster",
+        "noreply", "no-reply", "donotreply", "hipaa", "list.hipaa", "referrals", "referral", "recruiting", "dpo",
+        "data.protection", "dataprotection", "compliance", "abuse"}
 
 
 def canonical(role):
@@ -403,33 +428,46 @@ def cloudflare_email(hexed):
 
 
 def emails_in(code):
-    """Email addresses in a page's code: mailto links, Cloudflare-protected ones and plain text."""
-    found = re.findall(r"mailto:([^\"'?>\s]+)", code, re.I)
+    """Email addresses in a page's code: mailto links (also with %40), Cloudflare-protected ones, plain text, HTML
+    entities like &#64;, \\u0040 in scripts, and ones written as "info (at) site (dot) com"."""
+    from urllib.parse import unquote
+    plain = html.unescape(code).replace("\\u0040", "@").replace("\\u002e", ".")
+    found = [unquote(e) for e in re.findall(r"mailto:([^\"'?>\s]+)", plain, re.I)]
     found += [cloudflare_email(h) for h in re.findall(r"data-cfemail=[\"']([0-9a-fA-F]+)[\"']", code)]
-    found += EMAIL.findall(code)
+    found += EMAIL.findall(plain)
+    found += [m.group(1) + "@" + re.sub(DOT, ".", m.group(2), flags=re.I) for m in DISGUISED.finditer(page_text(code))]
     out = []
     for e in found:
         e = e.strip().strip(".").lower()
-        if EMAIL.fullmatch(e) and not any(bad in e for bad in NOT_EMAILS) and e not in out:
+        local = e.split("@")[0]
+        if (EMAIL.fullmatch(e) and not any(bad in e for bad in NOT_EMAILS) and e not in out
+                and not re.fullmatch(r"[0-9a-f]{16,}", local)):  # a long code, not a mailbox (error trackers)
             out.append(e)
     return out
 
 
-def contact_pages(code, home):
-    """Up to 4 of the site's own pages whose address or link text points to contact, about or team details."""
+def linked_pages(code, home, words):
+    """The site's own pages whose address or link text has one of the words, in the order the page links them."""
     import schema_check as sc
     import schema_site
-    pages = []
+    pages, seen = [], {home.rstrip("/")}
     for node in sc.walk(sc.parse_html(code)):
         if node.tag != "a":
             continue
         url = schema_site.tidy(node.attrs.get("href"), home)
-        if not url or not schema_site.same_site(url, home) or url.rstrip("/") == home.rstrip("/"):
+        if not url or not schema_site.same_site(url, home) or url.rstrip("/") in seen:
             continue
-        words = (url + " " + sc.text_of(node)).lower()
-        if any(w in words for w in PAGE_WORDS) and url not in pages:
+        if any(w in (url + " " + sc.text_of(node)).lower() for w in words):
             pages.append(url)
-    return pages[:MAX_PAGES - 1]
+            seen.add(url.rstrip("/"))
+    return pages
+
+
+def contact_pages(code, home):
+    """Up to 4 of the site's own pages to read: contact pages first, then about and team pages."""
+    contact = linked_pages(code, home, CONTACT_WORDS)
+    people = [u for u in linked_pages(code, home, PAGE_WORDS) if u not in contact]
+    return (contact[:2] + people + contact[2:])[:MAX_PAGES - 1]
 
 
 def email_kind(email, name=None):
@@ -447,7 +485,9 @@ def pick(people, emails, domain):
 
     def score(e):
         own = core.domain_matches(e.split("@")[1], domain)
-        return ({"personal": 0, "other": 1, "general": 2}[email_kind(e, name)], 0 if own else 1)
+        kind = email_kind(e, name)
+        last = kind != "personal" and re.sub(r"[0-9]+$", "", e.split("@")[0]) in LAST
+        return (last, {"personal": 0, "other": 1, "general": 2}[kind], 0 if own else 1)
 
     email = min(emails, key=score) if emails else ""
     return name, role, email, email_kind(email, name) if email else ""
@@ -459,20 +499,17 @@ def find_contact(domain, pause=PAGE_PAUSE, now=None):
     import schema_check as sc
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     base = {"domain": domain, "via": "site", "checked": stamp, "name": "", "role": "", "email": "", "kind": "",
-            "found_on": "", "pages": 0, "problem": ""}
+            "emails": [], "found_on": "", "pages": 0, "problem": "", "finder": FINDER}
     try:
         home, code = sc.fetch(core.url_for(domain))
     except sc.FetchError as err:
-        return {**base, "problem": "Couldn't read the site: " + str(err).split(" Some sites")[0]}
+        reason = str(err).split(" Some sites")[0].split(" Try again")[0]
+        return {**base, "problem": "Couldn't read the site (" + reason.rstrip(".") + "). Open it in your browser "
+                                   "to find the email."}
     people, emails, where = [], [], {}
-    pages = [(home, code)]
-    for url in contact_pages(code, home):
-        time.sleep(pause)
-        try:
-            pages.append(sc.fetch(url))
-        except sc.FetchError:
-            continue
-    for url, page in pages:
+    read = [home.rstrip("/")]
+
+    def read_page(url, page):
         for name, role, email in jsonld_people(page):
             people.append((name, role))
             where.setdefault(name, url)
@@ -486,9 +523,40 @@ def find_contact(domain, pause=PAGE_PAUSE, now=None):
             if e not in emails:
                 emails.append(e)
                 where.setdefault(e, url)
+
+    def visit(url):
+        if url.rstrip("/") in read:
+            return False
+        time.sleep(pause)
+        try:
+            final, page = sc.fetch(url)
+        except sc.FetchError:
+            return False
+        read.append(url.rstrip("/"))
+        read_page(final, page)
+        return True
+
+    read_page(home, code)
+    chosen = contact_pages(code, home)
+    for url in chosen:
+        visit(url)
+    # No email yet: a contact page the menu doesn't link, then the privacy or terms page (they often give one)
+    extra = 0
+    if not emails and not linked_pages(code, home, CONTACT_WORDS):
+        for path in GUESSES:
+            if extra < MAX_EXTRA and visit(home.rstrip("/") + path + "/"):
+                extra += 1
+                break
+    if not emails:
+        for url in linked_pages(code, home, LEGAL_WORDS):
+            if extra >= MAX_EXTRA or emails:
+                break
+            extra += visit(url)
     name, role, email, kind = pick(people, emails, domain)
-    return {**base, "name": name, "role": role, "email": email, "kind": kind, "pages": len(pages),
-            "found_on": where.get(name) or where.get(email) or "",
+    others = sorted([e for e in emails if e != email],
+                    key=lambda e: (0 if core.domain_matches(e.split("@")[1], domain) else 1, emails.index(e)))
+    return {**base, "name": name, "role": role, "email": email, "kind": kind, "emails": others[:4],
+            "pages": len(read), "found_on": where.get(name) or where.get(email) or "",
             "problem": "" if (name or email) else "No name or email on the pages read."}
 
 
@@ -513,7 +581,8 @@ def known_contacts(domains, now=None):
     now = now or datetime.now()
     kept = load_contacts()
     return {d: kept[d] for d in domains if d in kept
-            and now - datetime.fromisoformat(kept[d]["checked"]) < timedelta(days=KEEP_DAYS)}
+            and now - datetime.fromisoformat(kept[d]["checked"]) < timedelta(days=KEEP_DAYS)
+            and (kept[d].get("finder", 0) >= FINDER or kept[d].get("found_on") == "Hunter.io")}
 
 
 # Hunter.io (optional): its Domain Search finds people and emails at a domain. One search per site, from the user's
@@ -570,6 +639,7 @@ def contact_rows(lines, contacts):
                     "Decision maker": c.get("name", ""), "Role": c.get("role", ""), "Email": c.get("email", ""),
                     "Email type": {"personal": "Personal", "general": "Shared inbox", "other": "Other"}.get(
                         c.get("kind"), ""),
+                    "Other emails": ", ".join(c.get("emails") or []),
                     "Found on": c.get("found_on", ""),
                     "Note": c.get("problem", "") if c else "Not looked for yet"})
     return out

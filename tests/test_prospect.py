@@ -159,7 +159,7 @@ same("names with a role written right by them; the most senior role; any capital
      pr.people_in_text("Our owner is Dr. Ann Fox. Welcome to Bright Smile Dental Learn More About Owner Benefits. "
                        "Sarah Lane, DDS, owner. Tom Reed is our office manager. Owner Jo Bell. Jane Doe - Hygienist"),
      [("Sarah Lane", "Owner"), ("Tom Reed", "Office Manager"), ("Ann Fox", "Owner")])
-c = pr.find_contact("brightsmile.com", pause=0)
+c = c_bright = pr.find_contact("brightsmile.com", pause=0)
 same("the owner, from the about page, with the email that names her",
      (c["name"], c["role"], c["email"], c["kind"], c["found_on"], c["pages"]),
      ("Sarah Lane", "Owner", "sarah.lane@brightsmile.com", "personal", FPR.W("brightsmile.com", "/about-us/"), 3))
@@ -167,14 +167,46 @@ c = pr.find_contact("austinfamilydentistry.com", pause=0)
 same("the founder from the page's JSON-LD, and Cloudflare's hidden email", (c["name"], c["role"], c["email"], c["kind"]),
      ("James Ortiz", "Founder", "office@austinfamilydentistry.com", "general"))
 same("a site that turns visitors away", pr.find_contact("d8.com", pause=0)["problem"],
-     "Couldn't read the site: The site answered with HTTP 403.")
+     "Couldn't read the site (The site answered with HTTP 403). Open it in your browser to find the email.")
 same("a page with no names", (pr.find_contact("d5.com", pause=0)["name"], pr.find_contact("d5.com", pause=0)["problem"]),
      ("", "No name or email on the pages read."))
 same("email types", [pr.email_kind(e, "Sarah Lane") for e in ("sarah@x.com", "s.lane@x.com", "info@x.com", "office2@x.com",
                                                               "d4dental@gmail.com")],
      ["personal", "personal", "general", "general", "other"])
+same("bright smile's other email, kept for the sales team", c_bright["emails"], ["info@brightsmile.com"])
 
-has("free, and how long", " ".join(m.value for m in at.markdown), "Free: your computer reads each site's home page and up to 4")
+# The finder's second version (fixtures_prospect: e1, e2, e3, worked out by hand)
+FPR.READ.clear()
+c = pr.find_contact("e1.com", pause=0)
+same("e1: the contact page is read first, though the menu links it 5th; the disguised email is read",
+     (c["email"], c["kind"], c["found_on"], FPR.READ[:2]), ("hello@e1.com", "general", FPR.W("e1.com", "/contact/"),
+                                                            [FPR.W("e1.com"), FPR.W("e1.com", "/contact/")]))
+same("e1: 5 pages, never a service page", (c["pages"], [u for u in FPR.READ if "services" in u]), (5, []))
+FPR.READ.clear()
+c = pr.find_contact("e2.com", pause=0)
+same("e2: no contact link, so /contact/ (not there) then /contact-us/ are tried; %40 in a mailto",
+     (c["name"], c["role"], c["email"], c["kind"], c["pages"]), ("Jane Roe", "Owner", "jane.roe@e2.com", "personal", 3))
+same("e2: the privacy page isn't needed", [u for u in FPR.READ if "privacy" in u], [])
+FPR.READ.clear()
+c = pr.find_contact("e3.com", pause=0)
+same("e3: nothing on the contact or about page, so the privacy page: &#64; read, the error tracker's code left out",
+     (c["email"], c["emails"], c["pages"], c["found_on"]), ("info@e3.com", [], 4, FPR.W("e3.com", "/privacy/")))
+same("e3: the terms page isn't needed, and no contact page is guessed (the menu links one)",
+     [u for u in FPR.READ if "terms" in u or "contact-us" in u], [])
+same("emails written in other ways", pr.emails_in('<a href="mailto:a.b%40x.com">x</a> c&#x40;x.com <script>"d\u0040x.com"'
+                                                  '</script><p>E (at) Y (dot) co (dot) uk</p>'),
+     ["a.b@x.com", "c@x.com", "d@x.com", "e@y.co.uk"])
+pr.save_contacts({"old.com": {"domain": "old.com", "via": "site", "checked": datetime.now().isoformat(), "name": "",
+                              "email": "", "found_on": ""}})
+same("info@ ahead of careers@ and a privacy address; a personal email ahead of all",
+     [pr.pick([], ["careers@x.com", "list.hipaa@x.com", "info@x.com"], "x.com")[2],
+      pr.pick([("Ann Fox", "Owner")], ["careers@x.com", "info@x.com", "ann@x.com"], "x.com")[2]],
+     ["info@x.com", "ann@x.com"])
+same("words that aren't names", pr.people_in_text("As Clinical Director we care. Administrative Assistant: Office "
+                                                  "Manager. Premier Access, Partner."), [])
+same("a site looked at by the first finder is looked at again", pr.known_contacts(["old.com"]), {})
+
+has("free, and how long", " ".join(m.value for m in at.markdown), "Free: your computer reads each site's home page, its contact page and its about or team pages (up to 7 pages)")
 same("5 sites first", at.button(key="pr_find").label, "Find contacts for 5 first")
 has("Hunter is optional, and how to add it", " ".join(c.value for c in at.caption), "Optional: Hunter.io can find names")
 at.button(key="pr_find").click().run(); ok(at, "find 5")
@@ -192,7 +224,7 @@ same("the first 5 in the table's order (d5, brightsmile, d7, d8, d4); austin not
       ("d4.com", "Maria Gomez", "Office Manager", "d4dental@gmail.com", "Other"),
       ("austinfamilydentistry.com", "", "", "", "")])
 same("their notes", list(table["Note"]), ["No name or email on the pages read.", "", "",
-                                          "Couldn't read the site: The site answered with HTTP 403.", "",
+                                          "Couldn't read the site (The site answered with HTTP 403). Open it in your browser to find the email.", "",
                                           "Not looked for yet"])
 at.button(key="pr_find").click().run(); ok(at, "find the rest")
 same("then the other 1", contacts_table(at).iloc[-1][["Decision maker", "Email type"]].tolist(), ["James Ortiz", "Shared inbox"])

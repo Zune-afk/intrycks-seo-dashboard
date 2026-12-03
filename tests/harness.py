@@ -47,7 +47,7 @@ def route(url, payload, kw=None):
     CALLS.append((url, payload))
     if "api.hunter.io" in url:  # Prospecting's optional Hunter.io lookups
         return FPR.hunter(kw or {})
-    if url in FPR.PAGES:  # Prospecting: the sample sites' own pages
+    if FPR.is_site(url):  # Prospecting: the sample sites' own pages (404 for any other page on them)
         return FPR.PageResp(url)
     path = url.split(".com", 1)[1]
     if QUEUE.get(path):
