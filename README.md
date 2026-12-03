@@ -119,6 +119,16 @@ So 10 clients with 50 keywords each come to about $19.40 a month. Competitors ad
 
 **Sandbox** shows made-up numbers only after you press Refresh numbers in Sandbox; they're kept until the dashboard closes.
 
+## Prospecting
+
+Finds businesses with their own website for the sales team. Being built one step at a time: finding businesses works now; traffic, leads, contacts and email drafts come next.
+
+1. Open **Prospecting** (under Sales). Pick the country at the top right.
+2. Type the **Kind of business** (like dentist) and the **Place** (like Austin, Texas), choose **Up to** 20, 50 or 100 businesses, and press **Find businesses**. On Live that's one Google Maps search, $0.002, whatever the number. The same search is reused free for 30 days.
+3. Or choose **Upload a CSV**: a file with one domain per line, or a column headed Domain, Website or URL (Name and Phone columns are kept). Free, up to 1,000 domains.
+
+Businesses with no website, listings that point to Yelp, Facebook or another directory, and a chain's extra branches are left out, and the page says how many. **Download CSV** saves the list.
+
 ## Keyword explorer
 
 1. Type a seed keyword and press **Search** (or Enter). For Topic ideas, separate several seeds with commas.

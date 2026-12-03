@@ -522,7 +522,8 @@ SPEND_KINDS = [("/v3/serp/google/maps", "Google Maps"), ("/v3/serp/google/local_
                ("/v3/dataforseo_labs/", "Keyword and domain data"), ("/v3/keywords_data/", "Keyword and domain data"),
                ("/v3/domain_analytics/", "Technology lookups")]
 MODULE_KINDS = {"technical": "Site crawls", "localgrid": "Google Maps", "gbp": "Business profiles",
-                "rank_check": "Google results", "comp_local": "Google results", "client_refresh": "Projects refresh"}
+                "rank_check": "Google results", "comp_local": "Google results", "client_refresh": "Projects refresh",
+                "prospects": "Prospecting"}
 
 
 def spend_kind(path=None, module=None):
@@ -577,15 +578,26 @@ def url_for(domain_or_url, path="/"):
     return urlunsplit(("https", value.strip("/"), path, "", ""))
 
 
-def run_query(module, label, path, payload, estimate=None):
+def fresh_enough(record, max_age_days=None):
+    """True when a saved record may be reused: always, or when it's younger than max_age_days."""
+    if not max_age_days:
+        return True
+    try:
+        return datetime.now() - datetime.fromisoformat(record["created"]) < timedelta(days=max_age_days)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def run_query(module, label, path, payload, estimate=None, max_age_days=None):
     """Run a request in the current mode. Returns (record, how): how is live, saved or sandbox.
-    A Live request whose estimate is more than the balance is stopped before anything is spent."""
+    A Live request whose estimate is more than the balance is stopped before anything is spent. max_age_days: a
+    saved copy older than this is fetched again (None: a saved copy is always reused)."""
     key = request_key(path, payload)
     base = {"key": key, "module": module, "label": label, "path": path, "payload": payload}
     if is_live():
         if not st.session_state.get("fresh"):
             saved = load_saved(key)
-            if saved:
+            if saved and fresh_enough(saved, max_age_days):
                 return saved, "saved"
         require_funds(estimate)
         out = call_api(path, payload, host=LIVE_HOST)

@@ -7,6 +7,7 @@ import core
 import renderers
 import gbp_report
 import lg_report
+import prospect
 import rank_report
 import schema_report
 import site_audit as sa
@@ -28,6 +29,7 @@ RENDERERS["rank_check"] = ("Rank check", rank_report.render_check)
 RENDERERS["schema"] = ("Schema check", schema_report.render_report)
 RENDERERS["schema_site"] = ("Site schema check", schema_report.render_site)
 RENDERERS["client_refresh"] = ("Project refresh", clients_report.render_refresh)
+RENDERERS["prospects"] = ("Prospect search", prospect.render_saved)
 for module in ("competitors", "competitors_topics", "competitors_world", "comp_local"):
     RENDERERS[module] = ("Competitors", competitor_report.render_saved)
 

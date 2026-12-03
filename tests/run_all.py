@@ -14,7 +14,7 @@ TESTS = Path(__file__).resolve().parent
 ORDER = ["test_rules.py", "test_v2_full.py", "test_audits.py", "test_teamwork.py", "test_tw_owner.py", "test_lg.py",
          "test_lg2.py", "test_lists_and_credit.py", "test_gbp.py", "test_rank.py", "test_schema.py", "test_projects.py",
          "test_competitors.py", "test_demo.py", "test_pdf_reports.py", "test_pdf_gbp_rank.py", "test_pdf_research.py",
-         "test_lg_layout.py", "test_schema_site.py", "test_google.py"]
+         "test_lg_layout.py", "test_schema_site.py", "test_google.py", "test_prospect.py"]
 
 
 def main():

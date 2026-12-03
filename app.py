@@ -82,6 +82,10 @@ pages = {
         st.Page(str(views / "schema_checker.py"), title="Schema checker", icon=":material/data_object:",
                 url_path="schema-checker"),
     ],
+    # Prospecting for the sales team; a client demo leaves it out (its searches cost credit)
+    **({} if core.PRESENTER else {"Sales": [
+        st.Page(str(views / "prospecting.py"), title="Prospecting", icon=":material/person_search:",
+                url_path="prospecting")]}),
     "Library": [  # a client demo leaves out Saved reports: every search and what it cost
         *([] if core.PRESENTER else [
             st.Page(str(views / "saved.py"), title="Saved reports", icon=":material/bookmarks:", url_path="saved")]),

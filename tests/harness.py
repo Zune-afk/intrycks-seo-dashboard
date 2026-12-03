@@ -10,6 +10,7 @@ import fixtures_schema as FS
 import fixtures_projects as FP
 import fixtures_comp as FC
 import fixtures_google as FGO
+import fixtures_prospect as FPR
 import math
 GBP = {'review_gets': 0}
 RANK = {'posted': {}, 'checks': 0}
@@ -98,6 +99,8 @@ def route(url, payload, kw=None):
             return Resp(FG.REVIEWS_GET if GBP["review_gets"] > 1 else FG.REVIEWS_PENDING)  # first look: still queued
         if path.endswith("/my_business_updates/task_post"): return Resp(FG.POSTS_POST)
         if "/my_business_updates/task_get/" in path: return Resp(FG.POSTS_GET)
+    if path.endswith("/serp/google/maps/live/advanced") and payload and str(payload[0].get("keyword", "")).startswith(FPR.CATEGORY + " ")             and "location_coordinate" not in payload[0] and payload[0].get("depth") in (20, 50, 100):
+        return Resp(FPR.maps(payload[0]))  # a Prospecting search
     if path.startswith("/v3/serp/google/maps/"):
         if path.endswith("/live/advanced"):
             t = payload[0]
